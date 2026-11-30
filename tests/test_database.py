@@ -3716,6 +3716,47 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         self.assertEqual(str(cm.exception),
                          'expected multiplexer id 8, but got 7')
 
+    def test_multiplex_allow_unknown_mux(self):
+        db = cantools.database.load_file('tests/files/dbc/multiplex_choices.dbc',
+                                   prune_choices=False)
+        message_1 = db.messages[0]
+        data = b'\x1f\xff\x73\xfe\xff\xff\xff\xff'
+
+        # Only the multiplexer and the signals that do not depend on it
+        # are decoded.
+        decoded = message_1.decode(data, allow_unknown_mux=True)
+        self.assertEqual(set(decoded),
+                         {signal.name for signal in message_1.signals
+                          if signal.multiplexer_ids is None})
+        self.assertEqual(decoded['Multiplexor'], 7)
+
+        self.assertEqual(db.decode_message(message_1.frame_id,
+                                           data,
+                                           allow_unknown_mux=True),
+                         decoded)
+        self.assertEqual(message_1.decode_simple(data,
+                                                 allow_unknown_mux=True),
+                         decoded)
+
+        # Without the option the unknown multiplexer id is still an error.
+        with self.assertRaises(cantools.database.DecodeError):
+            db.decode_message(message_1.frame_id, data)
+
+    def test_multiplex_allow_unknown_mux_extended(self):
+        db = cantools.database.load_file('tests/files/dbc/multiplex_2.dbc')
+        message = db.get_message_by_name('Extended')
+
+        # S0 = 0 and S1 = 0 are known, S6 = 0 is not.
+        decoded = message.decode(b'\x00\x00\x00\x00\x00\x00\x00\x00',
+                                 allow_unknown_mux=True)
+        self.assertEqual(sorted(decoded), ['S0', 'S1', 'S2', 'S3', 'S6'])
+
+        # The nested multiplexer S1 = 1 is unknown, S6 = 1 is known.
+        decoded = message.decode(b'\x10\x00\x00\x00\x01\x00\x00\x00',
+                                 allow_unknown_mux=True)
+        self.assertEqual(sorted(decoded), ['S0', 'S1', 'S6', 'S7'])
+        self.assertEqual(decoded['S1'], 1)
+
     def test_multiplex_dump(self):
         db = cantools.database.load_file('tests/files/dbc/test_multiplex_dump.dbc')
         dumped_db = cantools.database.load_string(db.as_dbc_string())

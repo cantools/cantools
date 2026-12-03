@@ -723,6 +723,7 @@ def _load_message_length(message_tokens, message_section_tokens):
 
 def _load_message(frame_id,
                   is_extended_frame,
+                  is_fd,
                   message_tokens,
                   message_section_tokens,
                   signals,
@@ -762,6 +763,7 @@ def _load_message(frame_id,
                    comment=comment,
                    bus_name=None,
                    strict=strict,
+                   is_fd=is_fd,
                    sort_signals=sort_signals)
 
 
@@ -791,7 +793,9 @@ def _parse_message_frame_ids(message):
     if 'Type' in message:
         message_type = message['Type'][0][2]
 
-    return frame_ids, is_extended_frame(message_id[2], message_type)
+    return (frame_ids,
+            is_extended_frame(message_id[2], message_type),
+            message_type.lower() in ['fdstandard', 'fdextended'])
 
 
 def _load_message_section(section_name, tokens, signals, enums, strict, sort_signals):
@@ -805,11 +809,12 @@ def _load_message_section(section_name, tokens, signals, enums, strict, sort_sig
         if not has_frame_id(message_tokens):
             continue
 
-        frame_ids, is_extended_frame = _parse_message_frame_ids(message_tokens)
+        frame_ids, is_extended_frame, is_fd = _parse_message_frame_ids(message_tokens)
 
         for frame_id in frame_ids:
             message = _load_message(frame_id,
                                     is_extended_frame,
+                                    is_fd,
                                     message_tokens,
                                     message_section_tokens,
                                     signals,
@@ -1013,7 +1018,12 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
     # Len=8
     # Sig=test_signal 0
     extended = ''
-    if message.is_extended_frame:
+    if message.is_fd:
+        if message.is_extended_frame:
+            extended = 'Type=FDExtended\n'
+        else:
+            extended = 'Type=FDStandard\n'
+    elif message.is_extended_frame:
         extended = 'Type=Extended\n'
     frame_id = ''
     frame_id_newline = ''

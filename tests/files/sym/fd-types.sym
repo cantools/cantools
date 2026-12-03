@@ -1,0 +1,24 @@
+FormatVersion=6.0 // Do not edit this line!
+Title="CAN FD message types"
+
+{SENDRECEIVE}
+
+[FdStandard]
+ID=123h
+Type=FDStandard
+Len=64
+Sig=Sig1 0
+
+[FdExtended]
+ID=1ABCDEFh
+Type=FDExtended
+Len=16
+Sig=Sig1 0
+
+[Classic]
+ID=124h
+Len=8
+Sig=Sig1 0
+
+{SIGNALS}
+Sig=Sig1 unsigned 8

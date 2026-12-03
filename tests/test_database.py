@@ -2829,6 +2829,28 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         # Ensure proper endianness
         self.assertEqual(encoded_msg[:4], '03d8')
 
+    def test_fd_types_sym(self):
+        db = cantools.database.load_file('tests/files/sym/fd-types.sym')
+
+        for reloaded in (False, True):
+            if reloaded:
+                db = cantools.database.load_string(db.as_sym_string(),
+                                                   database_format='sym')
+
+            message = db.get_message_by_name('FdStandard')
+            self.assertFalse(message.is_extended_frame)
+            self.assertTrue(message.is_fd)
+            self.assertEqual(message.length, 64)
+
+            message = db.get_message_by_name('FdExtended')
+            self.assertTrue(message.is_extended_frame)
+            self.assertTrue(message.is_fd)
+            self.assertEqual(message.length, 16)
+
+            message = db.get_message_by_name('Classic')
+            self.assertFalse(message.is_extended_frame)
+            self.assertFalse(message.is_fd)
+
     def test_comments_hex_and_motorola_sym(self):
         db = cantools.database.load_file('tests/files/sym/comments_hex_and_motorola.sym')
         self.assertEqual(len(db.messages), 2)

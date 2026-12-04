@@ -138,6 +138,22 @@ The receiving program may also need line buffering, as shown with ``grep`` here:
    $ candump vcan0 | PYTHONUNBUFFERED=1 cantools decode --single-line \
        tests/files/dbc/motohawk.dbc | grep --line-buffered ExampleMessage
 
+Robots and vehicles often have several CAN buses, each described by
+its own database, and the same frame id may mean different things on
+different buses. Use ``--bus CHANNEL:DATABASE`` once per bus to decode
+each frame with the database of the channel it was received on:
+
+.. code-block:: text
+
+   $ candump -L any | python3 -m cantools decode --single-line \
+       --bus can0:tests/files/dbc/motohawk.dbc \
+       --bus can1:tests/files/dbc/socialledge.dbc
+   (1594172461.968006) can0 1F0#804A0F0000000000 :: ExampleMessage(Enable: Enabled, AverageRadius: 0.0 m, Temperature: 255.92 degK)
+   (1594172461.968540) can1 1F4#01020304 :: IO_DEBUG(IO_DEBUG_test_unsigned: 1, IO_DEBUG_test_enum: IO_DEBUG_test2_enum_two, IO_DEBUG_test_signed: 3, IO_DEBUG_test_float: 2.0)
+
+Frames on channels without a ``--bus`` option are decoded with the
+positional database, if given, and printed undecoded otherwise.
+
 The plot subcommand
 ^^^^^^^^^^^^^^^^^^^
 

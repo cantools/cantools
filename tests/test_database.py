@@ -4168,6 +4168,27 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         self.assertEqual(sorted(decoded), ['S0', 'S1', 'S6', 'S7'])
         self.assertEqual(decoded['S1'], 1)
 
+    def test_multiplex_scaled_multiplexer_decode(self):
+        # The multiplexer ids are raw values, so a multiplexer with an
+        # offset must select the same signals whether or not the
+        # decoded values are scaled.
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ (1,10) [10|265] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+'''
+        db = cantools.database.load_string(dbc, database_format='dbc')
+        message = db.messages[0]
+        data = b'\x01\x55\x00\x00\x00\x00\x00\x00'
+
+        self.assertEqual(message.decode(data, scaling=False),
+                         {'Mux': 1, 'A': 0x55})
+        self.assertEqual(message.decode(data), {'Mux': 11, 'A': 0x55})
+
     def test_multiplex_dump(self):
         db = cantools.database.load_file('tests/files/dbc/test_multiplex_dump.dbc')
         dumped_db = cantools.database.load_string(db.as_dbc_string())

@@ -732,7 +732,10 @@ class Message:
                                                            assert_values_valid,
                                                            assert_all_known)
 
-    def _get_mux_number(self, decoded: SignalMappingType, signal_name: str) -> int:
+    def _get_mux_number(self,
+                        decoded: SignalMappingType,
+                        signal_name: str,
+                        scaling: bool = False) -> int:
         mux = decoded[signal_name]
 
         if isinstance(mux, (str, NamedSignalValue)):
@@ -741,6 +744,10 @@ class Message:
                 mux = signal.conversion.choice_to_number(str(mux))
             except KeyError:
                 raise EncodeError() from None
+        elif scaling:
+            # The multiplexer ids are raw values.
+            signal = self.get_signal_by_name(signal_name)
+            mux = signal.conversion.numeric_scaled_to_raw(mux)
         return int(mux)
 
     def _assert_signal_values_valid(self,
@@ -985,7 +992,7 @@ class Message:
             if allow_truncated and signal not in decoded:
                 continue
 
-            mux = self._get_mux_number(decoded, signal)
+            mux = self._get_mux_number(decoded, signal, scaling)
 
             try:
                 node = multiplexers[signal][mux]

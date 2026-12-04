@@ -1033,6 +1033,7 @@ class Message:
                               f'as exhibiting at most {self.length} but '
                               f'received a {len(data)} bytes long frame')
 
+        hbo = 'big' if self.header_byte_order == 'big_endian' else 'little'
         result: ContainerUnpackListType = []
         pos = 0
         while pos < len(data):
@@ -1045,7 +1046,7 @@ class Message:
                             f'{pos}. Ignoring.')
                 return result
 
-            contained_id = int.from_bytes(data[pos:pos+3], 'big')
+            contained_id = int.from_bytes(data[pos:pos+3], hbo)  # type: ignore
             contained_len = data[pos+3]
 
             if pos + 4 + contained_len > len(data):

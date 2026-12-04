@@ -945,9 +945,16 @@ def _escape_c_comment(comment: str) -> str:
     return comment.replace('/*', '/ *').replace('*/', '* /')
 
 
+def _escape_c_string(string: str) -> str:
+    """Keep database text from terminating a generated C string literal."""
+    return (string.replace('\\', '\\\\').replace('"', '\\"')
+            .replace('\n', '\\n').replace('\r', '\\r'))
+
+
 def _format_range(cg_signal: "CodeGenSignal") -> str:
     minimum = cg_signal.signal.minimum
     maximum = cg_signal.signal.maximum
+    unit = _escape_c_comment(cg_signal.unit)
 
     def phys_to_raw(x: float) -> int | float:
         raw_val = cg_signal.signal.scaled_to_raw(x)
@@ -964,11 +971,11 @@ def _format_range(cg_signal: "CodeGenSignal") -> str:
         return \
             f'{raw_minimum}..' \
             f'{raw_maximum} ' \
-            f'({round(minimum, 5)}..{round(maximum, 5)} {cg_signal.unit})'
+            f'({round(minimum, 5)}..{round(maximum, 5)} {unit})'
     elif minimum is not None:
-        return f'{phys_to_raw(minimum)}.. ({round(minimum, 5)}.. {cg_signal.unit})'
+        return f'{phys_to_raw(minimum)}.. ({round(minimum, 5)}.. {unit})'
     elif maximum is not None:
-        return f'..{phys_to_raw(maximum)} (..{round(maximum, 5)} {cg_signal.unit})'
+        return f'..{phys_to_raw(maximum)} (..{round(maximum, 5)} {unit})'
     else:
         return '-'
 
@@ -1503,7 +1510,7 @@ def _generate_frame_name_macros(database_name: str,
                                 cg_messages: list["CodeGenMessage"],
                                 node_name: str | None) -> str:
     result = '\n'.join([
-        f'#define {database_name.upper()}_{cg_message.snake_name.upper()}_NAME "{cg_message.message.name}"'
+        f'#define {database_name.upper()}_{cg_message.snake_name.upper()}_NAME "{_escape_c_string(cg_message.message.name)}"'
         for cg_message in cg_messages if _is_sender_or_receiver(cg_message, node_name)
     ])
 
@@ -1514,7 +1521,7 @@ def _generate_signal_name_macros(database_name: str,
                                  cg_messages: list["CodeGenMessage"],
                                  node_name: str | None) -> str:
     result = '\n'.join([
-        f'#define {database_name.upper()}_{cg_message.snake_name.upper()}_{cg_signal.snake_name.upper()}_NAME "{cg_signal.signal.name}"'
+        f'#define {database_name.upper()}_{cg_message.snake_name.upper()}_{cg_signal.snake_name.upper()}_NAME "{_escape_c_string(cg_signal.signal.name)}"'
         for cg_message in cg_messages if _is_sender_or_receiver(cg_message, node_name) for cg_signal in cg_message.cg_signals
     ])
 
@@ -1532,7 +1539,8 @@ def _generate_structs(database_name: str,
             comment, members = _generate_struct(cg_message, bit_fields)
             structs.append(
                 STRUCT_FMT.format(comment=comment,
-                                  database_message_name=cg_message.message.name,
+                                  database_message_name=_escape_c_comment(
+                                      cg_message.message.name),
                                   message_name=cg_message.snake_name,
                                   database_name=database_name,
                                   members='\n\n'.join(members)))
@@ -1609,16 +1617,19 @@ def _generate_declarations(database_name: str,
         declaration = ""
         if is_sender:
             declaration += DECLARATION_PACK_FMT.format(database_name=database_name,
-                                                       database_message_name=cg_message.message.name,
+                                                       database_message_name=_escape_c_comment(
+                                                           cg_message.message.name),
                                                        message_name=cg_message.snake_name)
         if is_receiver:
             declaration += DECLARATION_UNPACK_FMT.format(database_name=database_name,
-                                                         database_message_name=cg_message.message.name,
+                                                         database_message_name=_escape_c_comment(
+                                                             cg_message.message.name),
                                                          message_name=cg_message.snake_name)
 
         if is_sender or is_receiver:
             declaration += MESSAGE_DECLARATION_INIT_FMT.format(database_name=database_name,
-                                                            database_message_name=cg_message.message.name,
+                                                            database_message_name=_escape_c_comment(
+                                                                cg_message.message.name),
                                                             message_name=cg_message.snake_name)
 
         if signal_declarations:

@@ -1558,6 +1558,11 @@ def _get_floating_point_type(use_float: bool) -> str:
     return 'float' if use_float else 'double'
 
 
+def _signal_use_float(cg_signal: "CodeGenSignal", use_float: bool) -> bool:
+    # A `float` cannot hold the value of a signal of type `double`.
+    return use_float and cg_signal.type_name != 'double'
+
+
 def _generate_declarations(database_name: str,
                            cg_messages: list["CodeGenMessage"],
                            floating_point_numbers: bool,
@@ -1575,6 +1580,8 @@ def _generate_declarations(database_name: str,
                 is_receiver = True
 
             signal_declaration = ''
+            floating_point_type = _get_floating_point_type(
+                _signal_use_float(cg_signal, use_float))
 
             if floating_point_numbers:
                 if is_sender:
@@ -1583,14 +1590,14 @@ def _generate_declarations(database_name: str,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
-                        floating_point_type=_get_floating_point_type(use_float))
+                        floating_point_type=floating_point_type)
                 if node_name is None or _is_receiver(cg_signal, node_name):
                     signal_declaration += SIGNAL_DECLARATION_DECODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
-                        floating_point_type=_get_floating_point_type(use_float))
+                        floating_point_type=floating_point_type)
 
             if is_sender or _is_receiver(cg_signal, node_name):
                 signal_declaration += SIGNAL_DECLARATION_IS_IN_RANGE_FMT.format(
@@ -1603,7 +1610,7 @@ def _generate_declarations(database_name: str,
                     database_name=database_name,
                     message_name=cg_message.snake_name,
                     signal_name=cg_signal.snake_name,
-                    floating_point_type=_get_floating_point_type(use_float))
+                    floating_point_type=floating_point_type)
 
                 signal_declarations.append(signal_declaration)
         declaration = ""
@@ -1648,14 +1655,12 @@ def _generate_definitions(database_name: str,
         signals_init_body = ''
 
         for cg_signal in cg_message.cg_signals:
-            if use_float and cg_signal.type_name == "double":
+            _use_float = _signal_use_float(cg_signal, use_float)
+            if use_float and not _use_float:
                 warnings.warn(f"User selected `--use-float`, but database contains "
                               f"signal with data type `double`: "
                               f"\"{cg_message.message.name}::{cg_signal.signal.name}\"",
                               stacklevel=2)
-                _use_float = False
-            else:
-                _use_float = use_float
 
             encode, decode = _generate_encode_decode(cg_signal, _use_float, use_round)
             check = _generate_is_in_range(cg_signal)

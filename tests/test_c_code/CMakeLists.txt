@@ -35,6 +35,8 @@ execute_process(COMMAND cantools generate_c_source --database-name motohawk_use_
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source --database-name floating_point_bit_fields --bit-fields ../files/dbc/floating_point.dbc
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+execute_process(COMMAND cantools generate_c_source --database-name floating_point_use_float --use-float ../files/dbc/floating_point.dbc
+                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source --database-name signed_bit_fields --bit-fields ../files/dbc/signed.dbc 
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source --database-name open_actuator_node_sensor --node Sensor ../files/dbc/open_actuator.dbc 
@@ -64,6 +66,7 @@ set(SOURCES
     my_database_name.c
     motohawk_bit_fields.c
     floating_point_bit_fields.c
+    floating_point_use_float.c
     signed_bit_fields.c
     open_actuator_node_sensor.c
     c_keyword_signal_names.c

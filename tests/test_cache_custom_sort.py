@@ -1,9 +1,17 @@
 """User callbacks bypass the disk cache without losing source or sorting context."""
+import tempfile
 from pathlib import Path
 
 import pytest
 
 import cantools.database
+
+
+@pytest.fixture
+def workspace():
+    # Tox may omit username variables on Windows; avoid pytest's user-named tmp root.
+    with tempfile.TemporaryDirectory(prefix="cantools-cache-") as directory:
+        yield Path(directory)
 
 
 def ascending(signals):
@@ -25,8 +33,8 @@ def write_dbc(path: Path, alpha_start: int):
 
 @pytest.mark.parametrize('order', [(0, 1, 0), (1, 0, 1), (0, 0, 0), (1, 1, 1)])
 @pytest.mark.parametrize('dimension', ['callback', 'input_file'])
-def test_cached_custom_sort_preserves_context(tmp_path, order, dimension):
-    first, second = tmp_path / 'first.dbc', tmp_path / 'second.dbc'
+def test_cached_custom_sort_preserves_context(workspace, order, dimension):
+    first, second = workspace / 'first.dbc', workspace / 'second.dbc'
     write_dbc(first, 0)
     write_dbc(second, 8)
     contexts = [(first, ascending),
@@ -41,14 +49,14 @@ def test_cached_custom_sort_preserves_context(tmp_path, order, dimension):
     for index in order:
         filename, callback = contexts[index]
         db = cantools.database.load_file(filename, sort_signals=callback,
-                                         cache_dir=tmp_path / 'cache')
+                                         cache_dir=workspace / 'cache')
         message = db.get_message_by_frame_id(100)
         assert ([signal.name for signal in message.signals],
                 message.decode(bytes.fromhex('3011000000000000'))) == references[index]
 
 
-def test_cached_local_sort_callback_does_not_require_pickle(tmp_path):
-    filename = tmp_path / 'example.dbc'
+def test_cached_local_sort_callback_does_not_require_pickle(workspace):
+    filename = workspace / 'example.dbc'
     write_dbc(filename, 0)
 
     def local_sort(signals):
@@ -56,5 +64,5 @@ def test_cached_local_sort_callback_does_not_require_pickle(tmp_path):
 
     for _ in range(2):
         db = cantools.database.load_file(filename, sort_signals=local_sort,
-                                         cache_dir=tmp_path / 'cache')
+                                         cache_dir=workspace / 'cache')
         assert db.decode_message(100, bytes.fromhex('3011000000000000')) == {'Alpha': 48, 'Zulu': 17}

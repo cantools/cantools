@@ -1413,6 +1413,31 @@ BATTERY_VT(
                          'a\\\\b\\n\\r\\"')
         self.assertEqual(_escape_c_string('plain'), 'plain')
 
+    def test_generate_c_source_invalid_identifier_names(self):
+        database = cantools.database.load_file('tests/files/dbc/motohawk.dbc')
+
+        message = database.get_message_by_name('ExampleMessage')
+        message.name = 'Message-1'
+        with self.assertRaisesRegex(ValueError,
+                                    'Message name \'Message-1\' is not a'
+                                    ' valid C identifier'):
+            generate(database, 'identifiers', 'identifiers.h',
+                     'identifiers.c', 'identifiers_fuzzer.c')
+
+        message.name = 'ExampleMessage'
+        signal = message.get_signal_by_name('Temperature')
+        signal.name = 'if'
+        with self.assertRaisesRegex(ValueError,
+                                    'Signal name \'if\' is a C keyword'):
+            generate(database, 'identifiers', 'identifiers.h',
+                     'identifiers.c', 'identifiers_fuzzer.c')
+
+        # Valid C identifiers keep working.
+        header, _, _, _ = generate(
+            database, 'identifiers', 'identifiers.h', 'identifiers.c',
+            'identifiers_fuzzer.c')
+        self.assertIn('ExampleMessage', header)
+
     def test_generate_c_source_c_keyword_signal_names(self):
         database = cantools.database.load_file(
             'tests/files/dbc/c_keyword_signal_names.dbc')

@@ -651,6 +651,25 @@ C_KEYWORDS = frozenset([
 PACK_UNPACK_PARAMETERS = frozenset(['dst_p', 'src_p', 'size'])
 
 
+def _validate_c_identifier(name: str, kind: str) -> None:
+    """Reject names _canonical cannot turn into a valid C identifier.
+
+    Message and signal names are interpolated into generated C
+    identifiers (via `_canonical`, `camel_to_snake_case` and string
+    literals). A name that is not a plain ASCII identifier, or that is a
+    C keyword, would produce code that does not compile or silently
+    differs from the database, so raise instead.
+    """
+    if not name.isascii() or not name.isidentifier() or name[0].isdigit():
+        raise ValueError(
+            f'{kind} name {name!r} is not a valid C identifier.')
+
+    if name in C_KEYWORDS:
+        raise ValueError(
+            f'{kind} name {name!r} is a C keyword and cannot be used'
+            ' as a C identifier.')
+
+
 def _escape_name(name: str,
                  reserved: Collection[str],
                  taken_names: Collection[str]) -> str:
@@ -1891,6 +1910,12 @@ def generate(database: "Database",
     """
 
     date = time.ctime()
+
+    for message in database.messages:
+        _validate_c_identifier(message.name, 'Message')
+        for signal in message.signals:
+            _validate_c_identifier(signal.name, 'Signal')
+
     cg_messages = [CodeGenMessage(message) for message in database.messages]
     include_guard = f'{database_name.upper()}_H'
     frame_id_defines = _generate_frame_id_defines(database_name, cg_messages, node_name)

@@ -188,9 +188,10 @@ def load_file(filename: StringPathLike,
                     'kcd-document-comment' if database_format == 'kcd' else 'database-comments',
                 )
 
-            db = cache.get(cache_key)
-            if isinstance(db, (can.Database, diagnostics.Database)):
-                return db
+            if cache_key is not None:
+                db = cache.get(cache_key)
+                if isinstance(db, (can.Database, diagnostics.Database)):
+                    return db
 
         with open(filename, encoding=encoding, errors='replace') as fin:
             db = load(fin,
@@ -200,7 +201,7 @@ def load_file(filename: StringPathLike,
                     strict,
                     sort_signals)
 
-        if cache is not None:
+        if cache is not None and cache_key is not None:
             cache[cache_key] = db
 
         return db

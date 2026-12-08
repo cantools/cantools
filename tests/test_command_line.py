@@ -21,7 +21,7 @@ except ImportError:
 
 import cantools
 import cantools.database
-from cantools.database.can.c_source import _escape_c_string, generate
+from cantools.database.can.c_source import generate
 
 
 def with_fake_screen_width(screen_width):

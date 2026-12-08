@@ -1384,10 +1384,12 @@ BATTERY_VT(
                     self.assertIn('Signal * / followed by / *', header)
                     self.assertIn('overlapping / * / sequence', header)
 
-    def test_generate_c_source_unit_and_name_escaping(self):
+    def test_generate_c_source_unit_escaping(self):
+        # Invalid-name validation moved to
+        # test_generate_c_source_invalid_identifier_names; this test
+        # covers unit escaping in generated doc comments only.
         database = cantools.database.load_file('tests/files/dbc/motohawk.dbc')
         message = database.get_message_by_name('ExampleMessage')
-        message.name = 'Message" */ more /*\n//'
         signal = message.get_signal_by_name('Temperature')
         signal.unit = 'km/h */ more /*'
 
@@ -1395,15 +1397,9 @@ BATTERY_VT(
             database, 'escaping', 'escaping.h', 'escaping.c',
             'escaping_fuzzer.c')
 
-        # The unit must stay inside the generated doc comment, and
-        # the message name must stay inside doc comments and string
-        # literals. Signal names are not renamed here: pack/unpack
-        # still look signals up by the names stored in the message.
+        # The unit must stay inside the generated doc comment.
         self.assertIn('km/h * / more / *', header)
         self.assertNotIn('km/h */ more /*', header)
-        self.assertIn('Signals in message Message" * / more'
-                      ' / *', header)
-        self.assertIn('"Message\\" */ more /*\\n//"', header)
 
     def test_escape_c_string_for_name_macros(self):
         # _generate_frame_name_macros and _generate_signal_name_macros
@@ -1433,6 +1429,7 @@ BATTERY_VT(
                      'identifiers.c', 'identifiers_fuzzer.c')
 
         # Valid C identifiers keep working.
+        signal.name = 'Temperature'
         header, _, _, _ = generate(
             database, 'identifiers', 'identifiers.h', 'identifiers.c',
             'identifiers_fuzzer.c')

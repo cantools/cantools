@@ -169,7 +169,7 @@ int floating_point_use_float_message1_init(struct floating_point_use_float_messa
  *
  * @return Encoded signal.
  */
-double floating_point_use_float_message1_signal1_encode(float value);
+double floating_point_use_float_message1_signal1_encode(double value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -178,7 +178,7 @@ double floating_point_use_float_message1_signal1_encode(float value);
  *
  * @return Decoded signal.
  */
-float floating_point_use_float_message1_signal1_decode(double value);
+double floating_point_use_float_message1_signal1_decode(double value);
 
 /**
  * Check that given signal is in allowed range.
@@ -200,7 +200,7 @@ bool floating_point_use_float_message1_signal1_is_in_range(double value);
  *
  * @return true if in range, false otherwise.
  */
-bool floating_point_use_float_message1_signal1_is_in_phys_range(float value);
+bool floating_point_use_float_message1_signal1_is_in_phys_range(double value);
 
 /**
  * Pack message Message2.

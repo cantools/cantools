@@ -390,7 +390,7 @@ def _load_signal_attributes(tokens, enum, enums, minimum, maximum, spn):
             else:
                 LOGGER.debug("Ignoring unsupported message attribute '%s'.", key)
         elif item.startswith('/u:"'):
-            unit = item[4:-1]
+            unit = item[4:-1].replace('\\"', '"')
         elif item.startswith('/u:'):
             unit = item[3:]
         else:
@@ -914,6 +914,10 @@ def _get_unique_enum_name(signal: Signal, enum_choices: dict[str, Signal]) -> st
     return enum_name
 
 
+def _dump_string(value: str) -> str:
+    # The loader reads \" inside a quoted string as a literal quote.
+    return '"' + value.replace('"', '\\"') + '"'
+
 def _dump_choice(enum_name: str, signal: Signal) -> str:
     # Example:
     # Enum=DPF_Actv_Options(0="notActive", 1="active", 2="rgnrtnNddAtmtcllyInttdActvRgnrt", 3="notAvailable")
@@ -923,7 +927,7 @@ def _dump_choice(enum_name: str, signal: Signal) -> str:
             enum_str += ',\n'
         elif choice_count > 0:
             enum_str += ", "
-        enum_str += f'{choice_number}="{choice_value}"'
+        enum_str += f'{choice_number}={_dump_string(str(choice_value))}'
     enum_str += ')'
     return enum_str
 
@@ -964,7 +968,7 @@ def _dump_signal_type(signal: Signal) -> str:
 def _dump_signal_attributes(signal: Signal, enum_name: str) -> str:
     signal_str = ''
     if signal.unit:
-        signal_str += f' /u:"{signal.unit}"'
+        signal_str += f' /u:{_dump_string(signal.unit)}'
     if signal.conversion.scale != 1:
         signal_str += f' /f:{signal.conversion.scale}'
     if signal.conversion.offset != 0:

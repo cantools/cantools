@@ -2257,6 +2257,23 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         self.assertEqual(reloaded_message.get_signal_by_name('Speed').comment,
                          'line one line two line three end')
 
+    def test_as_sym_string_quotes_in_unit_and_choices(self):
+        # The loader reads \" in a quoted string as a quote, so quotes in
+        # a unit or a choice have to be escaped or the file does not load.
+        choices = {0: '5" screen', 1: 'say "hi"'}
+        signal = Signal(name='Size', start=0, length=8, unit='"',
+                        conversion=BaseConversion.factory(choices=choices))
+        message = Message(frame_id=0x100, name='Msg', length=8,
+                          signals=[signal])
+        db = cantools.database.Database(messages=[message])
+
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+        reloaded_signal = reloaded.get_message_by_name('Msg').get_signal_by_name('Size')
+        self.assertEqual(reloaded_signal.unit, '"')
+        self.assertEqual({number: str(name)
+                          for number, name in reloaded_signal.choices.items()},
+                         choices)
+
     def test_as_sym_string_dbc_multiline_comment(self):
         db = cantools.database.load_file('tests/files/dbc/abs.dbc')
 

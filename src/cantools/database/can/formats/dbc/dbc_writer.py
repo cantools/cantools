@@ -437,6 +437,30 @@ def _dump_value_tables(database: InternalDatabase) -> list[str]:
     return [*val_table, '']
 
 
+def _dump_signal_range(signal: Signal) -> tuple[float, float]:
+    """DBC has no one-sided range, so take a missing bound from the raw
+    value range instead of writing 0, which can give min > max.
+
+    """
+
+    minimum, maximum = signal.minimum, signal.maximum
+
+    if (minimum is None) != (maximum is None) and not signal.conversion.is_float:
+        if signal.is_signed:
+            raw = (-(1 << (signal.length - 1)), (1 << (signal.length - 1)) - 1)
+        else:
+            raw = (0, (1 << signal.length) - 1)
+
+        scaled = sorted(signal.scale * value + signal.offset for value in raw)
+
+        if minimum is None:
+            minimum = scaled[0]
+        else:
+            maximum = scaled[1]
+
+    return (0 if minimum is None else minimum), (0 if maximum is None else maximum)
+
+
 def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) -> list[str]:
     message_lines: list[str] = []
 
@@ -470,6 +494,7 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
         else:
             signals = message.signals
         for signal in signals:
+            minimum, maximum = _dump_signal_range(signal)
             fmt = (' SG_ {name}{mux} : {start}|{length}@{byte_order}{sign}'
                    ' ({scale},{offset})'
                    ' [{minimum}|{maximum}] "{unit}" {receivers}')
@@ -483,8 +508,8 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
                 sign=('-' if signal.is_signed else '+'),
                 scale=signal.scale,
                 offset=signal.offset,
-                minimum=(0 if signal.minimum is None else signal.minimum),
-                maximum=(0 if signal.maximum is None else signal.maximum),
+                minimum=minimum,
+                maximum=maximum,
                 unit='' if signal.unit is None else _escape_display_text(signal.unit)))
 
         message_lines.append('\r\n'.join(msg))

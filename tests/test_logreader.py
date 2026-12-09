@@ -596,6 +596,11 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(outp.timestamp.seconds, 1)
         self.assertEqual(outp.timestamp.microseconds, 336543)
 
+        outp = parser.parse("   11      1337.012 DT     0200 Rx 0")
+        self.assertEqual(outp.frame_id, 0x0200)
+        self.assertEqual(outp.data, b'')
+        self.assertEqual(outp.is_remote_frame, False)
+
     def test_pcan_traceV21(self):
         parser = cantools.logreader.Parser()
 
@@ -628,6 +633,11 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(outp.timestamp_format, cantools.logreader.TimestampFormat.RELATIVE)
         self.assertEqual(outp.timestamp.seconds, 1)
         self.assertEqual(outp.timestamp.microseconds, 336543)
+
+        outp = parser.parse("     14      1337.012 DT 1      0200 Rx -  0")
+        self.assertEqual(outp.frame_id, 0x0200)
+        self.assertEqual(outp.data, b'')
+        self.assertEqual(outp.is_remote_frame, False)
 
 class TestLogreaderStreams(unittest.TestCase):
     def test_candump_error_frame_in_stream(self):

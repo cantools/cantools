@@ -233,7 +233,8 @@ class PCANTracePatternV10(BasePattern):
         return 'pcanx'
 
     def parse_data(self, match_object: re.Match[str]) -> tuple[bytes, bool]:
-        data = match_object.group('can_data')
+        # Version 2.x records of frames without data end at the length column
+        data = match_object.group('can_data') or ''
         if data == 'RTR':
             is_remote_frame = True
             data = bytes(0)

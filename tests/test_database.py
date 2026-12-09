@@ -930,6 +930,21 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
                                     scaling=False)
         self.assertEqual(decoded, decoded_message)
 
+    def test_dbc_dump_one_sided_signal_range(self):
+        """DBC has no one-sided range. The missing bound must come from the
+        raw value range, not be written as 0.
+
+        """
+
+        db = cantools.database.load_file('tests/files/kcd/signal_range.kcd')
+        db = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+
+        signal = db.get_message_by_name('Message2').signals[0]
+        self.assertEqual((signal.minimum, signal.maximum), (1, 255))
+        signal = db.get_message_by_name('Message3').signals[0]
+        self.assertEqual((signal.minimum, signal.maximum), (0, 2))
+        db.encode_message('Message2', {'Signal1': 100}, strict=True)
+
     def test_encode_signal_strict(self):
         """Test signal out of range errors.
 

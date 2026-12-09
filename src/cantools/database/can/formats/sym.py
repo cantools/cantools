@@ -622,6 +622,17 @@ def _load_muxed_message_signals(message_tokens,
         comment = _load_comment(mux_tokens[8][0])
     else:
         comment = None
+    # The Mux line has no attributes; the writer puts them in {SIGNALS}.
+    attributes = {}
+    if (sym_signal := signals.get(multiplexer_signal)) is not None:
+        attributes = {
+            'is_signed': sym_signal.is_signed,
+            'conversion': sym_signal.conversion,
+            'minimum': sym_signal.minimum,
+            'maximum': sym_signal.maximum,
+            'unit': sym_signal.unit,
+            'spn': sym_signal.spn,
+        }
     result = [
         Signal(name=multiplexer_signal,
                start=start,
@@ -631,6 +642,7 @@ def _load_muxed_message_signals(message_tokens,
                byte_order=byte_order,
                is_multiplexer=True,
                comment=comment,
+               **attributes,
         )
     ]
 

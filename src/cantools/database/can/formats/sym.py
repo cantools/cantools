@@ -862,15 +862,18 @@ class _SymSignals:
     def __init__(self, database: InternalDatabase,
                  sort_signals: Callable[[list[Signal]], list[Signal]] | None) -> None:
         self.shared: dict[str, Signal] = {}
+        self._names: dict[int, str] = {}
         self._variables: set[int] = set()
         self._enum_names: dict[int, str] = {}
         self._enums: dict[str, Signal] = {}
 
         for message in database.messages:
             signals = sort_signals(message.signals) if sort_signals else message.signals
+            names: set[str] = set()
 
             for signal in signals:
-                name = _get_signal_name(signal)
+                name = _get_unique_signal_name(signal, names)
+                self._names[id(signal)] = name
                 shared = self.shared.setdefault(name, signal)
 
                 if signal is not shared and not _same_definition(signal, shared):
@@ -879,6 +882,9 @@ class _SymSignals:
                 if signal.choices:
                     self._enum_names[id(signal)] = _get_unique_enum_name(
                         signal, self._enums)
+
+    def name(self, signal: Signal) -> str:
+        return self._names[id(signal)]
 
     def is_variable(self, signal: Signal) -> bool:
         return id(signal) in self._variables
@@ -889,6 +895,22 @@ class _SymSignals:
     def enums(self) -> dict[str, Signal]:
         """Returns a signal with the choices of each enum, by enum name."""
         return self._enums
+
+
+def _get_unique_signal_name(signal: Signal, names: set[str]) -> str:
+    """Returns the name to write for a signal of a message. Cutting long
+    names to MAX_SIGNAL_NAME_LENGTH can give two signals of a message the
+    same name, so a number is added to make it unique in the message.
+
+    """
+    name = _get_signal_name(signal)
+    suffix = 1
+    while name in names:
+        suffix += 1
+        name = (signal.name[:MAX_SIGNAL_NAME_LENGTH - len(str(suffix)) - 1]
+                + f'_{suffix}')
+    names.add(name)
+    return name
 
 
 def _same_definition(signal: Signal, other: Signal) -> bool:
@@ -990,14 +1012,14 @@ def _dump_signal(signal: Signal, sym_signals: _SymSignals) -> str:
     # Example:
     # Sig=alt_current unsigned 16 /u:A /f:0.05 /o:-1600 /max:1676.75 /d:0 // Alternator Current
     enum_name = sym_signals.enum_name(signal) if signal.choices else ''
-    return (f'Sig="{_get_signal_name(signal)}" {_dump_signal_type(signal)}'
+    return (f'Sig="{sym_signals.name(signal)}" {_dump_signal_type(signal)}'
             + _dump_signal_attributes(signal, enum_name))
 
 def _dump_variable(signal: Signal, sym_signals: _SymSignals) -> str:
     # Example:
     # Var=alt_current unsigned 0,16 /u:A /f:0.05 /o:-1600
     enum_name = sym_signals.enum_name(signal) if signal.choices else ''
-    variable_str = (f'Var="{_get_signal_name(signal)}" {_get_signal_type(signal)} '
+    variable_str = (f'Var="{sym_signals.name(signal)}" {_get_signal_type(signal)} '
                     f'{_convert_start(signal.start, signal.byte_order)},{signal.length}')
     if signal.byte_order == 'big_endian':
         variable_str += ' -m'
@@ -1073,7 +1095,7 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         if sym_signals.is_variable(signal):
             message_str += _dump_variable(signal, sym_signals) + '\n'
         else:
-            message_str += f'Sig="{_get_signal_name(signal)}" {_convert_start(signal.start, signal.byte_order)}\n'
+            message_str += f'Sig="{sym_signals.name(signal)}" {_convert_start(signal.start, signal.byte_order)}\n'
     return message_str
 
 def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:

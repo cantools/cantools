@@ -2523,6 +2523,19 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
                  reloaded_signal.minimum, reloaded_signal.maximum),
                 (signal.scale, signal.offset, signal.minimum, signal.maximum))
 
+    def test_as_sym_string_long_signal_names_in_one_message(self):
+        # Both signal names are longer than 32 characters and only differ
+        # after that, so cutting them to 32 gives the same name.
+        db = cantools.database.load_file('tests/files/dbc/issue_784.dbc')
+
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+        message = reloaded.get_message_by_name(
+            'Message_1_12345678901234567890123456789012')
+        self.assertEqual(
+            [(signal.name, signal.start) for signal in message.signals],
+            [('signal_1_12345678901234567890123', 0),
+             ('signal_1_123456789012345678901_2', 8)])
+
     def test_signal_types_6_0_sym(self):
         db = cantools.database.load_file('tests/files/sym/signal-types-6.0.sym')
 

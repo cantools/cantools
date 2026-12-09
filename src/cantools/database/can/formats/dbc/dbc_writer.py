@@ -447,16 +447,16 @@ def _dump_signal_range(signal: Signal) -> tuple[float, float]:
 
     if (minimum is None) != (maximum is None) and not signal.conversion.is_float:
         if signal.is_signed:
-            raw = (-(1 << (signal.length - 1)), (1 << (signal.length - 1)) - 1)
+            raw_range = (-(1 << (signal.length - 1)), (1 << (signal.length - 1)) - 1)
         else:
-            raw = (0, (1 << signal.length) - 1)
+            raw_range = (0, (1 << signal.length) - 1)
 
-        scaled = sorted(signal.scale * value + signal.offset for value in raw)
+        scaled_range = sorted(signal.scale * value + signal.offset for value in raw_range)
 
         if minimum is None:
-            minimum = scaled[0]
+            minimum = scaled_range[0]
         else:
-            maximum = scaled[1]
+            maximum = scaled_range[1]
 
     return (0 if minimum is None else minimum), (0 if maximum is None else maximum)
 

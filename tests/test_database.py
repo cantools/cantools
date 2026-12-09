@@ -4303,6 +4303,20 @@ BO_ 100 Msg: 8 Node
         self.assertEqual(dumped_msg.signals[1].is_multiplexer, False)
         self.assertEqual(dumped_msg.signals[1].multiplexer_ids[0], 0x2a)
 
+    def test_multiplex_sym_dump_keeps_multiplexer_choices(self):
+        db = cantools.database.load_file('tests/files/dbc/multiplex_choices.dbc')
+        dumped_db = cantools.database.load_string(db.as_sym_string(), 'sym')
+
+        message = db.messages[0]
+        dumped_message = dumped_db.messages[0]
+        multiplexer = dumped_message.get_signal_by_name('Multiplexor')
+        self.assertEqual(multiplexer.choices,
+                         message.get_signal_by_name('Multiplexor').choices)
+
+        data = {'Multiplexor': 8, 'BIT_J': 1, 'BIT_C': 0, 'BIT_G': 1, 'BIT_L': 0}
+        self.assertEqual(dumped_message.decode(message.encode(data)),
+                         message.decode(message.encode(data)))
+
     def test_multiplex_sym_with_empty_signal_name_dump(self):
         db = cantools.database.load_file('tests/files/sym/test_multiplex_dump.sym')
         # change the name of the multiplexer signal to empty to trigger the condition in function _dump_message

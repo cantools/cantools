@@ -1,5 +1,6 @@
 import datetime
 import io
+import time
 import unittest
 
 import pytest
@@ -1079,3 +1080,25 @@ def test_data_frame_repr() -> None:
         parser = cantools.logreader.Parser()
         outp = parser.parse("vcan0  0C8   [8]  F0 00 00 00 00 00 00 00")
         assert repr(outp) == r"DataFrame(channel = 'vcan0', frame_id = 200, is_extended_frame = False, data = b'\xf0\x00\x00\x00\x00\x00\x00\x00', is_remote_frame = False, timestamp = None, timestamp_format = <TimestampFormat.MISSING: 3>)"
+
+
+@pytest.mark.parametrize('line', [
+    '1' * 1000 + 'x',
+    '1 1.1 DT 1 1 ' + ' ' * 2000 + 'x',
+    '1) ' + '1' * 20000 + 'x',
+    '1) 11 123 8' + ' ' * 20000 + 'x',
+])
+def test_pcan_trace_patterns_reject_long_lines_quickly(line: str) -> None:
+    # Each line that does not match yet is tried against every
+    # pattern. The PCAN trace patterns used to backtrack in
+    # polynomial time on such lines.
+    start = time.perf_counter()
+    frames = list(cantools.logreader.Parser(io.StringIO(line + '\n')))
+    assert frames == []
+    assert time.perf_counter() - start < 1
+
+
+def test_pcan_trace_timestamp_needs_a_decimal_point() -> None:
+    parser = cantools.logreader.Parser()
+    line = ' 1      1059x900 DT 0300 Rx 7 00 00 00 00 04 00 00'
+    assert parser.parse(line) is None

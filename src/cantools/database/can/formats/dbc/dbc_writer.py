@@ -190,13 +190,42 @@ class LongNamesConverter:
 
 
 def get_dbc_name(name: str) -> str:
-    # replace special chars with '_'
-    name = re.sub(r'\W', '_', name)
-    # prepend '_' if it starts with a number
-    if name[0].isdigit():
+    # replace special chars with '_' (DBC identifiers are ASCII only)
+    name = re.sub(r'\W', '_', name, flags=re.ASCII)
+    # prepend '_' if empty or starts with a number
+    if not name or name[0].isdigit():
         name = '_' + name
 
     return name
+
+
+def _make_unique_dbc_names(names: list[str]) -> list[str]:
+    """Sanitize names for DBC while keeping colliding sanitized names unique."""
+    sanitized = [get_dbc_name(name) for name in names]
+    # Keep names that are already valid DBC identifiers unchanged so sanitizing
+    # a neighbor cannot force them to be renamed.
+    used = {
+        name
+        for name, clean in zip(names, sanitized, strict=True)
+        if name == clean
+    }
+    result: list[str] = []
+
+    for name, clean in zip(names, sanitized, strict=True):
+        if name == clean:
+            result.append(clean)
+            continue
+
+        candidate = clean
+        suffix = 1
+        while candidate in used:
+            suffix += 1
+            candidate = f'{clean}_{suffix}'
+
+        used.add(candidate)
+        result.append(candidate)
+
+    return result
 
 
 def get_attribute_definition(database: InternalDatabase, name: str, default: DbcAttributeDefinitionType) -> DbcAttributeDefinitionType:
@@ -239,31 +268,127 @@ def try_remove_attribute(dbc: DbcSpecifics, name: str) -> None:
 
 
 def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
+    relation_attributes = (
+        database.dbc.relation_attributes if database.dbc is not None else None
+    )
+
+    all_node_names: list[str] = list(dict.fromkeys([
+        *(node.name for node in database.nodes),
+        *(sender for message in database.messages for sender in message.senders),
+        *(
+            receiver
+            for message in database.messages
+            for signal in message.signals
+            for receiver in signal.receivers
+        ),
+        *(
+            node_name
+            for node_map in (
+                relation_attributes.node_message_relations.values()
+                if relation_attributes is not None
+                else ()
+            )
+            for node_name in node_map
+        ),
+        *(
+            node_name
+            for signal_map in (
+                relation_attributes.node_signal_relations.values()
+                if relation_attributes is not None
+                else ()
+            )
+            for node_map in signal_map.values()
+            for node_name in node_map
+        ),
+        *(
+            node_name
+            for envvar in (
+                database.dbc.environment_variables.values()
+                if database.dbc is not None
+                else ()
+            )
+            for node_name in envvar.access_nodes
+        ),
+    ]))
+    node_name_map = dict(
+        zip(all_node_names, _make_unique_dbc_names(all_node_names), strict=True)
+    )
+
     for node in database.nodes:
-        new_node_name = get_dbc_name(node.name)
+        node.name = node_name_map[node.name]
 
-        for message in database.messages:
-            for index, sender in enumerate(message.senders):
-                if sender == node.name:
-                    message.senders[index] = new_node_name
+    if database.dbc is not None:
+        for envvar in database.dbc.environment_variables.values():
+            envvar.access_nodes[:] = [
+                node_name_map[node_name] for node_name in envvar.access_nodes
+            ]
 
-            for signal in message.signals:
-                for index, receiver in enumerate(signal.receivers):
-                    if receiver == node.name:
-                        signal.receivers[index] = new_node_name
+    if relation_attributes is not None:
+        for frame_id, node_map in relation_attributes.node_message_relations.items():
+            relation_attributes.node_message_relations[frame_id] = OrderedDict(
+                (node_name_map[node_name], attrs)
+                for node_name, attrs in node_map.items()
+            )
 
-        node.name = new_node_name
+        for signal_map in relation_attributes.node_signal_relations.values():
+            for signal_name, node_map in signal_map.items():
+                signal_map[signal_name] = OrderedDict(
+                    (node_name_map[node_name], attrs)
+                    for node_name, attrs in node_map.items()
+                )
 
-    for message in database.messages:
-        message.name = get_dbc_name(message.name)
+    new_message_names = _make_unique_dbc_names(
+        [message.name for message in database.messages]
+    )
 
-        for signal in message.signals:
-            signal.name = get_dbc_name(signal.name)
+    for message, new_message_name in zip(
+        database.messages, new_message_names, strict=True
+    ):
+        message.name = new_message_name
+        message.senders[:] = [node_name_map[sender] for sender in message.senders]
+
+        signal_names = [signal.name for signal in message.signals]
+        new_signal_names = _make_unique_dbc_names(signal_names)
+        signal_name_map = dict(zip(signal_names, new_signal_names, strict=True))
+
+        for signal, new_signal_name in zip(
+            message.signals, new_signal_names, strict=True
+        ):
+            signal.name = new_signal_name
+            signal.receivers[:] = [
+                node_name_map[receiver] for receiver in signal.receivers
+            ]
+            if signal.multiplexer_signal is not None:
+                signal.multiplexer_signal = signal_name_map.get(
+                    signal.multiplexer_signal,
+                    get_dbc_name(signal.multiplexer_signal),
+                )
 
         if message.signal_groups is not None:
-            for signal_group in message.signal_groups:
-                signal_group.name = get_dbc_name(signal_group.name)
-                signal_group.signal_names = [get_dbc_name(sig_name) for sig_name in signal_group.signal_names]
+            group_names = [
+                signal_group.name for signal_group in message.signal_groups
+            ]
+            new_group_names = _make_unique_dbc_names(group_names)
+            for signal_group, new_group_name in zip(
+                message.signal_groups, new_group_names, strict=True
+            ):
+                signal_group.name = new_group_name
+                signal_group.signal_names = [
+                    signal_name_map.get(sig_name, get_dbc_name(sig_name))
+                    for sig_name in signal_group.signal_names
+                ]
+
+        if relation_attributes is not None:
+            frame_id = get_dbc_frame_id(message)
+            frame_signal_map = relation_attributes.node_signal_relations.get(frame_id)
+            if frame_signal_map is not None:
+                relation_attributes.node_signal_relations[frame_id] = OrderedDict(
+                    (
+                        signal_name_map.get(sig_name, get_dbc_name(sig_name)),
+                        node_map,
+                    )
+                    for sig_name, node_map in frame_signal_map.items()
+                )
 
     return database
 

@@ -221,7 +221,11 @@ class PCANTracePatternV10(BasePattern):
         channel = self.parse_channel(match_object)
         frame_id = int(match_object.group('can_id'), 16)
         is_extended_frame = len(match_object.group('can_id')) > 4
-        data, is_remote_frame = self.parse_data(match_object)
+        try:
+            data, is_remote_frame = self.parse_data(match_object)
+        except ValueError:
+            # A malformed payload must not interrupt iteration over the log.
+            return None
         millis = float(match_object.group('timestamp'))
         # timestamp = datetime.datetime.strptime(match_object.group('timestamp'), "%Y-%m-%d %H:%M:%S.%f")
         timestamp = datetime.timedelta(milliseconds=millis)

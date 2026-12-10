@@ -1075,6 +1075,27 @@ def test_pcan_multidigit_bus(row: str) -> None:
     assert [frame.channel for frame in frames] == ['pcan10', 'pcan1', 'pcan16']
 
 
+@pytest.mark.parametrize('row', [
+    '{index}) 6357.213 1 Rx 0401 - 1 {payload}',
+    '{index} 6357.213 DT 1 0401 Rx - 1 {payload}',
+])
+def test_pcan_invalid_payload_does_not_end_stream(row: str) -> None:
+    rows = [
+        row.format(index=1, payload='12'),
+        row.format(index=2, payload='A'),
+        row.format(index=3, payload='34'),
+    ]
+    log = '\n'.join(rows)
+    frames = list(cantools.logreader.Parser(io.StringIO(log)))
+    assert [frame.data for frame in frames] == [b'\x12', b'\x34']
+
+    parser = cantools.logreader.Parser(io.StringIO(log))
+    parsed = list(parser.iterlines(keep_unknowns=True))
+    assert [raw for raw, _ in parsed] == rows
+    assert parsed[1] == (rows[1], None)
+    assert [frame.data for _, frame in parsed if frame is not None] == [b'\x12', b'\x34']
+
+
 def test_data_frame_repr() -> None:
         parser = cantools.logreader.Parser()
         outp = parser.parse("vcan0  0C8   [8]  F0 00 00 00 00 00 00 00")

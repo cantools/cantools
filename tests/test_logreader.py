@@ -1075,6 +1075,65 @@ def test_pcan_multidigit_bus(row: str) -> None:
     assert [frame.channel for frame in frames] == ['pcan10', 'pcan1', 'pcan16']
 
 
+@pytest.mark.parametrize('row', [
+    '{index}) 6357.213 1 Rx 0401 - 1 {payload}',
+    '{index} 6357.213 DT 1 0401 Rx - 1 {payload}',
+])
+def test_pcan_invalid_payload_does_not_end_stream(row: str) -> None:
+    rows = [
+        row.format(index=1, payload='12'),
+        row.format(index=2, payload='A'),
+        row.format(index=3, payload='34'),
+    ]
+    log = '\n'.join(rows)
+    frames = list(cantools.logreader.Parser(io.StringIO(log)))
+    assert [frame.data for frame in frames] == [b'\x12', b'\x34']
+
+    parser = cantools.logreader.Parser(io.StringIO(log))
+    parsed = list(parser.iterlines(keep_unknowns=True))
+    assert [raw for raw, _ in parsed] == rows
+    assert parsed[1] == (rows[1], None)
+    assert [frame.data for _, frame in parsed if frame is not None] == [b'\x12', b'\x34']
+
+
+@pytest.mark.parametrize('row,remote_row', [
+    ('{index} {timestamp} DT 0401 Rx {length}{payload}', '6 6357.216 RR 0300 Rx 3'),
+    ('{index} {timestamp} DT 1 0401 Rx - {length}{payload}', '6 6357.216 RR 1 0300 Rx - 3'),
+])
+def test_pcan_truncated_rows_preserve_empty_and_remote_frames(
+    row: str, remote_row: str
+) -> None:
+    rows = [
+        row.format(index=1, timestamp='6357.213', length=2, payload=' 12 34'),
+        row.format(index=2, timestamp='6357.213', length=2, payload=' 12'),
+        row.format(index=3, timestamp='6357.213', length=2, payload=''),
+        row.format(index=4, timestamp='6357a213', length=2, payload=' 12 34'),
+        row.format(index=5, timestamp='6357.215', length=0, payload=''),
+        remote_row,
+    ]
+    log = '\n'.join(rows)
+    parsed = list(cantools.logreader.Parser(io.StringIO(log)).iterlines(keep_unknowns=True))
+    assert [raw for raw, _ in parsed] == rows
+    assert parsed[1:4] == [(raw, None) for raw in rows[1:4]]
+    frames = list(cantools.logreader.Parser(io.StringIO(log)))
+    assert [frame.data for frame in frames] == [b'\x12\x34', b'', b'']
+    assert [frame.is_remote_frame for frame in frames] == [False, False, True]
+
+
+@pytest.mark.parametrize('first_row', [
+    '1) 6357.213 1 Rx 0401 - 2 A',
+    '1) 6357.213 1 Rx 0401 - 2 12',
+])
+def test_pcan_malformed_first_row_does_not_set_format(first_row: str) -> None:
+    second_row = '2 6357.214 DT 1 0401 Rx - 2 12 34'
+    log = f'{first_row}\n{second_row}'
+    parsed = list(cantools.logreader.Parser(io.StringIO(log)).iterlines(keep_unknowns=True))
+    assert parsed[0] == (first_row, None)
+    assert parsed[1][0] == second_row
+    assert parsed[1][1] is not None
+    assert parsed[1][1].data == b'\x12\x34'
+
+
 def test_data_frame_repr() -> None:
         parser = cantools.logreader.Parser()
         outp = parser.parse("vcan0  0C8   [8]  F0 00 00 00 00 00 00 00")

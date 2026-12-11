@@ -215,7 +215,7 @@ class PCANTracePatternV10(BasePattern):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|[0-9A-F ]*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
 
     def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
         channel = self.parse_channel(match_object)
@@ -225,6 +225,10 @@ class PCANTracePatternV10(BasePattern):
             data, is_remote_frame = self.parse_data(match_object)
         except ValueError:
             # A malformed payload must not interrupt iteration over the log.
+            return None
+        if not is_remote_frame and len(data) < int(match_object.group('dlc')):
+            # For CAN FD, the count can be a length code, not a byte count.
+            # Either way, fewer bytes than the declared value is too short.
             return None
         millis = float(match_object.group('timestamp'))
         # timestamp = datetime.datetime.strptime(match_object.group('timestamp'), "%Y-%m-%d %H:%M:%S.%f")
@@ -258,7 +262,7 @@ class PCANTracePatternV11(PCANTracePatternV10):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|[0-9A-F ]*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
 
     def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
         if match_object.group('type') in ('Error', 'Warng'):  # yes, they really spell Warning without the 'in'
@@ -275,7 +279,7 @@ class PCANTracePatternV12(PCANTracePatternV11):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|[0-9A-F ]*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcan' + match_object.group('channel')
@@ -290,7 +294,7 @@ class PCANTracePatternV13(PCANTracePatternV12):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+-\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|[0-9A-F ]*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+-\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
 
 
 class PCANTracePatternV20(PCANTracePatternV13):
@@ -301,7 +305,7 @@ class PCANTracePatternV20(PCANTracePatternV13):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+?\s*?(?P<timestamp>\d+.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>\w+)\s+(?P<dlc>[0-9]+)(\s+(?P<can_data>[0-9A-F ]*))?$')
+        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>\w+)\s+(?P<dlc>[0-9]+)(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcanx'
@@ -324,7 +328,7 @@ class PCANTracePatternV21(PCANTracePatternV20):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+?\s*?(?P<timestamp>\d+.\d+)\s+(?P<type>\w+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>.+)\s+-\s+(?P<dlc>[0-9]+)(\s+(?P<can_data>[0-9A-F ]*))?$')
+        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>.+)\s+-\s+(?P<dlc>[0-9]+)(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcan' + match_object.group('channel')
@@ -360,7 +364,7 @@ class Parser:
     def detect_pattern(self, line: str) -> BasePattern | None:
         for p in [CandumpDefaultPattern(), CandumpTimestampedPattern(self.tz), CandumpDefaultLogPattern(self.tz), CandumpAbsoluteLogPattern(), PCANTracePatternV21(), PCANTracePatternV20(), PCANTracePatternV13(), PCANTracePatternV12(), PCANTracePatternV11(), PCANTracePatternV10()]:
             mo = p.pattern.match(line)
-            if mo:
+            if mo and (not isinstance(p, PCANTracePatternV10) or p.unpack(mo) is not None):
                 return p
 
         return None

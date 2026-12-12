@@ -279,7 +279,7 @@ def _load_message_element(message, bus_name, nodes, strict, sort_signals):
             is_extended_frame = (value == 'extended')
         elif key == 'fd':
             # An xs:boolean: 'true' and '1' are true.
-            is_fd = value.strip() in ('true', '1')
+            is_fd = value in ('true', '1')
         elif key == 'length':
             length = value  # 'auto' needs additional processing after knowing all signals
         elif key == 'interval':

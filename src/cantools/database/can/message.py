@@ -452,6 +452,30 @@ class Message:
 
         return self._send_type
 
+    @send_type.setter
+    def send_type(self, value: str) -> None:
+        """Set a named send type using the DBC's GenMsgSendType definition."""
+        # The DBC loader imports Message.
+        from .formats.dbc import DbcAttribute, DbcAttributeDefinition  # noqa: PLC0415
+
+        name = 'GenMsgSendType'
+        definition = self.dbc.attribute_definitions.get(name) if self.dbc else None
+        if self.dbc is None or definition is None or definition.kind != 'BO_':
+            raise ValueError('Missing GenMsgSendType message definition.')
+        if not isinstance(value, str):
+            raise TypeError('Expected a send type name.')
+
+        if definition.type_name == 'ENUM':
+            index = definition.choices.index(value)
+            self.dbc.attributes[name] = DbcAttribute(
+                index, cast('DbcAttributeDefinition[int]', definition))
+        elif definition.type_name == 'STRING':
+            self.dbc.attributes[name] = DbcAttribute(
+                value, cast('DbcAttributeDefinition[str]', definition))
+        else:
+            raise ValueError('Expected an ENUM or STRING GenMsgSendType.')
+        self._send_type = value
+
     @property
     def cycle_time(self) -> int | None:
         """The message cycle time, or ``None`` if unavailable.

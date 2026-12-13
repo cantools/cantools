@@ -3604,6 +3604,31 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
 
         self.assert_dbc_dump(db, filename)
 
+    def test_set_send_type(self):
+        db = cantools.database.load_file('tests/files/dbc/timing.dbc')
+        first, second = db.messages
+        first.send_type = 'IfActive'
+        second.send_type = 'Cyclic'
+        with self.assertRaises(ValueError):
+            first.send_type = 'unknown'
+        self.assertEqual(first.send_type, 'IfActive')
+        self.assertEqual(first.dbc.attributes['GenMsgSendType'].value, 7)
+        saved = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(saved.messages[0].send_type, 'IfActive')
+        self.assertEqual(saved.messages[1].send_type, 'Cyclic')
+
+    def test_set_send_type_without_definition(self):
+        message = cantools.database.can.Message(1, 'Example', 1, [])
+        with self.assertRaisesRegex(ValueError, 'GenMsgSendType'):
+            message.send_type = 'Cyclic'
+        self.assertIsNone(message.send_type)
+
+    def test_set_string_send_type(self):
+        db = cantools.database.load_file('tests/files/dbc/attribute_Event.dbc')
+        db.messages[0].send_type = 'Cyclic'
+        saved = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(saved.messages[0].send_type, 'Cyclic')
+
     def test_multiplex(self):
         db = cantools.database.load_file('tests/files/dbc/multiplex.dbc')
 

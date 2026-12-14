@@ -295,16 +295,16 @@ IO_DEBUG(
     def test_decode_bus_errors(self):
         datatests = [
             (['--bus', 'can0'],
-             "expected CHANNEL:DATABASE, but got 'can0'"),
+             "Expected CHANNEL:DATABASE, but got 'can0'"),
             (['--bus', ':tests/files/dbc/motohawk.dbc'],
-             "expected CHANNEL:DATABASE, but got ':tests/files/dbc/motohawk.dbc'"),
+             "Expected CHANNEL:DATABASE, but got ':tests/files/dbc/motohawk.dbc'"),
             (['--bus', 'can0:'],
-             "expected CHANNEL:DATABASE, but got 'can0:'"),
+             "Expected CHANNEL:DATABASE, but got 'can0:'"),
             (['--bus', 'can0:tests/files/dbc/motohawk.dbc',
               '--bus', 'can0:tests/files/dbc/socialledge.dbc'],
-             "error: channel 'can0' is given more than once"),
+             "error: Channel 'can0' is defined more than once"),
             ([],
-             'error: a database or at least one --bus option is required'),
+             'error: A database or at least one --bus option is required'),
         ]
 
         for argv_tail, expected_message in datatests:

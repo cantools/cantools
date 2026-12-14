@@ -9,33 +9,42 @@ from .__utils__ import format_message_by_frame_id
 
 logging.basicConfig(level=logging.WARNING)
 
-def _parse_bus(value):
+def _parse_bus(value: str) -> tuple[str, str]:
+    """Parse a ``CHANNEL:DATABASE`` ``--bus`` option value into a
+    ``(channel, filename)`` tuple.
+    """
     channel, _, filename = value.partition(':')
 
     if not channel or not filename:
         raise argparse.ArgumentTypeError(
-            f"expected CHANNEL:DATABASE, but got '{value}'")
+            f"Expected CHANNEL:DATABASE, but got '{value}'")
 
     return channel, filename
 
 
-def _load_database(filename, args):
-    return database.load_file(filename,
-                              encoding=args.encoding,
-                              frame_id_mask=args.frame_id_mask,
-                              prune_choices=args.prune,
-                              strict=not args.no_strict)
+def _load_database(filename: str,
+                   args: argparse.Namespace) -> database.can.Database:
+    dbase = database.load_file(filename,
+                               encoding=args.encoding,
+                               frame_id_mask=args.frame_id_mask,
+                               prune_choices=args.prune,
+                               strict=not args.no_strict)
+
+    if not isinstance(dbase, database.can.Database):
+        raise TypeError(f"Database '{filename}' is not a CAN database")
+
+    return dbase
 
 
-def _do_decode(args):
+def _do_decode(args: argparse.Namespace) -> None:
     if args.database is None and not args.bus:
-        raise ValueError('a database or at least one --bus option is required')
+        raise ValueError('A database or at least one --bus option is required')
 
-    bus_filenames = {}
+    bus_filenames: dict[str, str] = {}
 
     for channel, filename in args.bus or []:
         if channel in bus_filenames:
-            raise ValueError(f"channel '{channel}' is given more than once")
+            raise ValueError(f"Channel '{channel}' is defined more than once")
 
         bus_filenames[channel] = filename
 
@@ -44,7 +53,7 @@ def _do_decode(args):
     if args.database is not None:
         default_dbase = _load_database(args.database, args)
 
-    bus_dbases = {
+    bus_databases = {
         channel: _load_database(filename, args)
         for channel, filename in bus_filenames.items()
     }
@@ -55,27 +64,25 @@ def _do_decode(args):
     allow_excess = args.no_strict
     parser = logreader.Parser(sys.stdin)
     for line, frame in parser.iterlines(keep_unknowns=True):
-        dbase = None
-
         if frame is not None:
-            dbase = bus_dbases.get(frame.channel, default_dbase)
+            dbase = bus_databases.get(frame.channel, default_dbase)
 
-        if dbase is not None:
-            line += ' ::'
-            line += format_message_by_frame_id(dbase,
-                                               frame.frame_id,
-                                               frame.data,
-                                               decode_choices,
-                                               args.single_line,
-                                               decode_containers,
-                                               force_extended_id=frame.is_extended_frame,
-                                               allow_truncated=allow_truncated,
-                                               allow_excess=allow_excess)
+            if dbase is not None:
+                line += ' ::'
+                line += format_message_by_frame_id(dbase,
+                                                   frame.frame_id,
+                                                   frame.data,
+                                                   decode_choices,
+                                                   args.single_line,
+                                                   decode_containers,
+                                                   force_extended_id=frame.is_extended_frame,
+                                                   allow_truncated=allow_truncated,
+                                                   allow_excess=allow_excess)
 
         print(line)
 
 
-def add_subparser(subparsers):
+def add_subparser(subparsers: argparse._SubParsersAction) -> None:
     decode_parser = subparsers.add_parser(
         'decode',
         description=('Decode "candump" CAN frames read from standard input '
@@ -118,11 +125,11 @@ def add_subparser(subparsers):
         help=('Decode frames received on CHANNEL (as printed by candump, '
               'e.g. can0) with the given database file. May be given '
               'multiple times. Frames on other channels are decoded with '
-              'the positional database, or printed undecoded if there is '
+              'the default database, or printed undecoded if there is '
               'none.'))
     decode_parser.add_argument(
         'database',
         nargs='?',
         help=('Database file. Optional if at least one --bus option is '
-              'given.'))
+              'specified.'))
     decode_parser.set_defaults(func=_do_decode)

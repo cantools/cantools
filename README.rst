@@ -139,7 +139,7 @@ The receiving program may also need line buffering, as shown with ``grep`` here:
        tests/files/dbc/motohawk.dbc | grep --line-buffered ExampleMessage
 
 Robots and vehicles often have several CAN buses, each described by
-its own database, and the same frame id may mean different things on
+their own database, and the same frame id may mean different things on
 different buses. Use ``--bus CHANNEL:DATABASE`` once per bus to decode
 each frame with the database of the channel it was received on:
 
@@ -151,8 +151,9 @@ each frame with the database of the channel it was received on:
    (1594172461.968006) can0 1F0#804A0F0000000000 :: ExampleMessage(Enable: Enabled, AverageRadius: 0.0 m, Temperature: 255.92 degK)
    (1594172461.968540) can1 1F4#01020304 :: IO_DEBUG(IO_DEBUG_test_unsigned: 1, IO_DEBUG_test_enum: IO_DEBUG_test2_enum_two, IO_DEBUG_test_signed: 3, IO_DEBUG_test_float: 2.0)
 
-Frames on channels without a ``--bus`` option are decoded with the
-positional database, if given, and printed undecoded otherwise.
+Frames on channels without a ``--bus`` option are decoded using the
+default database, and printed undecoded if no default database is
+specified.
 
 The plot subcommand
 ^^^^^^^^^^^^^^^^^^^

@@ -84,10 +84,9 @@ def _main():
                         version=__version__,
                         help='Print version information and exit.')
 
-    # Workaround to make the subparser required in Python 3.
     subparsers = parser.add_subparsers(title='subcommands',
-                                       dest='subcommand')
-    subparsers.required = True
+                                       dest='subcommand',
+                                       required=True)
 
 
     # load all subparses which have a source file in the cantools

@@ -38,6 +38,7 @@ int main(void) {
     RUN_TEST(test_is_in_range);
     RUN_TEST(test_encode_decode);
     RUN_TEST(test_unsigned_encode_negative);
+    RUN_TEST(test_encode_saturation);
     RUN_TEST(test_encode_decode_trunc_vs_round);
     RUN_TEST(test_unpack_does_not_modify_other_mux_signals);
 

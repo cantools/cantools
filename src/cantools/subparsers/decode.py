@@ -22,8 +22,18 @@ def _parse_bus(value: str) -> tuple[str, str]:
     return channel, filename
 
 
-def _load_database(filename: str,
-                   args: argparse.Namespace) -> database.can.Database:
+def _load_database(
+    filename: str,
+    args: argparse.Namespace,
+    loaded_databases: dict[str, database.can.Database],
+) -> database.can.Database:
+    """Load a CAN database from ``filename`` using CLI options in ``args``,
+    reusing an already-loaded instance from ``loaded_databases`` when
+    present.
+    """
+    if filename in loaded_databases:
+        return loaded_databases[filename]
+
     dbase = database.load_file(filename,
                                encoding=args.encoding,
                                frame_id_mask=args.frame_id_mask,
@@ -32,6 +42,8 @@ def _load_database(filename: str,
 
     if not isinstance(dbase, database.can.Database):
         raise TypeError(f"Database '{filename}' is not a CAN database")
+
+    loaded_databases[filename] = dbase
 
     return dbase
 
@@ -48,13 +60,14 @@ def _do_decode(args: argparse.Namespace) -> None:
 
         bus_filenames[channel] = filename
 
+    loaded_databases: dict[str, database.can.Database] = {}
     default_dbase = None
 
     if args.database is not None:
-        default_dbase = _load_database(args.database, args)
+        default_dbase = _load_database(args.database, args, loaded_databases)
 
     bus_databases = {
-        channel: _load_database(filename, args)
+        channel: _load_database(filename, args, loaded_databases)
         for channel, filename in bus_filenames.items()
     }
 

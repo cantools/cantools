@@ -292,6 +292,34 @@ IO_DEBUG(
             '(1594172461.968007) can1 123#02 :: Body(body_value: 2)\n'
             '(1594172461.968008) can2 123#03 :: Default(default_value: 3)\n')
 
+    def test_decode_bus_shared_database_loaded_once(self):
+        dbase = cantools.database.Database(messages=[
+            cantools.database.Message(0x123, 'Shared', 1, [
+                cantools.database.Signal('value', 0, 8),
+            ]),
+        ])
+        argv = [
+            'cantools',
+            'decode',
+            '--single-line',
+            '--bus', 'can0:shared.dbc',
+            '--bus', 'can1:shared.dbc',
+            'shared.dbc'
+        ]
+        input_data = '(1594172461.968006) can0 123#01\n(1594172461.968007) can1 123#02\n'
+        stdout = StringIO()
+
+        with patch('cantools.database.load_file', return_value=dbase) as mock_load, \
+             patch('sys.stdin', StringIO(input_data)), \
+             patch('sys.stdout', stdout), patch('sys.argv', argv):
+            cantools._main()
+
+        self.assertEqual(mock_load.call_count, 1)
+        self.assertEqual(
+            stdout.getvalue(),
+            '(1594172461.968006) can0 123#01 :: Shared(value: 1)\n'
+            '(1594172461.968007) can1 123#02 :: Shared(value: 2)\n')
+
     def test_decode_bus_errors(self):
         datatests = [
             (['--bus', 'can0'],

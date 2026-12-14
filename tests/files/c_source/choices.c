@@ -49,6 +49,19 @@ static inline uint8_t unpack_right_shift_u8(
     return (uint8_t)((uint8_t)(value & mask) >> shift);
 }
 
+static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
+{
+    if (value <= (double)min) {
+        return min;
+    }
+
+    if (value >= (double)max) {
+        return max;
+    }
+
+    return (int64_t)value;
+}
+
 int choices_foo_pack(
     uint8_t *dst_p,
     const struct choices_foo_t *src_p,
@@ -96,7 +109,7 @@ int choices_foo_init(struct choices_foo_t *msg_p)
 
 int8_t choices_foo_foo_encode(double value)
 {
-    return (int8_t)(value);
+    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
 }
 
 double choices_foo_foo_decode(int8_t value)

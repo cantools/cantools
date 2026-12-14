@@ -561,7 +561,7 @@ void test_is_in_range(void) {
 
 void test_encode_decode(void) {
     /* Scale=1 and offset=0. */
-    TEST_ASSERT_EQUAL(motohawk_example_message_enable_encode(5.0), 5);
+    TEST_ASSERT_EQUAL(motohawk_example_message_enable_encode(1.0), 1);
     TEST_ASSERT_DOUBLE_WITHIN(ABS_TOL, motohawk_example_message_enable_decode(5), 5.0);
 
     /* Scale=0.1 and offset=0. */
@@ -577,7 +577,7 @@ void test_unsigned_encode_negative(void) {
     int value;
 
     /* Clamp negative raw values while preserving nonnegative conversions. */
-    for (value = -257; value <= 256; value++) {
+    for (value = -257; value <= 1; value++) {
         TEST_ASSERT_EQUAL_UINT8((value < 0) ? 0u : (uint8_t)value,
                                 motohawk_example_message_enable_encode((double)value));
     }

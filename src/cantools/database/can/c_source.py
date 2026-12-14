@@ -136,18 +136,38 @@ SOURCE_FMT = '''\
 #include "{header}"
 
 {helpers}\
-{unsigned_encode_helper}\
+{encode_helpers}\
 {definitions}\
 '''
 
 UNSIGNED_ENCODE_HELPER_FMT = '''\
-static uint64_t cantools_unsigned_from_double(double value)
+static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
 {
     if (value < 0) {
         return 0;
     }
 
+    if (value >= (double)max) {
+        return max;
+    }
+
     return (uint64_t)value;
+}
+
+'''
+
+SIGNED_ENCODE_HELPER_FMT = '''\
+static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
+{
+    if (value <= (double)min) {
+        return min;
+    }
+
+    if (value >= (double)max) {
+        return max;
+    }
+
+    return (int64_t)value;
 }
 
 '''
@@ -1678,10 +1698,17 @@ def _generate_definitions(database_name: str,
 
             if floating_point_numbers:
                 if is_sender:
+                    # Out of range float-to-integer conversion is
+                    # undefined in C; saturate to the signal's bit width.
+                    length = cg_signal.signal.length
                     if cg_signal.type_name.startswith('uint'):
-                        # Negative float-to-unsigned conversion is undefined
-                        # in C; clamp a negative raw value to zero.
-                        encode = f'cantools_unsigned_from_double({encode})'
+                        encode = (f'cantools_unsigned_from_double({encode}, '
+                                  f'{(1 << length) - 1}ull)')
+                    elif cg_signal.type_name.startswith('int'):
+                        low = -(1 << (length - 1))
+                        low_literal = 'INT64_MIN' if length == 64 else f'{low}ll'
+                        encode = (f'cantools_signed_from_double({encode}, '
+                                  f'{low_literal}, {(1 << (length - 1)) - 1}ll)')
                     signal_definition += SIGNAL_DEFINITION_ENCODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
@@ -1917,13 +1944,15 @@ def generate(database: "Database",
                                                       node_name,
                                                       use_round)
     helpers = _generate_helpers(helper_kinds)
-    unsigned_encode_helper = ''
-    if floating_point_numbers and any(
-            _is_sender(cg_message, node_name) and any(
-                cg_signal.type_name.startswith('uint')
-                for cg_signal in cg_message.cg_signals)
-            for cg_message in cg_messages):
-        unsigned_encode_helper = UNSIGNED_ENCODE_HELPER_FMT
+    encode_helpers = ''
+    for prefix, helper in (('uint', UNSIGNED_ENCODE_HELPER_FMT),
+                           ('int', SIGNED_ENCODE_HELPER_FMT)):
+        if floating_point_numbers and any(
+                _is_sender(cg_message, node_name) and any(
+                    cg_signal.type_name.startswith(prefix)
+                    for cg_signal in cg_message.cg_signals)
+                for cg_message in cg_messages):
+            encode_helpers += helper
 
     header = HEADER_FMT.format(file_name=header_name,
                                version=__version__,
@@ -1948,7 +1977,7 @@ def generate(database: "Database",
                                date=date,
                                header=header_name,
                                helpers=helpers,
-                               unsigned_encode_helper=unsigned_encode_helper,
+                               encode_helpers=encode_helpers,
                                definitions=definitions,
                                includes=''.join(includes))
 

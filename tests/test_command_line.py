@@ -292,19 +292,47 @@ IO_DEBUG(
             '(1594172461.968007) can1 123#02 :: Body(body_value: 2)\n'
             '(1594172461.968008) can2 123#03 :: Default(default_value: 3)\n')
 
+    def test_decode_bus_shared_database_loaded_once(self):
+        dbase = cantools.database.Database(messages=[
+            cantools.database.Message(0x123, 'Shared', 1, [
+                cantools.database.Signal('value', 0, 8),
+            ]),
+        ])
+        argv = [
+            'cantools',
+            'decode',
+            '--single-line',
+            '--bus', 'can0:shared.dbc',
+            '--bus', 'can1:shared.dbc',
+            'shared.dbc'
+        ]
+        input_data = '(1594172461.968006) can0 123#01\n(1594172461.968007) can1 123#02\n'
+        stdout = StringIO()
+
+        with patch('cantools.database.load_file', return_value=dbase) as mock_load, \
+             patch('sys.stdin', StringIO(input_data)), \
+             patch('sys.stdout', stdout), patch('sys.argv', argv):
+            cantools._main()
+
+        self.assertEqual(mock_load.call_count, 1)
+        self.assertEqual(
+            stdout.getvalue(),
+            '(1594172461.968006) can0 123#01 :: Shared(value: 1)\n'
+            '(1594172461.968007) can1 123#02 :: Shared(value: 2)\n')
+
     def test_decode_bus_errors(self):
         datatests = [
             (['--bus', 'can0'],
-             "expected CHANNEL:DATABASE, but got 'can0'"),
+             "Expected CHANNEL:DATABASE, but got 'can0'"),
             (['--bus', ':tests/files/dbc/motohawk.dbc'],
-             "expected CHANNEL:DATABASE, but got ':tests/files/dbc/motohawk.dbc'"),
+             "Expected CHANNEL:DATABASE, but got ':tests/files/dbc/motohawk.dbc'"),
             (['--bus', 'can0:'],
-             "expected CHANNEL:DATABASE, but got 'can0:'"),
+             "Expected CHANNEL:DATABASE, but got 'can0:'"),
             (['--bus', 'can0:tests/files/dbc/motohawk.dbc',
               '--bus', 'can0:tests/files/dbc/socialledge.dbc'],
-             "error: channel 'can0' is given more than once"),
+             "error: Channel 'can0' is defined more than once"),
             ([],
-             'error: a database or at least one --bus option is required'),
+             'error: A database or at least one --bus option is required'),
         ]
 
         for argv_tail, expected_message in datatests:

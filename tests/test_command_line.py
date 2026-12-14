@@ -221,6 +221,107 @@ IO_DEBUG(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_decode_bus_databases(self):
+        argv = [
+            'cantools',
+            'decode',
+            '--single-line',
+            '--bus', 'vcan0:tests/files/dbc/motohawk.dbc',
+            '--bus', 'vcan1:tests/files/dbc/socialledge.dbc'
+        ]
+        input_data = """\
+  vcan0  1F0   [8]  80 4A 0F 00 00 00 00 00
+  vcan1  1F4   [4]  01 02 03 04
+  vcan1  1F0   [8]  80 4A 0F 00 00 00 00 00
+  vcan2  1F0   [8]  80 4A 0F 00 00 00 00 00
+  vcan0  ERROR
+"""
+
+        expected_output = """\
+  vcan0  1F0   [8]  80 4A 0F 00 00 00 00 00 :: ExampleMessage(Enable: Enabled, AverageRadius: 0.0 m, Temperature: 255.92 degK)
+  vcan1  1F4   [4]  01 02 03 04 :: IO_DEBUG(IO_DEBUG_test_unsigned: 1, IO_DEBUG_test_enum: IO_DEBUG_test2_enum_two, IO_DEBUG_test_signed: 3, IO_DEBUG_test_float: 2.0)
+  vcan1  1F0   [8]  80 4A 0F 00 00 00 00 00 :: Unknown frame id 496 (0x1f0)
+  vcan2  1F0   [8]  80 4A 0F 00 00 00 00 00
+  vcan0  ERROR
+"""
+
+        stdout = StringIO()
+
+        with patch('sys.stdin', StringIO(input_data)), patch('sys.stdout', stdout), patch('sys.argv', argv):
+            cantools._main()
+            actual_output = stdout.getvalue()
+            self.assertEqual(actual_output, expected_output)
+
+    def test_decode_bus_databases_same_frame_id(self):
+        def make_database(name):
+            return cantools.database.Database(messages=[
+                cantools.database.Message(0x123, name, 1, [
+                    cantools.database.Signal(f'{name.lower()}_value', 0, 8),
+                ]),
+            ])
+
+        databases = {
+            'drive.dbc': make_database('Drive'),
+            'body.dbc': make_database('Body'),
+            'default.dbc': make_database('Default'),
+        }
+        argv = [
+            'cantools',
+            'decode',
+            '--single-line',
+            '--bus', 'can0:drive.dbc',
+            '--bus', 'can1:body.dbc',
+            'default.dbc'
+        ]
+        input_data = """\
+(1594172461.968006) can0 123#01
+(1594172461.968007) can1 123#02
+(1594172461.968008) can2 123#03
+"""
+        stdout = StringIO()
+
+        with patch('cantools.database.load_file',
+                   side_effect=lambda filename, **kwargs: databases[filename]), \
+             patch('sys.stdin', StringIO(input_data)), \
+             patch('sys.stdout', stdout), patch('sys.argv', argv):
+            cantools._main()
+
+        self.assertEqual(
+            stdout.getvalue(),
+            '(1594172461.968006) can0 123#01 :: Drive(drive_value: 1)\n'
+            '(1594172461.968007) can1 123#02 :: Body(body_value: 2)\n'
+            '(1594172461.968008) can2 123#03 :: Default(default_value: 3)\n')
+
+    def test_decode_bus_errors(self):
+        datatests = [
+            (['--bus', 'can0'],
+             "expected CHANNEL:DATABASE, but got 'can0'"),
+            (['--bus', ':tests/files/dbc/motohawk.dbc'],
+             "expected CHANNEL:DATABASE, but got ':tests/files/dbc/motohawk.dbc'"),
+            (['--bus', 'can0:'],
+             "expected CHANNEL:DATABASE, but got 'can0:'"),
+            (['--bus', 'can0:tests/files/dbc/motohawk.dbc',
+              '--bus', 'can0:tests/files/dbc/socialledge.dbc'],
+             "error: channel 'can0' is given more than once"),
+            ([],
+             'error: a database or at least one --bus option is required'),
+        ]
+
+        for argv_tail, expected_message in datatests:
+            argv = ['cantools', 'decode', *argv_tail]
+            stderr = StringIO()
+
+            with self.subTest(argv=argv), \
+                 patch('sys.stdin', StringIO('')), \
+                 patch('sys.stderr', stderr), \
+                 patch('sys.argv', argv), \
+                 self.assertRaises(SystemExit) as cm:
+                cantools._main()
+
+            self.assertNotEqual(cm.exception.code, 0)
+            self.assertIn(expected_message,
+                          stderr.getvalue() + str(cm.exception.code))
+
     def test_decode_can_fd(self):
         argv = ['cantools', 'decode', 'tests/files/dbc/foobar.dbc']
         input_data = """\

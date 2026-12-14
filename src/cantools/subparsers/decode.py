@@ -9,19 +9,58 @@ from .__utils__ import format_message_by_frame_id
 
 logging.basicConfig(level=logging.WARNING)
 
+def _parse_bus(value):
+    channel, _, filename = value.partition(':')
+
+    if not channel or not filename:
+        raise argparse.ArgumentTypeError(
+            f"expected CHANNEL:DATABASE, but got '{value}'")
+
+    return channel, filename
+
+
+def _load_database(filename, args):
+    return database.load_file(filename,
+                              encoding=args.encoding,
+                              frame_id_mask=args.frame_id_mask,
+                              prune_choices=args.prune,
+                              strict=not args.no_strict)
+
+
 def _do_decode(args):
-    dbase = database.load_file(args.database,
-                               encoding=args.encoding,
-                               frame_id_mask=args.frame_id_mask,
-                               prune_choices=args.prune,
-                               strict=not args.no_strict)
+    if args.database is None and not args.bus:
+        raise ValueError('a database or at least one --bus option is required')
+
+    bus_filenames = {}
+
+    for channel, filename in args.bus or []:
+        if channel in bus_filenames:
+            raise ValueError(f"channel '{channel}' is given more than once")
+
+        bus_filenames[channel] = filename
+
+    default_dbase = None
+
+    if args.database is not None:
+        default_dbase = _load_database(args.database, args)
+
+    bus_dbases = {
+        channel: _load_database(filename, args)
+        for channel, filename in bus_filenames.items()
+    }
+
     decode_choices = not args.no_decode_choices
     decode_containers = not args.no_decode_containers
     allow_truncated = args.no_strict
     allow_excess = args.no_strict
     parser = logreader.Parser(sys.stdin)
     for line, frame in parser.iterlines(keep_unknowns=True):
+        dbase = None
+
         if frame is not None:
+            dbase = bus_dbases.get(frame.channel, default_dbase)
+
+        if dbase is not None:
             line += ' ::'
             line += format_message_by_frame_id(dbase,
                                                frame.frame_id,
@@ -72,6 +111,18 @@ def add_subparser(subparsers):
               'database. By default the candump and database frame ids must '
               'be equal for a match.'))
     decode_parser.add_argument(
+        '--bus',
+        metavar='CHANNEL:DATABASE',
+        action='append',
+        type=_parse_bus,
+        help=('Decode frames received on CHANNEL (as printed by candump, '
+              'e.g. can0) with the given database file. May be given '
+              'multiple times. Frames on other channels are decoded with '
+              'the positional database, or printed undecoded if there is '
+              'none.'))
+    decode_parser.add_argument(
         'database',
-        help='Database file.')
+        nargs='?',
+        help=('Database file. Optional if at least one --bus option is '
+              'given.'))
     decode_parser.set_defaults(func=_do_decode)

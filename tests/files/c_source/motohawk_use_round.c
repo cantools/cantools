@@ -82,13 +82,30 @@ static inline uint16_t unpack_right_shift_u16(
     return (uint16_t)((uint16_t)(value & mask) >> shift);
 }
 
-static uint64_t cantools_unsigned_from_double(double value)
+static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
 {
     if (value < 0) {
         return 0;
     }
 
+    if (value >= (double)max) {
+        return max;
+    }
+
     return (uint64_t)value;
+}
+
+static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
+{
+    if (value <= (double)min) {
+        return min;
+    }
+
+    if (value >= (double)max) {
+        return max;
+    }
+
+    return (int64_t)value;
 }
 
 int motohawk_use_round_example_message_pack(
@@ -151,7 +168,7 @@ int motohawk_use_round_example_message_init(struct motohawk_use_round_example_me
 
 uint8_t motohawk_use_round_example_message_enable_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(round(value)));
+    return (uint8_t)(cantools_unsigned_from_double(round(value), 1ull));
 }
 
 double motohawk_use_round_example_message_enable_decode(uint8_t value)
@@ -173,7 +190,7 @@ bool motohawk_use_round_example_message_enable_is_in_phys_range(double value)
 
 uint8_t motohawk_use_round_example_message_average_radius_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(round(value / 0.1)));
+    return (uint8_t)(cantools_unsigned_from_double(round(value / 0.1), 63ull));
 }
 
 double motohawk_use_round_example_message_average_radius_decode(uint8_t value)
@@ -193,7 +210,7 @@ bool motohawk_use_round_example_message_average_radius_is_in_phys_range(double v
 
 int16_t motohawk_use_round_example_message_temperature_encode(double value)
 {
-    return (int16_t)(round((value - 250.0) / 0.01));
+    return (int16_t)(cantools_signed_from_double(round((value - 250.0) / 0.01), -2048ll, 2047ll));
 }
 
 double motohawk_use_round_example_message_temperature_decode(int16_t value)

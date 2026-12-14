@@ -561,7 +561,7 @@ void test_is_in_range(void) {
 
 void test_encode_decode(void) {
     /* Scale=1 and offset=0. */
-    TEST_ASSERT_EQUAL(motohawk_example_message_enable_encode(5.0), 5);
+    TEST_ASSERT_EQUAL(motohawk_example_message_enable_encode(1.0), 1);
     TEST_ASSERT_DOUBLE_WITHIN(ABS_TOL, motohawk_example_message_enable_decode(5), 5.0);
 
     /* Scale=0.1 and offset=0. */
@@ -577,7 +577,7 @@ void test_unsigned_encode_negative(void) {
     int value;
 
     /* Clamp negative raw values while preserving nonnegative conversions. */
-    for (value = -257; value <= 256; value++) {
+    for (value = -257; value <= 1; value++) {
         TEST_ASSERT_EQUAL_UINT8((value < 0) ? 0u : (uint8_t)value,
                                 motohawk_example_message_enable_encode((double)value));
     }
@@ -599,6 +599,54 @@ void test_unsigned_encode_negative(void) {
     TEST_ASSERT_TRUE(abs_mm5_10_tx1_yaw_rate_encode(-163.0) > 0u);
     TEST_ASSERT_EQUAL_UINT64(0x8000000000000000ull,
                              padding_bit_order_msg3_l_encode(9223372036854775808.0));
+}
+
+void test_encode_saturation(void) {
+    int value;
+
+    /* Unsigned: saturate to the signal's bit width (1 bit). */
+    for (value = -4; value <= 4; value++) {
+        TEST_ASSERT_EQUAL_UINT8((value < 0) ? 0u : (value > 1) ? 1u : (uint8_t)value,
+                                motohawk_example_message_enable_encode((double)value));
+    }
+
+    /* Unsigned 6 bit, scale 0.1. */
+    TEST_ASSERT_EQUAL_UINT8(63u,
+                            motohawk_example_message_average_radius_encode(6.4));
+    TEST_ASSERT_EQUAL_UINT8(63u,
+                            motohawk_example_message_average_radius_encode(1.0e30));
+    TEST_ASSERT_EQUAL_UINT8(63u,
+                            motohawk_use_round_example_message_average_radius_encode(100.0));
+
+    /* Unsigned 16, 32 and 64 bit. */
+    TEST_ASSERT_EQUAL_UINT16(UINT16_MAX,
+                             abs_bremse_33_whlspeed_fr_encode(1.0e30));
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX,
+                             vehicle_rt_dl1_mk3_gps_time_gps_time_encode(1.0e30));
+    TEST_ASSERT_EQUAL_UINT64(UINT64_MAX,
+                             padding_bit_order_msg3_l_encode(1.0e30));
+
+    /* Signed 7 bit, both sides. */
+    TEST_ASSERT_EQUAL_INT8(63, signed_message378910_s7_encode(64.0));
+    TEST_ASSERT_EQUAL_INT8(63, signed_message378910_s7_encode(1000.0));
+    TEST_ASSERT_EQUAL_INT8(-64, signed_message378910_s7_encode(-65.0));
+    TEST_ASSERT_EQUAL_INT8(-64, signed_message378910_s7_encode(-1000.0));
+    TEST_ASSERT_EQUAL_INT8(-64, signed_message378910_s7_encode(-64.0));
+    TEST_ASSERT_EQUAL_INT8(5, signed_message378910_s7_encode(5.0));
+    TEST_ASSERT_EQUAL_INT8(-5, signed_message378910_s7_encode(-5.0));
+
+    /* Signed 3 bit. */
+    TEST_ASSERT_EQUAL_INT8(3, signed_message378910_s3_encode(4.0));
+    TEST_ASSERT_EQUAL_INT8(-4, signed_message378910_s3_encode(-5.0));
+
+    /* Signed 10, 32 and 64 bit. */
+    TEST_ASSERT_EQUAL_INT16(511, signed_message378910_s10big_encode(1.0e30));
+    TEST_ASSERT_EQUAL_INT16(-512, signed_message378910_s10big_encode(-1.0e30));
+    TEST_ASSERT_EQUAL_INT32(INT32_MAX, signed_message32_s32_encode(1.0e30));
+    TEST_ASSERT_EQUAL_INT32(INT32_MIN, signed_message32_s32_encode(-1.0e30));
+    TEST_ASSERT_EQUAL_INT64(INT64_MAX, signed_message64_s64_encode(1.0e30));
+    TEST_ASSERT_EQUAL_INT64(INT64_MIN, signed_message64_s64_encode(-1.0e30));
+    TEST_ASSERT_EQUAL_INT64(INT64_MAX, signed_message64_s64_encode(9223372036854775808.0));
 }
 
 void test_encode_decode_trunc_vs_round(void) {

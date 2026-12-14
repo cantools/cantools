@@ -81,13 +81,30 @@ static inline uint16_t unpack_right_shift_u16(
     return (uint16_t)((uint16_t)(value & mask) >> shift);
 }
 
-static uint64_t cantools_unsigned_from_double(double value)
+static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
 {
     if (value < 0) {
         return 0;
     }
 
+    if (value >= (double)max) {
+        return max;
+    }
+
     return (uint64_t)value;
+}
+
+static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
+{
+    if (value <= (double)min) {
+        return min;
+    }
+
+    if (value >= (double)max) {
+        return max;
+    }
+
+    return (int64_t)value;
 }
 
 int open_actuator_control_cmd_pack(
@@ -162,7 +179,7 @@ int open_actuator_control_cmd_init(struct open_actuator_control_cmd_t *msg_p)
 
 uint8_t open_actuator_control_cmd_crc8_cmd1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 255ull));
 }
 
 double open_actuator_control_cmd_crc8_cmd1_decode(uint8_t value)
@@ -184,7 +201,7 @@ bool open_actuator_control_cmd_crc8_cmd1_is_in_phys_range(double value)
 
 uint8_t open_actuator_control_cmd_target_mode_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 7ull));
 }
 
 double open_actuator_control_cmd_target_mode_decode(uint8_t value)
@@ -204,7 +221,7 @@ bool open_actuator_control_cmd_target_mode_is_in_phys_range(double value)
 
 uint8_t open_actuator_control_cmd_target_motor_id_cmd1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 3ull));
 }
 
 double open_actuator_control_cmd_target_motor_id_cmd1_decode(uint8_t value)
@@ -224,7 +241,7 @@ bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_phys_range(double valu
 
 int16_t open_actuator_control_cmd_position_cmd_64_encode(double value)
 {
-    return (int16_t)(value / 0.0154286);
+    return (int16_t)(cantools_signed_from_double(value / 0.0154286, -32768ll, 32767ll));
 }
 
 double open_actuator_control_cmd_position_cmd_64_decode(int16_t value)
@@ -244,7 +261,7 @@ bool open_actuator_control_cmd_position_cmd_64_is_in_phys_range(double value)
 
 int16_t open_actuator_control_cmd_torque_command_8_encode(double value)
 {
-    return (int16_t)(value / 0.0166667);
+    return (int16_t)(cantools_signed_from_double(value / 0.0166667, -512ll, 511ll));
 }
 
 double open_actuator_control_cmd_torque_command_8_decode(int16_t value)
@@ -264,7 +281,7 @@ bool open_actuator_control_cmd_torque_command_8_is_in_phys_range(double value)
 
 uint8_t open_actuator_control_cmd_torque_close_loop_max_32_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value / 0.186666));
+    return (uint8_t)(cantools_unsigned_from_double(value / 0.186666, 63ull));
 }
 
 double open_actuator_control_cmd_torque_close_loop_max_32_decode(uint8_t value)
@@ -284,7 +301,7 @@ bool open_actuator_control_cmd_torque_close_loop_max_32_is_in_phys_range(double 
 
 uint8_t open_actuator_control_cmd_counter_cmd1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
 }
 
 double open_actuator_control_cmd_counter_cmd1_decode(uint8_t value)
@@ -353,7 +370,7 @@ int open_actuator_limits_cmd_init(struct open_actuator_limits_cmd_t *msg_p)
 
 uint8_t open_actuator_limits_cmd_crc8_cmd2_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 255ull));
 }
 
 double open_actuator_limits_cmd_crc8_cmd2_decode(uint8_t value)
@@ -375,7 +392,7 @@ bool open_actuator_limits_cmd_crc8_cmd2_is_in_phys_range(double value)
 
 uint8_t open_actuator_limits_cmd_counter_cmd2_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
 }
 
 double open_actuator_limits_cmd_counter_cmd2_decode(uint8_t value)
@@ -395,7 +412,7 @@ bool open_actuator_limits_cmd_counter_cmd2_is_in_phys_range(double value)
 
 uint16_t open_actuator_limits_cmd_velocity_limit_encode(double value)
 {
-    return (uint16_t)(cantools_unsigned_from_double(value));
+    return (uint16_t)(cantools_unsigned_from_double(value, 65535ull));
 }
 
 double open_actuator_limits_cmd_velocity_limit_decode(uint16_t value)
@@ -419,7 +436,7 @@ bool open_actuator_limits_cmd_velocity_limit_is_in_phys_range(double value)
 
 uint16_t open_actuator_limits_cmd_accel_limit_encode(double value)
 {
-    return (uint16_t)(cantools_unsigned_from_double(value));
+    return (uint16_t)(cantools_unsigned_from_double(value, 65535ull));
 }
 
 double open_actuator_limits_cmd_accel_limit_decode(uint16_t value)
@@ -501,7 +518,7 @@ int open_actuator_control_status_init(struct open_actuator_control_status_t *msg
 
 uint8_t open_actuator_control_status_crc8_stat1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 255ull));
 }
 
 double open_actuator_control_status_crc8_stat1_decode(uint8_t value)
@@ -523,7 +540,7 @@ bool open_actuator_control_status_crc8_stat1_is_in_phys_range(double value)
 
 uint8_t open_actuator_control_status_counter_stat1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
 }
 
 double open_actuator_control_status_counter_stat1_decode(uint8_t value)
@@ -543,7 +560,7 @@ bool open_actuator_control_status_counter_stat1_is_in_phys_range(double value)
 
 int16_t open_actuator_control_status_torque_actual_encode(double value)
 {
-    return (int16_t)(value / 0.015625);
+    return (int16_t)(cantools_signed_from_double(value / 0.015625, -512ll, 511ll));
 }
 
 double open_actuator_control_status_torque_actual_decode(int16_t value)
@@ -563,7 +580,7 @@ bool open_actuator_control_status_torque_actual_is_in_phys_range(double value)
 
 uint8_t open_actuator_control_status_torque_close_loop_actual_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value / 0.125));
+    return (uint8_t)(cantools_unsigned_from_double(value / 0.125, 63ull));
 }
 
 double open_actuator_control_status_torque_close_loop_actual_decode(uint8_t value)
@@ -626,7 +643,7 @@ int open_actuator_system_status_init(struct open_actuator_system_status_t *msg_p
 
 uint8_t open_actuator_system_status_crc8_stat2_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 255ull));
 }
 
 double open_actuator_system_status_crc8_stat2_decode(uint8_t value)
@@ -648,7 +665,7 @@ bool open_actuator_system_status_crc8_stat2_is_in_phys_range(double value)
 
 uint8_t open_actuator_system_status_counter_stat2_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
 }
 
 double open_actuator_system_status_counter_stat2_decode(uint8_t value)
@@ -668,7 +685,7 @@ bool open_actuator_system_status_counter_stat2_is_in_phys_range(double value)
 
 uint8_t open_actuator_system_status_chip_temp_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value - -60.0));
+    return (uint8_t)(cantools_unsigned_from_double(value - -60.0, 255ull));
 }
 
 double open_actuator_system_status_chip_temp_decode(uint8_t value)
@@ -746,7 +763,7 @@ int open_actuator_torque_sensor_data_init(struct open_actuator_torque_sensor_dat
 
 uint8_t open_actuator_torque_sensor_data_crc8_data1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 255ull));
 }
 
 double open_actuator_torque_sensor_data_crc8_data1_decode(uint8_t value)
@@ -768,7 +785,7 @@ bool open_actuator_torque_sensor_data_crc8_data1_is_in_phys_range(double value)
 
 uint8_t open_actuator_torque_sensor_data_counter_data1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
 }
 
 double open_actuator_torque_sensor_data_counter_data1_decode(uint8_t value)
@@ -788,7 +805,7 @@ bool open_actuator_torque_sensor_data_counter_data1_is_in_phys_range(double valu
 
 int16_t open_actuator_torque_sensor_data_torque_sense_encode(double value)
 {
-    return (int16_t)(value / 0.01);
+    return (int16_t)(cantools_signed_from_double(value / 0.01, -2048ll, 2047ll));
 }
 
 double open_actuator_torque_sensor_data_torque_sense_decode(int16_t value)

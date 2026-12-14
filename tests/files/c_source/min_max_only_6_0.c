@@ -97,13 +97,30 @@ static inline uint16_t unpack_right_shift_u16(
     return (uint16_t)((uint16_t)(value & mask) >> shift);
 }
 
-static uint64_t cantools_unsigned_from_double(double value)
+static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
 {
     if (value < 0) {
         return 0;
     }
 
+    if (value >= (double)max) {
+        return max;
+    }
+
     return (uint64_t)value;
+}
+
+static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
+{
+    if (value <= (double)min) {
+        return min;
+    }
+
+    if (value >= (double)max) {
+        return max;
+    }
+
+    return (int64_t)value;
 }
 
 int min_max_only_6_0_symbol1_pack(
@@ -177,7 +194,7 @@ int min_max_only_6_0_symbol1_init(struct min_max_only_6_0_symbol1_t *msg_p)
 
 uint8_t min_max_only_6_0_symbol1_signal1_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 255ull));
 }
 
 double min_max_only_6_0_symbol1_signal1_decode(uint8_t value)
@@ -197,7 +214,7 @@ bool min_max_only_6_0_symbol1_signal1_is_in_phys_range(double value)
 
 uint8_t min_max_only_6_0_symbol1_signal2_encode(double value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value));
+    return (uint8_t)(cantools_unsigned_from_double(value, 127ull));
 }
 
 double min_max_only_6_0_symbol1_signal2_decode(uint8_t value)
@@ -217,7 +234,7 @@ bool min_max_only_6_0_symbol1_signal2_is_in_phys_range(double value)
 
 int8_t min_max_only_6_0_symbol1_signal4_encode(double value)
 {
-    return (int8_t)(value);
+    return (int8_t)(cantools_signed_from_double(value, -32ll, 31ll));
 }
 
 double min_max_only_6_0_symbol1_signal4_decode(int8_t value)
@@ -237,7 +254,7 @@ bool min_max_only_6_0_symbol1_signal4_is_in_phys_range(double value)
 
 int16_t min_max_only_6_0_symbol1_signal3_encode(double value)
 {
-    return (int16_t)(value);
+    return (int16_t)(cantools_signed_from_double(value, -256ll, 255ll));
 }
 
 double min_max_only_6_0_symbol1_signal3_decode(int16_t value)

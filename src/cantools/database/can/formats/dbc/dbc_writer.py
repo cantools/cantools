@@ -190,9 +190,10 @@ class LongNamesConverter:
 
 
 def get_dbc_name(name: str) -> str:
-    # replace special chars with '_' (DBC identifiers are ASCII only)
+    """Sanitize a name into a valid ASCII DBC identifier."""
+    # Replace special chars with '_' (DBC identifiers are ASCII only).
     name = re.sub(r'\W', '_', name, flags=re.ASCII)
-    # prepend '_' if empty or starts with a number
+    # Prepend '_' if empty or starts with a digit.
     if not name or name[0].isdigit():
         name = '_' + name
 
@@ -200,10 +201,15 @@ def get_dbc_name(name: str) -> str:
 
 
 def _make_unique_dbc_names(names: list[str]) -> list[str]:
-    """Sanitize names for DBC while keeping colliding sanitized names unique."""
+    """Sanitize a sequence of names for DBC while keeping them unique.
+
+    Names that are already valid DBC identifiers stay unchanged. Names that
+    need sanitization receive a numeric suffix (_2, _3, ...) if their
+    sanitized form collides with another name in the sequence.
+    """
     sanitized = [get_dbc_name(name) for name in names]
-    # Keep names that are already valid DBC identifiers unchanged so sanitizing
-    # a neighbor cannot force them to be renamed.
+    # Reserve names that are already valid DBC identifiers so sanitizing
+    # a colliding neighbor cannot force them to be renamed.
     used = {
         name
         for name, clean in zip(names, sanitized, strict=True)
@@ -216,6 +222,7 @@ def _make_unique_dbc_names(names: list[str]) -> list[str]:
             result.append(clean)
             continue
 
+        # Disambiguate colliding sanitized names with _2, _3, ...
         candidate = clean
         suffix = 1
         while candidate in used:
@@ -267,49 +274,38 @@ def try_remove_attribute(dbc: DbcSpecifics, name: str) -> None:
         dbc.attributes.pop(name)
 
 
-def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
-    relation_attributes = (
-        database.dbc.relation_attributes if database.dbc is not None else None
-    )
+def _collect_node_names(database: InternalDatabase) -> list[str]:
+    """Collect unique node names across declarations and reference sites.
 
-    all_node_names: list[str] = list(dict.fromkeys([
-        *(node.name for node in database.nodes),
-        *(sender for message in database.messages for sender in message.senders),
-        *(
-            receiver
-            for message in database.messages
-            for signal in message.signals
-            for receiver in signal.receivers
-        ),
-        *(
-            node_name
-            for node_map in (
-                relation_attributes.node_message_relations.values()
-                if relation_attributes is not None
-                else ()
-            )
-            for node_name in node_map
-        ),
-        *(
-            node_name
-            for signal_map in (
-                relation_attributes.node_signal_relations.values()
-                if relation_attributes is not None
-                else ()
-            )
-            for node_map in signal_map.values()
-            for node_name in node_map
-        ),
-        *(
-            node_name
-            for envvar in (
-                database.dbc.environment_variables.values()
-                if database.dbc is not None
-                else ()
-            )
-            for node_name in envvar.access_nodes
-        ),
-    ]))
+    Collecting from all reference sites (not only ``database.nodes``)
+    ensures undeclared sender/receiver/relation/envvar node names are mapped
+    consistently.
+    """
+    names: list[str] = [node.name for node in database.nodes]
+
+    for message in database.messages:
+        names.extend(message.senders)
+        for signal in message.signals:
+            names.extend(signal.receivers)
+
+    if database.dbc is not None:
+        if database.dbc.relation_attributes is not None:
+            relation_attributes = database.dbc.relation_attributes
+            for node_map in relation_attributes.node_message_relations.values():
+                names.extend(node_map)
+            for signal_map in relation_attributes.node_signal_relations.values():
+                for node_map in signal_map.values():
+                    names.extend(node_map)
+
+        for envvar in database.dbc.environment_variables.values():
+            names.extend(envvar.access_nodes)
+
+    return list(dict.fromkeys(names))
+
+
+def _remove_special_chars_nodes(database: InternalDatabase) -> None:
+    """Sanitize node names uniquely and update all node references."""
+    all_node_names = _collect_node_names(database)
     node_name_map = dict(
         zip(all_node_names, _make_unique_dbc_names(all_node_names), strict=True)
     )
@@ -317,26 +313,39 @@ def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
     for node in database.nodes:
         node.name = node_name_map[node.name]
 
+    # Mutate sender/receiver lists in place to preserve caller list aliases.
+    for message in database.messages:
+        message.senders[:] = [node_name_map[sender] for sender in message.senders]
+        for signal in message.signals:
+            signal.receivers[:] = [
+                node_name_map[receiver] for receiver in signal.receivers
+            ]
+
     if database.dbc is not None:
         for envvar in database.dbc.environment_variables.values():
             envvar.access_nodes[:] = [
                 node_name_map[node_name] for node_name in envvar.access_nodes
             ]
 
-    if relation_attributes is not None:
-        for frame_id, node_map in relation_attributes.node_message_relations.items():
-            relation_attributes.node_message_relations[frame_id] = OrderedDict(
-                (node_name_map[node_name], attrs)
-                for node_name, attrs in node_map.items()
-            )
-
-        for signal_map in relation_attributes.node_signal_relations.values():
-            for signal_name, node_map in signal_map.items():
-                signal_map[signal_name] = OrderedDict(
+        # Re-key node relation attribute maps (BU_BO_REL_ and BU_SG_REL_).
+        if database.dbc.relation_attributes is not None:
+            relation_attributes = database.dbc.relation_attributes
+            for frame_id, node_map in relation_attributes.node_message_relations.items():
+                relation_attributes.node_message_relations[frame_id] = OrderedDict(
                     (node_name_map[node_name], attrs)
                     for node_name, attrs in node_map.items()
                 )
 
+            for signal_map in relation_attributes.node_signal_relations.values():
+                for signal_name, node_map in signal_map.items():
+                    signal_map[signal_name] = OrderedDict(
+                        (node_name_map[node_name], attrs)
+                        for node_name, attrs in node_map.items()
+                    )
+
+
+def _remove_special_chars_messages(database: InternalDatabase) -> None:
+    """Sanitize message names uniquely across the database."""
     new_message_names = _make_unique_dbc_names(
         [message.name for message in database.messages]
     )
@@ -345,8 +354,36 @@ def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
         database.messages, new_message_names, strict=True
     ):
         message.name = new_message_name
-        message.senders[:] = [node_name_map[sender] for sender in message.senders]
 
+
+def _remove_special_chars_signal_groups(
+    message: Message,
+    signal_name_map: dict[str, str],
+) -> None:
+    """Sanitize signal group names and update their signal references."""
+    if message.signal_groups is None:
+        return
+
+    group_names = [signal_group.name for signal_group in message.signal_groups]
+    new_group_names = _make_unique_dbc_names(group_names)
+
+    for signal_group, new_group_name in zip(
+        message.signal_groups, new_group_names, strict=True
+    ):
+        signal_group.name = new_group_name
+        signal_group.signal_names = [
+            signal_name_map.get(sig_name, get_dbc_name(sig_name))
+            for sig_name in signal_group.signal_names
+        ]
+
+
+def _remove_special_chars_signals(database: InternalDatabase) -> None:
+    """Sanitize signal names per message and update signal references."""
+    relation_attributes = (
+        database.dbc.relation_attributes if database.dbc is not None else None
+    )
+
+    for message in database.messages:
         signal_names = [signal.name for signal in message.signals]
         new_signal_names = _make_unique_dbc_names(signal_names)
         signal_name_map = dict(zip(signal_names, new_signal_names, strict=True))
@@ -355,29 +392,15 @@ def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
             message.signals, new_signal_names, strict=True
         ):
             signal.name = new_signal_name
-            signal.receivers[:] = [
-                node_name_map[receiver] for receiver in signal.receivers
-            ]
             if signal.multiplexer_signal is not None:
                 signal.multiplexer_signal = signal_name_map.get(
                     signal.multiplexer_signal,
                     get_dbc_name(signal.multiplexer_signal),
                 )
 
-        if message.signal_groups is not None:
-            group_names = [
-                signal_group.name for signal_group in message.signal_groups
-            ]
-            new_group_names = _make_unique_dbc_names(group_names)
-            for signal_group, new_group_name in zip(
-                message.signal_groups, new_group_names, strict=True
-            ):
-                signal_group.name = new_group_name
-                signal_group.signal_names = [
-                    signal_name_map.get(sig_name, get_dbc_name(sig_name))
-                    for sig_name in signal_group.signal_names
-                ]
+        _remove_special_chars_signal_groups(message, signal_name_map)
 
+        # Re-key signal relation attributes (BU_SG_REL_) for this frame.
         if relation_attributes is not None:
             frame_id = get_dbc_frame_id(message)
             frame_signal_map = relation_attributes.node_signal_relations.get(frame_id)
@@ -389,6 +412,13 @@ def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
                     )
                     for sig_name, node_map in frame_signal_map.items()
                 )
+
+
+def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
+    """Sanitize node, message, signal and signal group names for DBC."""
+    _remove_special_chars_nodes(database)
+    _remove_special_chars_messages(database)
+    _remove_special_chars_signals(database)
 
     return database
 

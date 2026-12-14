@@ -113,13 +113,13 @@ static inline uint64_t unpack_right_shift_u64(
     return (uint64_t)((uint64_t)(value & mask) >> shift);
 }
 
-static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
+static uint64_t cantools_unsigned_from_float(float value, uint64_t max)
 {
     if (value < 0) {
         return 0;
     }
 
-    if (value >= (double)max) {
+    if (value >= (float)max) {
         return max;
     }
 
@@ -361,7 +361,7 @@ int floating_point_use_float_message3_init(struct floating_point_use_float_messa
 
 uint8_t floating_point_use_float_message3_signal3_encode(float value)
 {
-    return (uint8_t)(cantools_unsigned_from_double((value - -0.125f) / 0.001f, 255ull));
+    return (uint8_t)(cantools_unsigned_from_float((value - -0.125f) / 0.001f, 255ull));
 }
 
 float floating_point_use_float_message3_signal3_decode(uint8_t value)

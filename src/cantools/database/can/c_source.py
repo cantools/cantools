@@ -141,34 +141,34 @@ SOURCE_FMT = '''\
 '''
 
 UNSIGNED_ENCODE_HELPER_FMT = '''\
-static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
-{
-    if (value < 0) {
+static uint64_t cantools_unsigned_from_{type_name}({type_name} value, uint64_t max)
+{{
+    if (value < 0) {{
         return 0;
-    }
+    }}
 
-    if (value >= (double)max) {
+    if (value >= ({type_name})max) {{
         return max;
-    }
+    }}
 
     return (uint64_t)value;
-}
+}}
 
 '''
 
 SIGNED_ENCODE_HELPER_FMT = '''\
-static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
-{
-    if (value <= (double)min) {
+static int64_t cantools_signed_from_{type_name}({type_name} value, int64_t min, int64_t max)
+{{
+    if (value <= ({type_name})min) {{
         return min;
-    }
+    }}
 
-    if (value >= (double)max) {
+    if (value >= ({type_name})max) {{
         return max;
-    }
+    }}
 
     return (int64_t)value;
-}
+}}
 
 '''
 
@@ -1701,13 +1701,14 @@ def _generate_definitions(database_name: str,
                     # Out of range float-to-integer conversion is
                     # undefined in C; saturate to the signal's bit width.
                     length = cg_signal.signal.length
+                    fp_type = _get_floating_point_type(_use_float)
                     if cg_signal.type_name.startswith('uint'):
-                        encode = (f'cantools_unsigned_from_double({encode}, '
+                        encode = (f'cantools_unsigned_from_{fp_type}({encode}, '
                                   f'{(1 << length) - 1}ull)')
                     elif cg_signal.type_name.startswith('int'):
                         low = -(1 << (length - 1))
                         low_literal = 'INT64_MIN' if length == 64 else f'{low}ll'
-                        encode = (f'cantools_signed_from_double({encode}, '
+                        encode = (f'cantools_signed_from_{fp_type}({encode}, '
                                   f'{low_literal}, {(1 << (length - 1)) - 1}ll)')
                     signal_definition += SIGNAL_DEFINITION_ENCODE_FMT.format(
                         database_name=database_name,
@@ -1947,12 +1948,15 @@ def generate(database: "Database",
     encode_helpers = ''
     for prefix, helper in (('uint', UNSIGNED_ENCODE_HELPER_FMT),
                            ('int', SIGNED_ENCODE_HELPER_FMT)):
-        if floating_point_numbers and any(
-                _is_sender(cg_message, node_name) and any(
-                    cg_signal.type_name.startswith(prefix)
-                    for cg_signal in cg_message.cg_signals)
-                for cg_message in cg_messages):
-            encode_helpers += helper
+        for type_name in ('float', 'double'):
+            if floating_point_numbers and any(
+                    _is_sender(cg_message, node_name) and any(
+                        cg_signal.type_name.startswith(prefix)
+                        and _get_floating_point_type(
+                            _signal_use_float(cg_signal, use_float)) == type_name
+                        for cg_signal in cg_message.cg_signals)
+                    for cg_message in cg_messages):
+                encode_helpers += helper.format(type_name=type_name)
 
     header = HEADER_FMT.format(file_name=header_name,
                                version=__version__,

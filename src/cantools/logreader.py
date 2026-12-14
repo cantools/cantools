@@ -221,11 +221,7 @@ class PCANTracePatternV10(BasePattern):
         channel = self.parse_channel(match_object)
         frame_id = int(match_object.group('can_id'), 16)
         is_extended_frame = len(match_object.group('can_id')) > 4
-        try:
-            data, is_remote_frame = self.parse_data(match_object)
-        except ValueError:
-            # A malformed payload must not interrupt iteration over the log.
-            return None
+        data, is_remote_frame = self.parse_data(match_object)
         if not is_remote_frame and len(data) < int(match_object.group('dlc')):
             # For CAN FD, the count can be a length code, not a byte count.
             # Either way, fewer bytes than the declared value is too short.
@@ -363,8 +359,7 @@ class Parser:
 
     def detect_pattern(self, line: str) -> BasePattern | None:
         for p in [CandumpDefaultPattern(), CandumpTimestampedPattern(self.tz), CandumpDefaultLogPattern(self.tz), CandumpAbsoluteLogPattern(), PCANTracePatternV21(), PCANTracePatternV20(), PCANTracePatternV13(), PCANTracePatternV12(), PCANTracePatternV11(), PCANTracePatternV10()]:
-            mo = p.pattern.match(line)
-            if mo and (not isinstance(p, PCANTracePatternV10) or p.unpack(mo) is not None):
+            if p.match(line) is not None:
                 return p
 
         return None

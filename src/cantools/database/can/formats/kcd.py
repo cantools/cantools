@@ -263,6 +263,7 @@ def _load_message_element(message, bus_name, nodes, strict, sort_signals):
     name = None
     frame_id = None
     is_extended_frame = False
+    is_fd = False
     notes = None
     length = 'auto'
     interval = None
@@ -276,6 +277,9 @@ def _load_message_element(message, bus_name, nodes, strict, sort_signals):
             frame_id = _parse_int_attribute(message, key, value, base=0)
         elif key == 'format':
             is_extended_frame = (value == 'extended')
+        elif key == 'fd':
+            # An xs:boolean: 'true' and '1' are true.
+            is_fd = value in ('true', '1')
         elif key == 'length':
             length = value  # 'auto' needs additional processing after knowing all signals
         elif key == 'interval':
@@ -323,6 +327,7 @@ def _load_message_element(message, bus_name, nodes, strict, sort_signals):
 
     return Message(frame_id=frame_id,
                    is_extended_frame=is_extended_frame,
+                   is_fd=is_fd,
                    name=name,
                    length=length,
                    unused_bit_pattern=0xff,
@@ -472,6 +477,9 @@ def _dump_message(message, bus, node_refs, sort_signals):
 
     if message.is_extended_frame:
         message_element.set('format', 'extended')
+
+    if message.is_fd:
+        message_element.set('fd', 'true')
 
     # Comment.
     if message.comment is not None:

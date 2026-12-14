@@ -1966,6 +1966,33 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
 
         self.assertEqual(db.messages[0].length, 8)
 
+    def test_kcd_fd_message(self):
+        """The fd attribute of a KCD message marks it as a CAN FD
+        message.
+
+        """
+
+        db = cantools.database.load_string(
+            '<NetworkDefinition '
+            'xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '  <Bus name="Bus1">'
+            '    <Message id="0x1" name="Fd" length="64" fd="true"/>'
+            '    <Message id="0x2" name="FdOne" length="12" fd="1"/>'
+            '    <Message id="0x3" name="NotFd" length="8" fd="false"/>'
+            '    <Message id="0x4" name="Classic" length="8"/>'
+            '  </Bus>'
+            '</NetworkDefinition>',
+            database_format='kcd')
+
+        self.assertEqual({message.name: message.is_fd
+                          for message in db.messages},
+                         {
+                             'Fd': True,
+                             'FdOne': True,
+                             'NotFd': False,
+                             'Classic': False
+                         })
+
     def test_invalid_kcd(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_string('<WrongRootElement/>',
@@ -5314,6 +5341,24 @@ BO_ 287 Message01: 1 Vector__XXX
                                             database_format='kcd')
         self.assertEqual(kcd.get_message_by_name('Msg1').senders,
                          ['ECU', 'Peripherals'])
+
+    def test_as_kcd_string_fd(self):
+        """CAN FD messages are written with fd="true" and stay CAN FD
+        in a KCD round trip.
+
+        """
+
+        db = cantools.database.load_file('tests/files/dbc/fd_test.dbc')
+        kcd_string = db.as_kcd_string()
+        kcd_db = cantools.database.load_string(kcd_string,
+                                               database_format='kcd')
+
+        for message in db.messages:
+            self.assertEqual(kcd_db.get_message_by_name(message.name).is_fd,
+                             message.is_fd,
+                             message.name)
+
+        self.assertNotIn('fd="false"', kcd_string)
 
     def test_as_kcd_string_signal_in_several_mux_groups(self):
         """A signal multiplexed under several ids is written to the

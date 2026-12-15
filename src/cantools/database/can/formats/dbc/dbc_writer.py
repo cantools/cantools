@@ -155,6 +155,12 @@ ATTRIBUTE_DEFINITION_GENMSGCYCLETIME = DbcAttributeDefinition(
     minimum=0,
     maximum=2**16-1)
 
+ATTRIBUTE_DEFINITION_GENMSGSENDTYPE = DbcAttributeDefinition(
+    name='GenMsgSendType',
+    default_value='',
+    kind='BO_',
+    type_name='STRING')
+
 ATTRIBUTE_DEFINITION_GENSIGSTARTVALUE = DbcAttributeDefinition[float](
     name='GenSigStartValue',
     default_value=0.0,
@@ -614,6 +620,10 @@ def _need_cycletime_def(database: InternalDatabase) -> bool:
                for m in database.messages)
 
 
+def _need_sendtype_def(database: InternalDatabase) -> bool:
+    return any(m.send_type is not None for m in database.messages)
+
+
 def _bus_is_canfd(database: InternalDatabase) -> bool:
     if database.dbc is None:
         return False
@@ -673,9 +683,8 @@ def _dump_attribute_definitions(database: InternalDatabase) -> list[str]:
         definitions['GenMsgCycleTime'] = ATTRIBUTE_DEFINITION_GENMSGCYCLETIME
 
     # Without an existing enumeration, store names without assigning vendor indices.
-    if 'GenMsgSendType' not in definitions and any(m.send_type is not None for m in database.messages):
-        definitions['GenMsgSendType'] = DbcAttributeDefinition[str](
-            name='GenMsgSendType', kind='BO_', type_name='STRING')
+    if 'GenMsgSendType' not in definitions and _need_sendtype_def(database):
+        definitions['GenMsgSendType'] = ATTRIBUTE_DEFINITION_GENMSGSENDTYPE
 
     if 'GenSigStartValue' not in definitions and _need_startval_def(database):
         definitions['GenSigStartValue'] = ATTRIBUTE_DEFINITION_GENSIGSTARTVALUE
@@ -807,14 +816,23 @@ def _sync_send_type(message: Message,
                     attributes: OrderedDict[str, DbcAttributeType]) -> None:
     name = definition.name
     send_type = message.send_type
-    if send_type is None or send_type == definition.default_value:
+    if send_type is None:
         attributes.pop(name, None)
-    elif definition.type_name == 'ENUM':
+        return
+    if not isinstance(send_type, str):
+        raise TypeError(f'Expected a name for GenMsgSendType on message {message.name}.')
+
+    is_default = send_type == definition.default_value
+    if definition.type_name == 'ENUM':
         choices = definition.choices
         # Preserve the original index when multiple choices have the same name.
         old = attributes.get(name)
         if (old is not None and isinstance(old.value, int)
-                and 0 <= old.value < len(choices) and choices[old.value] == send_type):
+                and 0 <= old.value < len(choices) and choices[old.value] == send_type
+                and (not is_default or choices.count(send_type) > 1)):
+            return
+        if is_default:
+            attributes.pop(name, None)
             return
         if send_type not in choices:
             raise ValueError(f'Unknown GenMsgSendType {send_type!r} for message {message.name}.')
@@ -822,9 +840,16 @@ def _sync_send_type(message: Message,
             value=choices.index(send_type),
             definition=dbc_assert_type(definition, DbcAttributeDefinition))
     elif definition.type_name == 'STRING':
+        # An explicit empty string is distinct from an unset send type.
+        if send_type and is_default:
+            attributes.pop(name, None)
+            return
         attributes[name] = DbcAttribute(
             value=send_type,
             definition=dbc_assert_type(definition, DbcAttributeDefinition))
+    else:
+        raise ValueError(f'Cannot write GenMsgSendType for message {message.name} '
+                         f'with definition type {definition.type_name}.')
 
 
 def _dump_attributes(database: InternalDatabase, sort_signals: type_sort_signals, sort_attributes: type_sort_attributes) -> list[str]:

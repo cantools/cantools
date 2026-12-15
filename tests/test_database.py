@@ -3634,7 +3634,33 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         self.assertEqual(saved.messages[0].send_type, 'Cyclic')
         self.assertEqual(saved.messages[1].send_type, 'Event')
         second.send_type = None
-        self.assertIsNone(second.send_type)
+        saved = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(saved.dbc.attribute_definitions['GenMsgSendType'].default_value, '')
+        self.assertIsNone(saved.messages[1].send_type)
+        self.assertNotIn('GenMsgSendType', saved.messages[1].dbc.attributes)
+
+    def test_send_type_empty_default(self):
+        db = cantools.database.load_string('''
+BO_ 1 First: 1 Vector__XXX
+BO_ 2 Second: 1 Vector__XXX
+BA_DEF_ BO_ "GenMsgSendType" STRING;
+BA_DEF_DEF_ "GenMsgSendType" "";
+BA_ "GenMsgSendType" BO_ 1 "";
+''', 'dbc')
+        saved = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(saved.messages[0].send_type, '')
+        self.assertIsNone(saved.messages[1].send_type)
+
+    def test_send_type_numeric_definition(self):
+        for kind in ('INT', 'HEX', 'FLOAT'):
+            with self.subTest(kind=kind):
+                db = cantools.database.load_string(
+                    f'BO_ 1 First: 1 Vector__XXX\nBA_DEF_ BO_ "GenMsgSendType" {kind} 0 5;',
+                    'dbc')
+                self.assertIn(f'"GenMsgSendType" {kind}', db.as_dbc_string())
+                db.messages[0].send_type = 'Event'
+                with self.assertRaisesRegex(ValueError, 'GenMsgSendType'):
+                    db.as_dbc_string()
 
     def test_set_string_send_type(self):
         db = cantools.database.load_file('tests/files/dbc/attribute_Event.dbc')
@@ -3652,6 +3678,17 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         db = cantools.database.load_string(text, 'dbc')
         self.assertEqual(db.messages[0].send_type, 'NotUsed')
         self.assertIn('BA_ "GenMsgSendType" BO_ 1 5;', db.as_dbc_string())
+        db.dbc.attribute_definitions['GenMsgSendType'].default_value = 'NotUsed'
+        db.messages[1].send_type = 'NotUsed'
+        saved = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(saved.messages[0].dbc.attributes['GenMsgSendType'].value, 5)
+        self.assertNotIn('GenMsgSendType', saved.messages[1].dbc.attributes)
+
+    def test_non_string_send_type(self):
+        db = cantools.database.load_file('tests/files/dbc/attribute_Event.dbc')
+        db.messages[0].send_type = 1
+        with self.assertRaisesRegex(TypeError, 'GenMsgSendType'):
+            db.as_dbc_string()
 
     def test_unknown_send_type(self):
         db = cantools.database.load_file('tests/files/dbc/timing.dbc')

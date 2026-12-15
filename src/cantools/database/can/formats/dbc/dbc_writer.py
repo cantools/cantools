@@ -671,6 +671,12 @@ def _dump_attribute_definitions(database: InternalDatabase) -> list[str]:
     # times of messages if it has not been explicitly defined
     if 'GenMsgCycleTime' not in definitions and _need_cycletime_def(database):
         definitions['GenMsgCycleTime'] = ATTRIBUTE_DEFINITION_GENMSGCYCLETIME
+
+    # Without an existing enumeration, store names without assigning vendor indices.
+    if 'GenMsgSendType' not in definitions and any(m.send_type is not None for m in database.messages):
+        definitions['GenMsgSendType'] = DbcAttributeDefinition[str](
+            name='GenMsgSendType', kind='BO_', type_name='STRING')
+
     if 'GenSigStartValue' not in definitions and _need_startval_def(database):
         definitions['GenSigStartValue'] = ATTRIBUTE_DEFINITION_GENSIGSTARTVALUE
     if 'SPN' not in definitions and _need_spn_def(database):
@@ -796,6 +802,31 @@ def _dump_relation_attribute_definition_defaults(database: InternalDatabase) -> 
     return relation_attribute_definition_default_lines
 
 
+def _sync_send_type(message: Message,
+                    definition: DbcAttributeDefinitionType,
+                    attributes: OrderedDict[str, DbcAttributeType]) -> None:
+    name = definition.name
+    send_type = message.send_type
+    if send_type is None or send_type == definition.default_value:
+        attributes.pop(name, None)
+    elif definition.type_name == 'ENUM':
+        choices = definition.choices
+        # Preserve the original index when multiple choices have the same name.
+        old = attributes.get(name)
+        if (old is not None and isinstance(old.value, int)
+                and 0 <= old.value < len(choices) and choices[old.value] == send_type):
+            return
+        if send_type not in choices:
+            raise ValueError(f'Unknown GenMsgSendType {send_type!r} for message {message.name}.')
+        attributes[name] = DbcAttribute(
+            value=choices.index(send_type),
+            definition=dbc_assert_type(definition, DbcAttributeDefinition))
+    elif definition.type_name == 'STRING':
+        attributes[name] = DbcAttribute(
+            value=send_type,
+            definition=dbc_assert_type(definition, DbcAttributeDefinition))
+
+
 def _dump_attributes(database: InternalDatabase, sort_signals: type_sort_signals, sort_attributes: type_sort_attributes) -> list[str]:
     attribute_lines: list[str] = []
 
@@ -874,6 +905,10 @@ def _dump_attributes(database: InternalDatabase, sort_signals: type_sort_signals
             )
         elif 'GenMsgCycleTime' in msg_attributes:
             del msg_attributes['GenMsgCycleTime']
+
+        send_type_def = database.dbc.attribute_definitions.get('GenMsgSendType')
+        if send_type_def is not None and send_type_def.kind == 'BO_':
+            _sync_send_type(message, send_type_def, msg_attributes)
 
         # if bus is CAN FD, set VFrameFormat
         v_frame_format_def = None

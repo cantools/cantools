@@ -452,6 +452,10 @@ class Message:
 
         return self._send_type
 
+    @send_type.setter
+    def send_type(self, value: str | None) -> None:
+        self._send_type = value
+
     @property
     def cycle_time(self) -> int | None:
         """The message cycle time, or ``None`` if unavailable.

@@ -1141,6 +1141,9 @@ def _load_messages(tokens: DbcTokens,
                     result = dbc_assert_type(raw_result, str)
 
         if result is None and send_type_def.default_value is not None:
+            # An empty STRING default denotes an unset send type.
+            if send_type_def.type_name == 'STRING' and send_type_def.default_value == '':
+                return None
             result = dbc_assert_type(send_type_def.default_value, str)
 
         return result

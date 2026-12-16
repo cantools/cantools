@@ -553,6 +553,18 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         for frame_id in frame_ids:
             db.get_message_by_frame_id(frame_id, force_extended_id=True)
 
+    def test_j1939_encode_decode_masked_frame_id(self):
+        db = cantools.database.load_file('tests/files/dbc/j1939.dbc',
+                                         frame_id_mask=0xffff00)
+        message = db.messages[0]
+        # Same PGN, different source address.
+        frame_id = message.frame_id | 0xff
+        self.assertIs(db.get_message_by_frame_id(frame_id), message)
+
+        data = db.encode_message(frame_id, {s.name: 0 for s in message.signals})
+        self.assertEqual(db.decode_message(frame_id, data),
+                         {s.name: 0 for s in message.signals})
+
     def test_dbc_dump_val_table(self):
         filename = 'tests/files/dbc/val_table.dbc'
         db = cantools.database.load_file(filename)

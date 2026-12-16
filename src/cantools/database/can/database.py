@@ -681,9 +681,8 @@ class Database:
         """
 
         if isinstance(frame_id_or_name, int):
-            if force_extended_id or frame_id_or_name > 0x7FF:
-                frame_id_or_name |= 0x80000000
-            message = self._frame_id_to_message[frame_id_or_name]
+            message = self.get_message_by_frame_id(
+                frame_id_or_name, force_extended_id=force_extended_id)
         elif isinstance(frame_id_or_name, str):
             message = self._name_to_message[frame_id_or_name]
         else:
@@ -731,9 +730,8 @@ class Database:
         """
 
         if isinstance(frame_id_or_name, int):
-            if force_extended_id or frame_id_or_name > 0x7FF:
-                frame_id_or_name |= 0x80000000
-            message = self._frame_id_to_message[frame_id_or_name]
+            message = self.get_message_by_frame_id(
+                frame_id_or_name, force_extended_id=force_extended_id)
         elif isinstance(frame_id_or_name, str):
             message = self._name_to_message[frame_id_or_name]
         else:

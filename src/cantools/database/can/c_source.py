@@ -986,9 +986,15 @@ def _format_range(cg_signal: "CodeGenSignal") -> str:
             f'{raw_maximum} ' \
             f'({round(minimum, 5)}..{round(maximum, 5)} {cg_signal.unit})'
     elif minimum is not None:
-        return f'{phys_to_raw(minimum)}.. ({round(minimum, 5)}.. {cg_signal.unit})'
+        raw_range = f'{phys_to_raw(minimum)}..'
+        if cg_signal.signal.scale < 0:
+            raw_range = f'..{phys_to_raw(minimum)}'
+        return f'{raw_range} ({round(minimum, 5)}.. {cg_signal.unit})'
     elif maximum is not None:
-        return f'..{phys_to_raw(maximum)} (..{round(maximum, 5)} {cg_signal.unit})'
+        raw_range = f'..{phys_to_raw(maximum)}'
+        if cg_signal.signal.scale < 0:
+            raw_range = f'{phys_to_raw(maximum)}..'
+        return f'{raw_range} (..{round(maximum, 5)} {cg_signal.unit})'
     else:
         return '-'
 
@@ -1373,6 +1379,10 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
 
     if maximum is not None:
         maximum = cg_signal.signal.scaled_to_raw(maximum)
+
+    if cg_signal.signal.scale < 0 and (minimum is None or maximum is None):
+        # A single limit becomes the opposite raw limit.
+        minimum, maximum = maximum, minimum
 
     if (minimum is None and cg_signal.minimum_can_raw_value is not None) and \
        (cg_signal.minimum_ctype_value is None or cg_signal.minimum_can_raw_value > cg_signal.minimum_ctype_value):

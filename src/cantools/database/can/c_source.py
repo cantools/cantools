@@ -1384,6 +1384,17 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
         # A single limit becomes the opposite raw limit.
         minimum, maximum = maximum, minimum
 
+    can_minimum = cg_signal.minimum_can_raw_value
+    can_maximum = cg_signal.maximum_can_raw_value
+
+    # A single limit beyond the signal's raw values cannot be met. Filling
+    # in the other one below would turn it into a range accepting values.
+    if (minimum is None) != (maximum is None) \
+       and can_minimum is not None and can_maximum is not None \
+       and ((minimum is not None and round(minimum) > can_maximum)
+            or (maximum is not None and round(maximum) < can_minimum)):
+        return 'false'
+
     if (minimum is None and cg_signal.minimum_can_raw_value is not None) and \
        (cg_signal.minimum_ctype_value is None or cg_signal.minimum_can_raw_value > cg_signal.minimum_ctype_value):
         minimum = cg_signal.minimum_can_raw_value
@@ -1699,7 +1710,7 @@ def _generate_definitions(database_name: str,
             if _is_receiver(cg_signal, node_name):
                 is_receiver = True
 
-            if check == 'true':
+            if check in ('true', 'false'):
                 unused = '    (void)value;\n\n'
             else:
                 unused = ''

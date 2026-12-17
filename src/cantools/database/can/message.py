@@ -770,6 +770,10 @@ class Message:
                                       f'"{signal.name}": "{signal_value}"')
                 continue
 
+            if not isinstance(signal_value, (int, float)):
+                raise EncodeError(f"Unable to encode signal '{signal.name}' "
+                                  f"with type '{signal_value.__class__.__name__}'.")
+
             # retrieve the signal's scaled value to perform range check against minimum and maximum,
             # retrieve the signal's raw value to check if exists in value table
             if scaling:

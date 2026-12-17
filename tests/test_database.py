@@ -1,4 +1,5 @@
 
+import decimal
 import logging
 import math
 import os
@@ -1041,6 +1042,36 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         # Missing value, but checks disabled.
         with self.assertRaises(KeyError):
             db.encode_message('Message1', {'Foo': 1}, strict=False)
+
+    def test_encode_unsupported_value_type(self):
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Sig : 0|8@1+ ({factor},0) [0|255] "" Node
+'''
+        signal_name = 'Sig'
+
+        for factor in [1, 0.5]:
+            db = cantools.database.load_string(dbc.format(factor=factor),
+                                               database_format='dbc')
+            message = db.messages[0]
+
+            for value in [decimal.Decimal(1), [1]]:
+                for strict in [True, False]:
+                    with self.subTest(factor=factor,
+                                      value=value,
+                                      strict=strict):
+                        with self.assertRaises(
+                                cantools.database.EncodeError) as cm:
+                            message.encode({signal_name: value},
+                                           strict=strict)
+
+                        self.assertEqual(
+                            str(cm.exception),
+                            f"Unable to encode signal '{signal_name}' "
+                            f"with type '{value.__class__.__name__}'.")
 
     @parameterized.expand(
         [

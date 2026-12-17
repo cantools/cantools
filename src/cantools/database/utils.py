@@ -21,6 +21,7 @@ from ..typechecking import (
     SignalValueType,
 )
 from .errors import DecodeError, EncodeError
+from .namedsignalvalue import NamedSignalValue
 
 if TYPE_CHECKING:
     from ..database import Database
@@ -89,7 +90,7 @@ def _encode_signal_values(signals: Sequence[Union["Signal", "Data"]],
         elif isinstance(value, str):
             raw_values[name] = conversion.choice_to_number(value)
             continue
-        else:
+        elif isinstance(value, NamedSignalValue):
             # validate the given NamedSignalValue first
             if value != conversion.raw_to_scaled(value.value, decode_choices=True):
                 raise EncodeError(

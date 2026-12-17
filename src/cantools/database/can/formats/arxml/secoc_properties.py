@@ -89,6 +89,6 @@ class AutosarSecOCProperties:
         """The number of most significant bits of the authenticator object
         send as part of the secured frame
 
-        This is at most the length of the authenicator.
+        This is at most the length of the authenticator.
         """
         return self._auth_tx_bit_length

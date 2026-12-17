@@ -1903,6 +1903,79 @@ BATTERY_VT(
             )
             self.assertIn('* Range: 0..3000 (4070..4100 degK)', h_content)
 
+    def test_generate_c_source_is_in_range_negative_scaling_one_limit(self):
+        """
+        Test that a negative factor turns a single limit into the opposite raw limit.
+        """
+        database = cantools.database.load_string(
+            '<NetworkDefinition xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '<Bus name="Bus">'
+            '<Message id="0x1" name="Message" length="2">'
+            '<Signal name="only_max" offset="0" length="8">'
+            '<Value slope="-1" intercept="100" max="80"/>'
+            '</Signal>'
+            '<Signal name="only_min" offset="8" length="8">'
+            '<Value slope="-1" intercept="100" min="80"/>'
+            '</Signal>'
+            '</Message>'
+            '</Bus>'
+            '</NetworkDefinition>',
+            database_format='kcd')
+
+        header, source, _, _ = generate(database, 'db', 'db.h', 'db.c', 'db_fuzzer.c')
+
+        self.assertIn(
+            'bool db_message_only_max_is_in_range(uint8_t value)\n'
+            '{\n'
+            '    return (value >= 20u);\n'
+            '}',
+            source
+        )
+        self.assertIn(
+            'bool db_message_only_min_is_in_range(uint8_t value)\n'
+            '{\n'
+            '    return (value <= 20u);\n'
+            '}',
+            source
+        )
+        self.assertIn('* Range: 20.. (..80 -)', header)
+        self.assertIn('* Range: ..20 (80.. -)', header)
+
+    def test_generate_c_source_is_in_range_unreachable_limit(self):
+        """
+        Test that a single limit outside the raw range rejects every value.
+        """
+        database = cantools.database.load_string(
+            '<NetworkDefinition xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '<Bus name="Bus">'
+            '<Message id="0x1" name="Message" length="2">'
+            '<Signal name="above" offset="0" length="6">'
+            '<Value slope="-1" intercept="100" max="20"/>'
+            '</Signal>'
+            '<Signal name="below" offset="8" length="6">'
+            '<Value slope="-1" intercept="100" min="150"/>'
+            '</Signal>'
+            '</Message>'
+            '</Bus>'
+            '</NetworkDefinition>',
+            database_format='kcd')
+
+        header, source, _, _ = generate(database, 'db', 'db.h', 'db.c', 'db_fuzzer.c')
+
+        for name in ['above', 'below']:
+            self.assertIn(
+                f'bool db_message_{name}_is_in_range(uint8_t value)\n'
+                '{\n'
+                '    (void)value;\n'
+                '\n'
+                '    return (false);\n'
+                '}',
+                source
+            )
+
+        self.assertIn('* Range: 80.. (..20 -)', header)
+        self.assertIn('* Range: ..-50 (150.. -)', header)
+
     def test_generate_c_source_is_in_phys_range_use_float(self):
         """Test that is_in_phys_range() uses float literals when --use-float is specified."""
         with tempfile.TemporaryDirectory() as _tmpdir:

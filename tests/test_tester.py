@@ -461,6 +461,35 @@ class InitialValuesTest(unittest.TestCase):
         message.send()
         self.assertEqual(bytes(bus.wait_for_send().data), bytes([expected]))
 
+    @parameterized.expand([
+        (str(scaling) + str(factor) + str(offset), scaling, factor, offset)
+        for scaling in (False, True)
+        for factor, offset in [(1, 0), (2, 0), (1, 1), (1, 10)]
+    ])
+    def test_multiplexer_with_offset(self, name, scaling, factor, offset):
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ ({factor},{offset}) [0|1000] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+'''
+        database = cantools.database.load_string(dbc, database_format='dbc')
+        bus = CanBus()
+        message = cantools.tester.Message(
+            database.messages[0], bus, [], Queue(), False, scaling, False)
+
+        for raw_id, signal in [(2, 'B'), (1, 'A')]:
+            # The selector is in the units of the tester.
+            mux = raw_id * factor + offset if scaling else raw_id
+            message.update({'Mux': mux, signal: 9})
+            decoded = database.messages[0].decode(
+                bytes(message._can_message.data), scaling=scaling)
+            self.assertEqual(decoded.keys(), {'Mux', signal}, name)
+            self.assertEqual(decoded[signal], 9, name)
+
 
 if __name__ == '__main__':
     unittest.main()

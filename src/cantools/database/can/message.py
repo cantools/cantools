@@ -537,7 +537,8 @@ class Message:
 
     def gather_signals(self,
                        input_data: SignalMappingType,
-                       node: Codec | None = None) \
+                       node: Codec | None = None,
+                       scaling: bool = True) \
       -> SignalDictType:
 
         '''Given a superset of all signals required to encode the message,
@@ -545,6 +546,10 @@ class Message:
 
         If a required signal is missing from the input dictionary, a
         ``EncodeError`` exception is raised.
+
+        :param scaling: If ``False`` the values of multiplexer
+            selector signals are raw values. Otherwise they are scaled
+            values, as in ``encode()``.
         '''
 
         if node is None:
@@ -561,7 +566,7 @@ class Message:
             result[signal.name] = val
 
         for mux_signal_name, mux_nodes in node['multiplexers'].items():
-            mux_num = self._get_mux_number(input_data, mux_signal_name)
+            mux_num = self._get_mux_number(input_data, mux_signal_name, scaling)
             mux_node = mux_nodes.get(mux_num)
             if mux_node is None:
                 multiplexers = node['multiplexers']
@@ -578,13 +583,14 @@ class Message:
                                   f'{expected_str}'
                                   f'got {input_data[mux_signal_name]}')
 
-            result.update(self.gather_signals(input_data, mux_node))
+            result.update(self.gather_signals(input_data, mux_node, scaling))
 
         return result
 
     def gather_container(self,
                          contained_messages: list[ContainerHeaderSpecType],
-                         signal_values: SignalMappingType) \
+                         signal_values: SignalMappingType,
+                         scaling: bool = True) \
       -> ContainerDecodeResultType:
 
         '''Given a superset of all messages required to encode all messages
@@ -593,6 +599,10 @@ class Message:
 
         If a required signal is missing from the input dictionary, a
         ``EncodeError`` exception is raised.
+
+        :param scaling: If ``False`` the values of multiplexer
+            selector signals are raw values. Otherwise they are scaled
+            values, as in ``encode()``.
         '''
 
         result: ContainerDecodeResultListType = []
@@ -620,7 +630,8 @@ class Message:
                 raise EncodeError(f'Cannot determine contained message '
                                   f'associated with "{header}"')
 
-            contained_signals = contained_message.gather_signals(signal_values)
+            contained_signals = contained_message.gather_signals(signal_values,
+                                                                scaling=scaling)
 
             result.append( (contained_message, contained_signals) )
 
@@ -668,7 +679,7 @@ class Message:
             raise EncodeError(f'Input data for encoding message "{self.name}" '
                               f'must be a SignalDict')
 
-        used_signals = self.gather_signals(input_data)
+        used_signals = self.gather_signals(input_data, scaling=scaling)
         if assert_all_known and set(used_signals) != set(input_data):
             raise EncodeError(f'The following signals were specified but are '
                               f'not required to encode the message:'
@@ -808,7 +819,7 @@ class Message:
 
         all_signals = list(node['signals'])
         for signal in multiplexers:
-            mux = self._get_mux_number(data, signal)
+            mux = self._get_mux_number(data, signal, scaling)
 
             try:
                 node = multiplexers[signal][mux]

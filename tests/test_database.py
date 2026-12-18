@@ -7257,6 +7257,17 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(authenticator.length, 10)
         self.assertIsNone(message.autosar.secoc.freshness_tx_bit_length)
 
+    def test_arxml_choice_comment_without_language(self):
+        with open('tests/files/arxml/system-float-limits-missing-compu-scale-4.2.arxml',
+                  encoding='utf-8') as fin:
+            arxml = fin.read().replace(
+                '<COMPU-SCALE>',
+                '<COMPU-SCALE><DESC><L-2>No language tag</L-2></DESC>', 1)
+
+        db = cantools.database.load_string(arxml, 'arxml')
+        self.assertEqual(db.messages[0].signals[0].choices[0].comments,
+                         {None: 'No language tag'})
+
     def test_system_bad_root_tag(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(

@@ -1,6 +1,16 @@
 # utility functions that are helpful when dealing with ARXML files
 
+from typing import Literal, overload
+
 from ....errors import ParseError
+
+
+@overload
+def parse_number_string(in_string: str | None, allow_float: Literal[False] = False) -> int: ...
+
+
+@overload
+def parse_number_string(in_string: str | None, allow_float: bool) -> int | float: ...
 
 
 def parse_number_string(in_string: str | None, allow_float: bool=False) \

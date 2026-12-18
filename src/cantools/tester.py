@@ -250,7 +250,7 @@ class Message(UserDict):
     def _update_can_message(self):
         arbitration_id = self.database.frame_id
         extended_id = self.database.is_extended_frame
-        pruned_data = self.database.gather_signals(self.data)
+        pruned_data = self.database.gather_signals(self.data, scaling=self.scaling)
         data = self.database.encode(pruned_data,
                                     self.scaling,
                                     self.padding,
@@ -282,7 +282,10 @@ class Message(UserDict):
                 # Use the declared initial value in the encoder's units.
                 initial_sig_values[signal.name] = initial
             elif signal.is_multiplexer:
-                initial_sig_values[signal.name] = mplex_settings.get(signal.name, 0)
+                raw = mplex_settings.get(signal.name, 0)
+                initial_sig_values[signal.name] = (
+                    signal.conversion.raw_to_scaled(raw, decode_choices=False)
+                    if self.scaling else raw)
             elif minimum <= 0 <= maximum:
                 # use 0 if in allowed range
                 initial_sig_values[signal.name] = 0

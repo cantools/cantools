@@ -4491,6 +4491,118 @@ BO_ 100 Msg: 8 Node
                          {'Mux': 1, 'A': 0x55})
         self.assertEqual(message.decode(data), {'Mux': 11, 'A': 0x55})
 
+    def test_multiplex_scaled_multiplexer_encode(self):
+        # The multiplexer ids are raw values, as for decoding, so
+        # encoding a decoded frame must give the frame back.
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ ({factor},{offset}) [0|1000] "" Node
+ SG_ A m{id_a} : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m{id_b} : 8|8@1+ (1,0) [0|255] "" Node
+'''
+        # (factor, offset, id of A, id of B)
+        multiplexers = [(2, 0, 0, 1), (1, 1, 1, 2), (1, 10, 0, 1)]
+
+        for factor, offset, id_a, id_b in multiplexers:
+            db = cantools.database.load_string(
+                dbc.format(factor=factor, offset=offset, id_a=id_a, id_b=id_b),
+                database_format='dbc')
+            message = db.messages[0]
+
+            for raw_id, name in [(id_a, 'A'), (id_b, 'B')]:
+                data = bytes([raw_id, 0x07]) + bytes(6)
+
+                for scaling in [True, False]:
+                    decoded = message.decode(data, scaling=scaling)
+                    self.assertEqual(decoded.keys(), {'Mux', name})
+
+                    for strict in [True, False]:
+                        with self.subTest(factor=factor,
+                                          offset=offset,
+                                          raw_id=raw_id,
+                                          scaling=scaling,
+                                          strict=strict):
+                            self.assertEqual(
+                                message.encode(decoded,
+                                               scaling=scaling,
+                                               strict=strict),
+                                data)
+
+                    with self.subTest(factor=factor,
+                                      offset=offset,
+                                      raw_id=raw_id,
+                                      scaling=scaling,
+                                      gather=True):
+                        self.assertEqual(
+                            message.gather_signals(decoded, scaling=scaling),
+                            decoded)
+
+    def test_multiplex_scaled_multiplexer_encode_wrong_branch(self):
+        # Mux 2 is raw id 1 for an offset of 1, which selects signal A
+        # and not signal B.
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ (1,1) [0|255] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+'''
+        db = cantools.database.load_string(dbc, database_format='dbc')
+        message = db.messages[0]
+
+        self.assertEqual(message.encode({'Mux': 2, 'A': 7}),
+                         b'\x01\x07\x00\x00\x00\x00\x00\x00')
+
+        with self.assertRaises(cantools.database.EncodeError):
+            message.encode({'Mux': 2, 'B': 7})
+
+        with self.assertRaisesRegex(cantools.database.EncodeError,
+                                    r'Expected one of \{1 or 2\}, but got 0$'):
+            message.encode({'Mux': 1, 'A': 7})
+
+    def test_gather_container_with_nested_scaled_multiplexers(self):
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Nested: 3 Node
+ SG_ Outer M : 0|8@1+ (1,10) [0|255] "" Node
+ SG_ Inner m1M : 8|8@1+ (2,20) [0|255] "" Node
+ SG_ A m2 : 16|8@1+ (1,0) [0|255] "" Node
+ SG_ B m3 : 16|8@1+ (1,0) [0|255] "" Node
+SG_MUL_VAL_ 100 Inner Outer 1-1;
+SG_MUL_VAL_ 100 A Inner 2-2;
+SG_MUL_VAL_ 100 B Inner 3-3;
+'''
+        db = cantools.database.load_string(dbc, database_format='dbc')
+        message = db.messages[0]
+        message.header_id = 0x010203
+        container = cantools.database.Message(
+            frame_id=101,
+            name='Container',
+            length=7,
+            signals=[],
+            contained_messages=[message],
+        )
+        cases = [
+            (True, {'Outer': 11, 'Inner': 24, 'A': 7}),
+            (False, {'Outer': 1, 'Inner': 2, 'A': 7}),
+        ]
+
+        for scaling, signals in cases:
+            with self.subTest(scaling=scaling):
+                supplied = {**signals, 'B': 8}
+                gathered = container.gather_container(
+                    [message.name], supplied, scaling=scaling)
+                self.assertEqual(gathered, [(message, signals)])
+                self.assertEqual(container.encode(gathered, scaling=scaling),
+                                 b'\x01\x02\x03\x03\x01\x02\x07')
+
     def test_multiplex_dump(self):
         db = cantools.database.load_file('tests/files/dbc/test_multiplex_dump.dbc')
         dumped_db = cantools.database.load_string(db.as_dbc_string())

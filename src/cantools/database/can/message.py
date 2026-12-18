@@ -581,7 +581,7 @@ class Message:
                 raise EncodeError(f'A valid value for the multiplexer selector '
                                   f'signal "{mux_signal_name}" is required: '
                                   f'{expected_str}'
-                                  f'got {input_data[mux_signal_name]}')
+                                  f'got {mux_num}')
 
             result.update(self.gather_signals(input_data, mux_node, scaling))
 
@@ -750,7 +750,7 @@ class Message:
     def _get_mux_number(self,
                         decoded: SignalMappingType,
                         signal_name: str,
-                        scaling: bool = False) -> int:
+                        scaling: bool) -> int:
         mux = decoded[signal_name]
 
         if isinstance(mux, (str, NamedSignalValue)):

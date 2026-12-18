@@ -748,6 +748,9 @@ class Message:
                 mux = signal.conversion.choice_to_number(str(mux))
             except KeyError:
                 raise EncodeError() from None
+        elif not isinstance(mux, (int, float)):
+            raise EncodeError(f"Unable to encode signal '{signal_name}' "
+                              f"with type '{mux.__class__.__name__}'.")
         elif scaling:
             # The multiplexer ids are raw values.
             signal = self.get_signal_by_name(signal_name)
@@ -769,6 +772,10 @@ class Message:
                     raise EncodeError(f'Invalid value specified for signal '
                                       f'"{signal.name}": "{signal_value}"')
                 continue
+
+            if not isinstance(signal_value, (int, float)):
+                raise EncodeError(f"Unable to encode signal '{signal.name}' "
+                                  f"with type '{signal_value.__class__.__name__}'.")
 
             # retrieve the signal's scaled value to perform range check against minimum and maximum,
             # retrieve the signal's raw value to check if exists in value table

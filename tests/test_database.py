@@ -1,4 +1,5 @@
 
+import decimal
 import logging
 import math
 import os
@@ -11,6 +12,7 @@ import unittest.mock
 import warnings
 from collections import OrderedDict, namedtuple
 from io import StringIO
+from itertools import product
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -1041,6 +1043,60 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         # Missing value, but checks disabled.
         with self.assertRaises(KeyError):
             db.encode_message('Message1', {'Foo': 1}, strict=False)
+
+    def test_encode_unsupported_value_type(self):
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Sig : 0|8@1+ ({factor},0) [0|255] "" Node
+'''
+        signal_name = 'Sig'
+
+        for factor in [1, 0.5]:
+            db = cantools.database.load_string(dbc.format(factor=factor),
+                                               database_format='dbc')
+            message = db.messages[0]
+
+            for value in [decimal.Decimal(1), [1]]:
+                for strict, scaling in product((True, False), repeat=2):
+                    with self.subTest(factor=factor,
+                                      value=value,
+                                      strict=strict,
+                                      scaling=scaling):
+                        with self.assertRaises(
+                                cantools.database.EncodeError) as cm:
+                            message.encode({signal_name: value},
+                                           strict=strict,
+                                           scaling=scaling)
+
+                        self.assertEqual(
+                            str(cm.exception),
+                            f"Unable to encode signal '{signal_name}' "
+                            f"with type '{value.__class__.__name__}'.")
+
+    def test_encode_unsupported_mux_value_type(self):
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 2 Node
+ SG_ Mux M : 0|8@1+ (1,0) [0|255] "" Node
+ SG_ Payload m1 : 8|8@1+ (1,0) [0|255] "" Node
+'''
+        db = cantools.database.load_string(dbc, database_format='dbc')
+        message = db.messages[0]
+
+        for strict, scaling in product((True, False), repeat=2):
+            with self.subTest(strict=strict, scaling=scaling):
+                with self.assertRaises(cantools.database.EncodeError) as cm:
+                    message.encode({'Mux': [1], 'Payload': 42},
+                                   strict=strict,
+                                   scaling=scaling)
+
+                self.assertEqual(str(cm.exception),
+                                 "Unable to encode signal 'Mux' with type 'list'.")
 
     @parameterized.expand(
         [

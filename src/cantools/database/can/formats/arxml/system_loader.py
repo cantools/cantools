@@ -262,7 +262,7 @@ class SystemLoader:
                 self._get_arxml_children(package,
                                          [
                                              'ELEMENTS',
-                                             '*&CAN-CLUSTER',
+                                             '*CAN-CLUSTER',
                                          ])
 
             # handle locally-specified clusters
@@ -754,7 +754,7 @@ class SystemLoader:
         can_clusters = self._get_arxml_children(package_elem,
                                                 [
                                                     'ELEMENTS',
-                                                    '*&CAN-CLUSTER',
+                                                    '*CAN-CLUSTER',
                                                 ])
         for can_cluster in can_clusters:
             bus_name = self._require_text(can_cluster, 'SHORT-NAME')
@@ -764,9 +764,9 @@ class SystemLoader:
                         'CAN-CLUSTER-VARIANTS',
                         '*CAN-CLUSTER-CONDITIONAL',
                         'PHYSICAL-CHANNELS',
-                        '*&CAN-PHYSICAL-CHANNEL',
+                        '*CAN-PHYSICAL-CHANNEL',
                         'FRAME-TRIGGERINGS',
-                        '*&CAN-FRAME-TRIGGERING'
+                        '*CAN-FRAME-TRIGGERING'
                     ]
 
             # AUTOSAR 3
@@ -781,7 +781,7 @@ class SystemLoader:
                         # seems to be a typo in the spec...
                         'FRAME-TRIGGERINGSS',
 
-                        '*&CAN-FRAME-TRIGGERING'
+                        '*CAN-FRAME-TRIGGERING'
                     ]
 
             can_frame_triggerings = \
@@ -1117,7 +1117,7 @@ class SystemLoader:
         if self.autosar_version_newer(4):
             time_period_location = [
                 'I-PDU-TIMING-SPECIFICATIONS',
-                'I-PDU-TIMING',
+                '*I-PDU-TIMING',
                 'TRANSMISSION-MODE-DECLARATION',
                 'TRANSMISSION-MODE-TRUE-TIMING',
                 'CYCLIC-TIMING',
@@ -1355,13 +1355,13 @@ class SystemLoader:
                 self._get_arxml_children(pdu,
                                          [
                                              'I-SIGNAL-TO-PDU-MAPPINGS',
-                                             '*&I-SIGNAL-TO-I-PDU-MAPPING'
+                                             '*I-SIGNAL-TO-I-PDU-MAPPING'
                                          ])
             i_signal_to_i_pdu_mappings.extend(
                 self._get_arxml_children(pdu,
                                          [
                                              'I-SIGNAL-TO-I-PDU-MAPPINGS',
-                                             '*&I-SIGNAL-TO-I-PDU-MAPPING'
+                                             '*I-SIGNAL-TO-I-PDU-MAPPING'
                                          ]))
         else:
             # in AR3, "normal" PDUs use SIGNAL-TO-PDU-MAPPINGS whilst network
@@ -1370,14 +1370,14 @@ class SystemLoader:
                 self._get_arxml_children(pdu,
                                          [
                                              'SIGNAL-TO-PDU-MAPPINGS',
-                                             '*&I-SIGNAL-TO-I-PDU-MAPPING'
+                                             '*I-SIGNAL-TO-I-PDU-MAPPING'
                                          ])
 
             i_signal_to_i_pdu_mappings.extend(
                 self._get_arxml_children(pdu,
                                          [
                                              'I-SIGNAL-TO-I-PDU-MAPPINGS',
-                                             '*&I-SIGNAL-TO-I-PDU-MAPPING'
+                                             '*I-SIGNAL-TO-I-PDU-MAPPING'
                                          ]))
 
         for i_signal_to_i_pdu_mapping in i_signal_to_i_pdu_mappings:
@@ -1450,7 +1450,7 @@ class SystemLoader:
 
         trans_props = self._get_child(signal_group, [
                 'TRANSFORMATION-I-SIGNAL-PROPSS',
-                'END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS',
+                '*END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS',
                 'END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS-VARIANTS',
                 'END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS-CONDITIONAL',
             ])
@@ -1461,7 +1461,7 @@ class SystemLoader:
         profile_name_elem = self._get_child(trans_props, [
             '&TRANSFORMER',
             'TRANSFORMATION-DESCRIPTIONS',
-            'END-TO-END-TRANSFORMATION-DESCRIPTION',
+            '*END-TO-END-TRANSFORMATION-DESCRIPTION',
             'PROFILE-NAME',])
 
         category = None
@@ -1641,7 +1641,7 @@ class SystemLoader:
                                 [
                                     'NETWORK-REPRESENTATION-PROPS',
                                     'SW-DATA-DEF-PROPS-VARIANTS',
-                                    'SW-DATA-DEF-PROPS-CONDITIONAL',
+                                    '*SW-DATA-DEF-PROPS-CONDITIONAL',
                                     'INVALID-VALUE',
                                     'NUMERICAL-VALUE-SPECIFICATION',
                                     'VALUE',
@@ -1821,14 +1821,14 @@ class SystemLoader:
     ) -> tuple[float | None, float | None, float, float]:
         # load the scaling factor an offset
         compu_rational_coeffs = \
-            self._get_child(compu_scale, '&COMPU-RATIONAL-COEFFS')
+            self._get_child(compu_scale, 'COMPU-RATIONAL-COEFFS')
 
         if compu_rational_coeffs is None:
             factor = 1.0
             offset = 0.0
         else:
             numerators = self._load_coefficients(compu_rational_coeffs,
-                                                 '&COMPU-NUMERATOR')
+                                                 'COMPU-NUMERATOR')
 
             if len(numerators) != 2:
                 raise ParseError(
@@ -1836,7 +1836,7 @@ class SystemLoader:
                     f'got {len(numerators)}.')
 
             denominators = self._load_coefficients(compu_rational_coeffs,
-                                                   '&COMPU-DENOMINATOR')
+                                                   'COMPU-DENOMINATOR')
 
             if len(denominators) != 1:
                 raise ParseError(
@@ -1882,7 +1882,7 @@ class SystemLoader:
         # some tools write an empty element for a coefficient without a value
         return [
             parse_number_string(v.text, True)
-            for v in self._get_arxml_children(compu_rational_coeffs, [location, '*&V'])
+            for v in self._get_arxml_children(compu_rational_coeffs, [location, '*V'])
             if v.text and v.text.strip()
         ]
 
@@ -1936,11 +1936,11 @@ class SystemLoader:
             info.choices = OrderedDict()
         linear_scale = None
         for scale in self._get_arxml_children(
-            compu_method, ['&COMPU-INTERNAL-TO-PHYS', 'COMPU-SCALES', '*&COMPU-SCALE']
+            compu_method, ['COMPU-INTERNAL-TO-PHYS', 'COMPU-SCALES', '*COMPU-SCALE']
         ):
             if info.choices is not None:
-                vt = (self._get_child(scale, ['&COMPU-CONST', 'VT']) if mixed
-                      else self._require_child(scale, ['&COMPU-CONST', 'VT']))
+                vt = (self._get_child(scale, ['COMPU-CONST', 'VT']) if mixed
+                      else self._require_child(scale, ['COMPU-CONST', 'VT']))
                 if vt is not None:
                     choice = self._load_choice(scale, vt, mixed=mixed)
                     if choice is not None:
@@ -1965,7 +1965,7 @@ class SystemLoader:
 
         if base_type is not None:
             base_type_encoding_elem = \
-                self._get_child(base_type, '&BASE-TYPE-ENCODING')
+                self._get_child(base_type, 'BASE-TYPE-ENCODING')
 
             if base_type_encoding_elem is None:
                 btt_elem = base_type.find('./ns:SHORT-NAME', self._xml_namespaces)
@@ -2206,18 +2206,17 @@ class SystemLoader:
 
         .. code:: text
 
-          # Return all frame triggerings in any physical channel of a
-          # CAN cluster, where each conditional, each the physical
-          # channel and its individual frame triggerings can be
-          # references
+          # Return all CAN frames referenced by frame triggerings in any
+          # physical channel of a CAN cluster
           loader._get_arxml_children(can_cluster,
                                      [
                                          'CAN-CLUSTER-VARIANTS',
-                                         '*&CAN-CLUSTER-CONDITIONAL',
+                                         '*CAN-CLUSTER-CONDITIONAL',
                                          'PHYSICAL-CHANNELS',
-                                         '*&CAN-PHYSICAL-CHANNEL',
+                                         '*CAN-PHYSICAL-CHANNEL',
                                          'FRAME-TRIGGERINGS',
-                                         '*&CAN-FRAME-TRIGGERING'
+                                         '*CAN-FRAME-TRIGGERING',
+                                         '&FRAME'
                                      ])
 
         """
@@ -2371,7 +2370,7 @@ class SystemLoader:
         return self._get_child(can_frame,
                                [
                                    'PDU-TO-FRAME-MAPPINGS',
-                                   '&PDU-TO-FRAME-MAPPING',
+                                   '*PDU-TO-FRAME-MAPPING',
                                    '&PDU'
                                ])
 
@@ -2379,7 +2378,7 @@ class SystemLoader:
         pdu_ref = self._get_child(can_frame,
                                   [
                                       'PDU-TO-FRAME-MAPPINGS',
-                                      '&PDU-TO-FRAME-MAPPING',
+                                      '*PDU-TO-FRAME-MAPPING',
                                       'PDU-REF'
                                   ])
         if pdu_ref is not None:
@@ -2401,8 +2400,8 @@ class SystemLoader:
         system signal or of the network representation of the I-signal.
         If both specify it, the physical representation is used.
         """
-        for elem, props in ((system_signal, '&PHYSICAL-PROPS'),
-                            (i_signal, '&NETWORK-REPRESENTATION-PROPS')):
+        for elem, props in ((system_signal, 'PHYSICAL-PROPS'),
+                            (i_signal, 'NETWORK-REPRESENTATION-PROPS')):
             if elem is None:
                 continue
 
@@ -2410,7 +2409,7 @@ class SystemLoader:
                                   [
                                       props,
                                       'SW-DATA-DEF-PROPS-VARIANTS',
-                                      '&SW-DATA-DEF-PROPS-CONDITIONAL',
+                                      '*SW-DATA-DEF-PROPS-CONDITIONAL',
                                       *location
                                   ])
             if res is not None:
@@ -2441,9 +2440,9 @@ class SystemLoader:
     ) -> ElementTree.Element | None:
         return self._get_child(i_signal,
                                [
-                                  '&NETWORK-REPRESENTATION-PROPS',
+                                  'NETWORK-REPRESENTATION-PROPS',
                                   'SW-DATA-DEF-PROPS-VARIANTS',
-                                  '&SW-DATA-DEF-PROPS-CONDITIONAL',
+                                  '*SW-DATA-DEF-PROPS-CONDITIONAL',
                                   '&BASE-TYPE'
                                ])
 

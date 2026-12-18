@@ -245,8 +245,9 @@ class NamedSignalConversion(BaseConversion):
         raw_value: float,
         decode_choices: bool = True,
     ) -> SignalValueType:
-        if decode_choices and (choice := self.choices.get(int(raw_value))) is not None:
-            return choice
+        # a float raw value is only a choice if it equals the choice's value
+        if decode_choices and raw_value in self.choices:
+            return self.choices[int(raw_value)]
         return self._conversion.raw_to_scaled(raw_value, False)
 
     def scaled_to_raw(self, scaled_value: SignalValueType) -> int | float:

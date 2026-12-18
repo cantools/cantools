@@ -748,6 +748,9 @@ class Message:
                 mux = signal.conversion.choice_to_number(str(mux))
             except KeyError:
                 raise EncodeError() from None
+        elif not isinstance(mux, (int, float)):
+            raise EncodeError(f"Unable to encode signal '{signal_name}' "
+                              f"with type '{mux.__class__.__name__}'.")
         elif scaling:
             # The multiplexer ids are raw values.
             signal = self.get_signal_by_name(signal_name)

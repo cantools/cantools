@@ -175,5 +175,40 @@ class CanToolsAutosarTest(unittest.TestCase):
                                                                snake_auth,
                                                                0xdccc))
 
+    def test_autosar4_secoc_without_transmitted_freshness(self):
+        with open('tests/files/arxml/system-4.2.arxml', encoding='utf-8') as fin:
+            arxml = fin.read()
+
+        # FRESHNESS-VALUE-TX-LENGTH is absent or zero
+        for text in [
+                ''.join(line for line in arxml.splitlines(keepends=True)
+                        if 'FRESHNESS-VALUE-TX-LENGTH' not in line),
+                arxml.replace(
+                    '<FRESHNESS-VALUE-TX-LENGTH>6</FRESHNESS-VALUE-TX-LENGTH>',
+                    '<FRESHNESS-VALUE-TX-LENGTH>0</FRESHNESS-VALUE-TX-LENGTH>')]:
+            db = cantools.database.load_string(text, 'arxml')
+            dbmsg = db.get_message_by_name('Message3')
+
+            encoded_raw = bytes([0x00]*dbmsg.length)
+            snake_auth = SnakeOilAuthenticator(secret="Psst! Top secretion!")
+            encoded = cantools.autosar.apply_authenticator(encoded_raw,
+                                                           dbmsg,
+                                                           snake_auth,
+                                                           0xcccc)
+
+            self.assertEqual(encoded, bytes.fromhex('000000004c00'))
+
+            decoded = dbmsg.decode(encoded)
+            self.assertEqual(decoded['Message3_Authenticator'], 304)
+
+            self.assertTrue(cantools.autosar.verify_authenticator(encoded,
+                                                                  dbmsg,
+                                                                  snake_auth,
+                                                                  0xcccc))
+            self.assertFalse(cantools.autosar.verify_authenticator(encoded,
+                                                                   dbmsg,
+                                                                   snake_auth,
+                                                                   0xdccc))
+
 if __name__ == '__main__':
     unittest.main()

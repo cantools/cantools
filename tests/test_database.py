@@ -7242,6 +7242,21 @@ BO_ 287 Message01: 1 Vector__XXX
         kcd = cantools.database.load_string(db.as_kcd_string(), 'kcd')
         self.assertEqual(kcd.messages[0].signals[0].choices, choices)
 
+    def test_system_arxml_secoc_missing_freshness_tx_length(self):
+        with open('tests/files/arxml/system-4.2.arxml', encoding='utf-8') as fin:
+            lines = [line for line in fin
+                     if 'FRESHNESS-VALUE-TX-LENGTH' not in line]
+
+        db = cantools.database.load_string(''.join(lines), 'arxml')
+        message = db.get_message_by_name('Message3')
+        names = [signal.name for signal in message.signals]
+
+        self.assertNotIn('Message3_Freshness', names)
+        authenticator = message.get_signal_by_name('Message3_Authenticator')
+        self.assertEqual(authenticator.start, 39)
+        self.assertEqual(authenticator.length, 10)
+        self.assertIsNone(message.autosar.secoc.freshness_tx_bit_length)
+
     def test_system_bad_root_tag(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(

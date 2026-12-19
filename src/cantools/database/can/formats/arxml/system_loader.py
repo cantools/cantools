@@ -900,7 +900,9 @@ class SystemLoader:
                                    f'Truncated freshness value for '
                                    f"'{message_name}'"}))
         if auth_tx_len is not None and auth_tx_len > 0:
-            n0 = payload_length*8 + (fresh_tx_len//8)*8 + (7-fresh_tx_len%8)
+            # FRESHNESS-VALUE-TX-LENGTH is optional (absent = 0, AUTOSAR TPS SystemTemplate)
+            fresh_bits = fresh_tx_len or 0
+            n0 = payload_length*8 + (fresh_bits//8)*8 + (7-fresh_bits%8)
             signals.append(Signal(name=f'{message_name}_Authenticator',
                                   start=n0,
                                   length=auth_tx_len,

@@ -75,18 +75,24 @@ def apply_authenticator(raw_payload: bytes,
 
     # get the last N bits of the freshness value.
     secoc_props = dbmsg.autosar.secoc
-    n_fresh_tx = secoc_props.freshness_tx_bit_length
-    assert n_fresh_tx is not None
+    # absent FRESHNESS-VALUE-TX-LENGTH means that no freshness value is sent
+    n_fresh_tx = secoc_props.freshness_tx_bit_length or 0
     mask = (1 << n_fresh_tx) - 1
     truncated_freshness_value = freshness_value&mask
     payload_len = secoc_props.payload_length
     assert payload_len is not None
 
-    bitstruct.pack_into(f'u{n_fresh_tx}r{secoc_props.auth_tx_bit_length}',
-                        result,
-                        payload_len*8,
-                        truncated_freshness_value,
-                        auth_value)
+    if n_fresh_tx > 0:
+        bitstruct.pack_into(f'u{n_fresh_tx}r{secoc_props.auth_tx_bit_length}',
+                            result,
+                            payload_len*8,
+                            truncated_freshness_value,
+                            auth_value)
+    else:
+        bitstruct.pack_into(f'r{secoc_props.auth_tx_bit_length}',
+                            result,
+                            payload_len*8,
+                            auth_value)
 
     return result
 

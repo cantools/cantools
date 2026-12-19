@@ -1,3 +1,4 @@
+import math
 import unittest
 from collections import OrderedDict
 from typing import TYPE_CHECKING
@@ -130,6 +131,22 @@ class TestNamedSignalConversion(unittest.TestCase):
             self.conversion.raw_to_scaled(raw_value),
             expected,
         )
+
+    def test_float_raw_to_scaled_with_choice(self):
+        conversion = NamedSignalConversion(
+            scale=2.0, offset=-1.0, choices=self.choices, is_float=True
+        )
+
+        # Only a raw value equal to the one of a choice is that choice.
+        self.assertEqual(conversion.raw_to_scaled(0.0), "Low")
+        self.assertEqual(conversion.raw_to_scaled(1.0), "High")
+        self.assertEqual(conversion.raw_to_scaled(0.5), 0.0)
+        self.assertEqual(conversion.raw_to_scaled(-0.5), -2.0)
+        self.assertEqual(conversion.raw_to_scaled(1.75), 2.5)
+
+        # Not a number and infinity have no integer value.
+        self.assertTrue(math.isnan(conversion.raw_to_scaled(math.nan)))
+        self.assertEqual(conversion.raw_to_scaled(math.inf), math.inf)
 
     def test_raw_to_scaled_without_choice(self):
         raw_value = 1

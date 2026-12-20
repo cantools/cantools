@@ -7944,6 +7944,50 @@ BO_ 287 Message01: 1 Vector__XXX
         source = xml.replace(rx, '').replace(tx, '')
         self.assertTrue(cantools.database.load_string(source, 'arxml').messages[0].is_fd)
 
+    def test_arxml_secoc_props_in_secure_communication_props(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '<AUTHENTICATION-PROPS-REF DEST="SECURE-COMMUNICATION-AUTHENTICATION-PROPS">/SecOCProps/S/KnockKnock</AUTHENTICATION-PROPS-REF>\n'
+            '          <FRESHNESS-PROPS-REF DEST="SECURE-COMMUNICATION-FRESHNESS-PROPS">/SecOCProps/S/SmellyCheese</FRESHNESS-PROPS-REF>',
+            '',
+            1,
+        )
+        xml = xml.replace(
+            '<DATA-ID>1337</DATA-ID>',
+            '<AUTH-ALGORITHM>CMAC-AES-128</AUTH-ALGORITHM>'
+            '<AUTH-INFO-TX-LENGTH>10</AUTH-INFO-TX-LENGTH>'
+            '<DATA-ID>1337</DATA-ID>'
+            '<FRESHNESS-VALUE-LENGTH>32</FRESHNESS-VALUE-LENGTH>'
+            '<FRESHNESS-VALUE-TX-LENGTH>6</FRESHNESS-VALUE-TX-LENGTH>',
+            1,
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        secoc = db.get_message_by_name('Message3').autosar.secoc
+        self.assertEqual(secoc.auth_algorithm_name, 'CMAC-AES-128')
+        self.assertEqual(secoc.auth_tx_bit_length, 10)
+        self.assertEqual(secoc.freshness_bit_length, 32)
+        self.assertEqual(secoc.freshness_tx_bit_length, 6)
+
+    def test_arxml_secoc_references_take_precedence(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '<SHORT-NAME>KnockKnock</SHORT-NAME>',
+            '<SHORT-NAME>KnockKnock</SHORT-NAME><AUTH-ALGORITHM>CMAC</AUTH-ALGORITHM>',
+        ).replace(
+            '<DATA-ID>1337</DATA-ID>',
+            '<AUTH-ALGORITHM>Legacy</AUTH-ALGORITHM>'
+            '<AUTH-INFO-TX-LENGTH>8</AUTH-INFO-TX-LENGTH>'
+            '<DATA-ID>1337</DATA-ID>'
+            '<FRESHNESS-VALUE-LENGTH>16</FRESHNESS-VALUE-LENGTH>'
+            '<FRESHNESS-VALUE-TX-LENGTH>4</FRESHNESS-VALUE-TX-LENGTH>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        secoc = db.get_message_by_name('Message3').autosar.secoc
+        self.assertEqual(secoc.auth_algorithm_name, 'CMAC')
+        self.assertEqual(secoc.auth_tx_bit_length, 10)
+        self.assertEqual(secoc.freshness_bit_length, 32)
+        self.assertEqual(secoc.freshness_tx_bit_length, 6)
+
     def test_arxml_transmission_mode_false_timing(self):
         xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
         xml = xml.replace('TRANSMISSION-MODE-TRUE-TIMING', 'TRANSMISSION-MODE-FALSE-TIMING')

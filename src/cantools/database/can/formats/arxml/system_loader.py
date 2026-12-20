@@ -1013,10 +1013,15 @@ class SystemLoader:
             self._load_e2e_data_id_from_signal_group(payload_pdu,
                                                      autosar_specifics)
 
-        # data specifying the SecOC "footer" of a secured frame
-        auth_algo = self._get_text(pdu, [
-            '&AUTHENTICATION-PROPS',
-            'SHORT-NAME' ])
+        # data specifying the SecOC "footer" of a secured
+        # frame. prefer active AUTOSAR references over inline
+        # SECURE-COMMUNICATION-PROPS fields (removed in AUTOSAR
+        # R26-11).
+        auth_algo = (
+            self._get_text(pdu, ['&AUTHENTICATION-PROPS', 'AUTH-ALGORITHM'])
+            or self._get_text(pdu, ['SECURE-COMMUNICATION-PROPS', 'AUTH-ALGORITHM'])
+            or self._get_text(pdu, ['&AUTHENTICATION-PROPS', 'SHORT-NAME'])
+        )
 
         fresh_algo = self._get_text(pdu, [
             '&FRESHNESS-PROPS',
@@ -1029,14 +1034,26 @@ class SystemLoader:
         auth_tx_len = self._get_int(pdu, [
             '&AUTHENTICATION-PROPS',
             'AUTH-INFO-TX-LENGTH' ])
+        if auth_tx_len is None:
+            auth_tx_len = self._get_int(pdu, [
+                'SECURE-COMMUNICATION-PROPS',
+                'AUTH-INFO-TX-LENGTH' ])
 
         fresh_len = self._get_int(pdu, [
             '&FRESHNESS-PROPS',
             'FRESHNESS-VALUE-LENGTH' ])
+        if fresh_len is None:
+            fresh_len = self._get_int(pdu, [
+                'SECURE-COMMUNICATION-PROPS',
+                'FRESHNESS-VALUE-LENGTH' ])
 
         fresh_tx_len = self._get_int(pdu, [
             '&FRESHNESS-PROPS',
             'FRESHNESS-VALUE-TX-LENGTH' ])
+        if fresh_tx_len is None:
+            fresh_tx_len = self._get_int(pdu, [
+                'SECURE-COMMUNICATION-PROPS',
+                'FRESHNESS-VALUE-TX-LENGTH' ])
 
         # add "pseudo signals" for the truncated freshness value and
         # the truncated authenticator

@@ -1052,6 +1052,7 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
     elif message.is_extended_frame:
         extended = 'Type=Extended\n'
     frame_id = ''
+    frame_id_range = ''
     frame_id_newline = ''
     comment = ''
     # Frame id should be excluded for multiplexed messages after the first listed message instance
@@ -1060,15 +1061,14 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
             frame_id = f'ID={min_frame_id:08X}h'
         else:
             frame_id = f'ID={min_frame_id:03X}h'
+        if max_frame_id is not None:
+            if message.is_extended_frame:
+                frame_id_range = f'-{max_frame_id:08X}h'
+            else:
+                frame_id_range = f'-{max_frame_id:03X}h'
         frame_id_newline = '\n'
         if message.comment is not None:
             comment = _dump_comment(message.comment)
-    frame_id_range = ''
-    if max_frame_id is not None:
-        if message.is_extended_frame:
-            frame_id_range = f'-{max_frame_id:08X}h'
-        else:
-            frame_id_range = f'-{max_frame_id:03X}h'
     message_str = f'["{message.name}"]\n{frame_id}{frame_id_range}{comment}{frame_id_newline}{extended}Len={message.length}\n'
     if message.cycle_time:
         message_str += f'CycleTime={message.cycle_time}\n'

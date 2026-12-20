@@ -2555,6 +2555,48 @@ BO_ 100 Msg: 2 Node
             self.assertEqual(reloaded_message.decode(data),
                              message.decode(data))
 
+    def test_as_sym_string_multiplexed_frame_id_range(self):
+        # Only the first section of a multiplexed message has an ID line,
+        # so the end of the frame id range belongs there too.
+        for frame_type, first, last in [('Standard', '100h', '102h'),
+                                        ('Extended', '00000100h', '00000102h')]:
+            with self.subTest(frame_type=frame_type):
+                db = cantools.database.load_string(
+                    'FormatVersion=6.0 // Do not edit this line!\n'
+                    'Title="Range"\n'
+                    '{SIGNALS}\n'
+                    'Sig=A unsigned 8\n'
+                    'Sig=B unsigned 8\n'
+                    '{SEND}\n'
+                    '[Msg]\n'
+                    f'ID={first}-{last}\n'
+                    f'Type={frame_type}\n'
+                    'Len=2\n'
+                    'Mux=Mux0 0,8 0\n'
+                    'Sig=A 8\n'
+                    '[Msg]\n'
+                    'Len=2\n'
+                    'Mux=Mux1 0,8 1\n'
+                    'Sig=B 8\n',
+                    'sym')
+
+                sym = db.as_sym_string()
+                self.assertEqual(re.findall(r'.*-.*h.*', sym),
+                                 [f'ID={first}-{last}'])
+
+                reloaded = cantools.database.load_string(sym, 'sym')
+                self.assertEqual(
+                    [message.frame_id for message in reloaded.messages],
+                    [0x100, 0x101, 0x102])
+
+                for message in reloaded.messages:
+                    self.assertEqual(message.is_extended_frame,
+                                     frame_type == 'Extended')
+                    self.assertEqual(message.decode(b'\x00\x05'),
+                                     {'Mux0': 0, 'A': 5})
+                    self.assertEqual(message.decode(b'\x01\x06'),
+                                     {'Mux0': 1, 'B': 6})
+
     def test_as_sym_string_same_signal_name_in_several_messages(self):
         # {SIGNALS} holds one definition per name. Signals that share a
         # name but not a definition must keep their own, not the first one.

@@ -99,6 +99,18 @@ class CandumpBasePattern(BasePattern):
             is_remote_frame = False
             data = data.replace(' ', '')
             data = binascii.unhexlify(data)
+
+        declared_length = match_object.groupdict().get('dlc')
+        if (not is_remote_frame and declared_length is not None
+                and (declared_length.lstrip('0') or '0') != str(len(data))):
+            # The bracketed number is the payload byte count. A row
+            # whose data does not match it is truncated or corrupt;
+            # skip it instead of yielding a short frame, mirroring
+            # how truncated PCAN rows are skipped. Remote frames are
+            # exempt: their length is the requested byte count and
+            # they carry no data.
+            return None
+
         timestamp, timestamp_format = self.parse_timestamp(match_object)
 
         return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame, data=data, is_remote_frame=is_remote_frame, timestamp=timestamp, timestamp_format=timestamp_format)
@@ -117,7 +129,7 @@ class CandumpDefaultPattern(CandumpBasePattern):
     # vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
     #(Ignore anything after the end of the data to work with candump's ASCII decoding)
     pattern = re.compile(
-        r'^\s*?(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[\d+\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+        r'^\s*?(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[(?P<dlc>\d+)\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
 
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
         timestamp = None
@@ -134,7 +146,7 @@ class CandumpTimestampedPattern(CandumpBasePattern):
     # (000.000000)  vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
     #(Ignore anything after the end of the data to work with candump's ASCII decoding)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>[\d.]+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[\d+\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+        r'^\s*?\((?P<timestamp>[\d.]+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[(?P<dlc>\d+)\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
 
     def __init__(self, tz: TimezoneType) -> None:
         if tz == TZ_LOCAL:
@@ -198,7 +210,7 @@ class CandumpAbsoluteLogPattern(CandumpBasePattern):
     # (2020-12-19 12:04:45.485261)  vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
     #(Ignore anything after the end of the data to work with candump's ASCII decoding)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[\d+\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+        r'^\s*?\((?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[(?P<dlc>\d+)\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
 
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
         timestamp = _parse_candump_date(match_object.group('timestamp'))

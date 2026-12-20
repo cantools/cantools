@@ -1138,3 +1138,37 @@ def test_data_frame_repr() -> None:
         parser = cantools.logreader.Parser()
         outp = parser.parse("vcan0  0C8   [8]  F0 00 00 00 00 00 00 00")
         assert repr(outp) == r"DataFrame(channel = 'vcan0', frame_id = 200, is_extended_frame = False, data = b'\xf0\x00\x00\x00\x00\x00\x00\x00', is_remote_frame = False, timestamp = None, timestamp_format = <TimestampFormat.MISSING: 3>)"
+
+
+@pytest.mark.parametrize('prefix', [
+    '',
+    '(000.000000)  ',
+    '(2020-12-19 12:04:45.485261)  ',
+])
+def test_candump_rows_with_mismatched_length_are_skipped(prefix: str) -> None:
+    rows = [
+        f'{prefix}vcan0  0C8   [2]  F0 01',
+        # Truncated: fewer bytes than the declared payload length.
+        f'{prefix}vcan0  0C8   [8]  F0 00 00',
+        # Corrupt: more bytes than the declared payload length.
+        f'{prefix}vcan0  064   [2]  F0 01 FF FF',
+        # An absurd declared length must be skipped, not crash int().
+        f'{prefix}vcan0  064   [{"9" * 5000}]  F0 01',
+        # A remote frame carries no data; its length is the
+        # requested byte count, so it must not be skipped.
+        f'{prefix}vcan0  123   [8]  remote request',
+        f'{prefix}vcan0  0C8   [0]',
+        f'{prefix}vcan0  0C8   [8]  F0 00 00 00 00 00 00 00',
+    ]
+    log = '\n'.join(rows)
+    parsed = list(cantools.logreader.Parser(io.StringIO(log)).iterlines(keep_unknowns=True))
+    assert [raw for raw, _ in parsed] == rows
+    assert parsed[1:4] == [(raw, None) for raw in rows[1:4]]
+    frames = list(cantools.logreader.Parser(io.StringIO(log)))
+    assert [frame.data for frame in frames] == [
+        b'\xf0\x01',
+        b'',
+        b'',
+        b'\xf0\x00\x00\x00\x00\x00\x00\x00',
+    ]
+    assert [frame.is_remote_frame for frame in frames] == [False, True, False, False]

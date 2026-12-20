@@ -34,7 +34,8 @@ def _do_generate_c_source(args):
         args.bit_fields,
         args.use_float,
         args.node,
-        args.use_round)
+        args.use_round,
+        args.use_enums)
 
     os.makedirs(args.output_directory, exist_ok=True)
 
@@ -115,6 +116,11 @@ def add_subparser(subparsers):
         action='store_true',
         default=False,
         help='Use rounding instead of truncation for floating point conversions.')
+    generate_c_source_parser.add_argument(
+        '--use-enums',
+        action='store_true',
+        default=False,
+        help='Generate C enums and enum encode/decode functions for signals with choices.')
     generate_c_source_parser.add_argument(
         'infile',
         help='Input database file.')

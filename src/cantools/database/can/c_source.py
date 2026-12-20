@@ -88,7 +88,7 @@ extern "C" {{
 /* Signal Names. */
 {signal_name_macros}
 
-{structs}
+{enums}{structs}
 {declarations}
 
 #ifdef __cplusplus
@@ -1583,11 +1583,58 @@ def _signal_use_float(cg_signal: "CodeGenSignal", use_float: bool) -> bool:
     return use_float and cg_signal.type_name != 'double'
 
 
+def _signal_use_enum(cg_signal: "CodeGenSignal", use_enums: bool) -> bool:
+    if not use_enums or cg_signal.signal.conversion.is_float:
+        return False
+    choices = cg_signal.unique_choices
+    if not choices:
+        return False
+    return all(isinstance(value, int) and -2**31 <= value < 2**31 for value in choices)
+
+
+def _get_enum_type(database_name: str,
+                   cg_message: "CodeGenMessage",
+                   cg_signal: "CodeGenSignal") -> str:
+    return f'enum {database_name}_{cg_message.snake_name}_{cg_signal.snake_name}_e'
+
+
+def _generate_enums(database_name: str,
+                    cg_messages: list["CodeGenMessage"],
+                    node_name: str | None) -> str:
+    enums = []
+    prefix_base = database_name.upper()
+
+    for cg_message in cg_messages:
+        is_sender = _is_sender(cg_message, node_name)
+        msg_upper = cg_message.snake_name.upper()
+        for cg_signal in cg_message.cg_signals:
+            if not is_sender and not _is_receiver(cg_signal, node_name):
+                continue
+            if not _signal_use_enum(cg_signal, True):
+                continue
+
+            sig_upper = cg_signal.snake_name.upper()
+            enum_type = _get_enum_type(database_name, cg_message, cg_signal)
+            enumerators = [
+                f'    {prefix_base}_{msg_upper}_{sig_upper}_{name}_E = {value}'
+                for value, name in sorted(cg_signal.unique_choices.items())
+            ]
+            enums.append(
+                f'{enum_type} {{\n' + ',\n'.join(enumerators) + '\n};'
+            )
+
+    if not enums:
+        return ''
+
+    return '/* Signal enums. */\n' + '\n\n'.join(enums) + '\n\n'
+
+
 def _generate_declarations(database_name: str,
                            cg_messages: list["CodeGenMessage"],
                            floating_point_numbers: bool,
                            use_float: bool,
-                           node_name: str | None) -> str:
+                           node_name: str | None,
+                           use_enums: bool = False) -> str:
     declarations = []
 
     for cg_message in cg_messages:
@@ -1600,24 +1647,30 @@ def _generate_declarations(database_name: str,
                 is_receiver = True
 
             signal_declaration = ''
+            is_enum = _signal_use_enum(cg_signal, use_enums)
             floating_point_type = _get_floating_point_type(
                 _signal_use_float(cg_signal, use_float))
+            codec_type = (
+                _get_enum_type(database_name, cg_message, cg_signal)
+                if is_enum
+                else floating_point_type
+            )
 
-            if floating_point_numbers:
+            if floating_point_numbers or is_enum:
                 if is_sender:
                     signal_declaration += SIGNAL_DECLARATION_ENCODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
-                        floating_point_type=floating_point_type)
+                        floating_point_type=codec_type)
                 if node_name is None or _is_receiver(cg_signal, node_name):
                     signal_declaration += SIGNAL_DECLARATION_DECODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
-                        floating_point_type=floating_point_type)
+                        floating_point_type=codec_type)
 
             if is_sender or _is_receiver(cg_signal, node_name):
                 signal_declaration += SIGNAL_DECLARATION_IS_IN_RANGE_FMT.format(
@@ -1663,6 +1716,7 @@ def _generate_definitions(database_name: str,
                           use_float: bool,
                           node_name: str | None,
                           use_round: bool,
+                          use_enums: bool = False,
                           ) -> tuple[str, tuple[set[THelperKind], set[THelperKind]]]:
     definitions = []
     pack_helper_kinds: set[THelperKind] = set()
@@ -1682,7 +1736,16 @@ def _generate_definitions(database_name: str,
                               f"\"{cg_message.message.name}::{cg_signal.signal.name}\"",
                               stacklevel=2)
 
-            encode, decode = _generate_encode_decode(cg_signal, _use_float, use_round)
+            is_enum = _signal_use_enum(cg_signal, use_enums)
+            if is_enum:
+                enum_type = _get_enum_type(database_name, cg_message, cg_signal)
+                encode = 'value'
+                decode = f'({enum_type})value'
+                codec_type = enum_type
+            else:
+                encode, decode = _generate_encode_decode(cg_signal, _use_float, use_round)
+                codec_type = _get_floating_point_type(_use_float)
+
             check = _generate_is_in_range(cg_signal)
             phys_check, phys_unused = _generate_is_in_phys_range(cg_signal, _use_float)
 
@@ -1696,27 +1759,28 @@ def _generate_definitions(database_name: str,
 
             signal_definition = ''
 
-            if floating_point_numbers:
+            if floating_point_numbers or is_enum:
                 if is_sender:
-                    # Out of range float-to-integer conversion is
-                    # undefined in C; saturate to the signal's bit width.
-                    length = cg_signal.signal.length
-                    fp_type = _get_floating_point_type(_use_float)
-                    if cg_signal.type_name.startswith('uint'):
-                        encode = (f'cantools_unsigned_from_{fp_type}({encode}, '
-                                  f'{(1 << length) - 1}ull)')
-                    elif cg_signal.type_name.startswith('int'):
-                        low = -(1 << (length - 1))
-                        low_literal = 'INT64_MIN' if length == 64 else f'{low}ll'
-                        encode = (f'cantools_signed_from_{fp_type}({encode}, '
-                                  f'{low_literal}, {(1 << (length - 1)) - 1}ll)')
+                    if not is_enum:
+                        # Out of range float-to-integer conversion is
+                        # undefined in C; saturate to the signal's bit width.
+                        length = cg_signal.signal.length
+                        fp_type = _get_floating_point_type(_use_float)
+                        if cg_signal.type_name.startswith('uint'):
+                            encode = (f'cantools_unsigned_from_{fp_type}({encode}, '
+                                      f'{(1 << length) - 1}ull)')
+                        elif cg_signal.type_name.startswith('int'):
+                            low = -(1 << (length - 1))
+                            low_literal = 'INT64_MIN' if length == 64 else f'{low}ll'
+                            encode = (f'cantools_signed_from_{fp_type}({encode}, '
+                                      f'{low_literal}, {(1 << (length - 1)) - 1}ll)')
                     signal_definition += SIGNAL_DEFINITION_ENCODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
                         encode=encode,
-                        floating_point_type=_get_floating_point_type(_use_float))
+                        floating_point_type=codec_type)
                 if node_name is None or _is_receiver(cg_signal, node_name):
                     signal_definition += SIGNAL_DEFINITION_DECODE_FMT.format(
                         database_name=database_name,
@@ -1724,7 +1788,7 @@ def _generate_definitions(database_name: str,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
                         decode=decode,
-                        floating_point_type=_get_floating_point_type(_use_float))
+                        floating_point_type=codec_type)
 
             if is_sender or _is_receiver(cg_signal, node_name):
                 signal_definition += SIGNAL_DEFINITION_IS_IN_RANGE_FMT.format(
@@ -1877,6 +1941,7 @@ def generate(database: "Database",
              use_float: bool = False,
              node_name: str | None = None,
              use_round: bool = False,
+             use_enums: bool = False,
              ) -> tuple[str, str, str, str]:
     """Generate C source code from given CAN database `database`.
 
@@ -1907,6 +1972,9 @@ def generate(database: "Database",
     Set `use_round` to ``True`` to round encoded values to the nearest
     integer (instead of truncating).
 
+    Set `use_enums` to ``True`` to generate C enums and use them in
+    signal encode and decode functions for signals with choices.
+
     This function returns a tuple of the C header and source files as
     strings.
 
@@ -1931,19 +1999,22 @@ def generate(database: "Database",
 
     frame_name_macros = _generate_frame_name_macros(database_name, cg_messages, node_name)
     signal_name_macros = _generate_signal_name_macros(database_name, cg_messages, node_name)
+    enums = _generate_enums(database_name, cg_messages, node_name) if use_enums else ''
 
     structs = _generate_structs(database_name, cg_messages, bit_fields, node_name)
     declarations = _generate_declarations(database_name,
                                           cg_messages,
                                           floating_point_numbers,
                                           use_float,
-                                          node_name)
+                                          node_name,
+                                          use_enums)
     definitions, helper_kinds = _generate_definitions(database_name,
                                                       cg_messages,
                                                       floating_point_numbers,
                                                       use_float,
                                                       node_name,
-                                                      use_round)
+                                                      use_round,
+                                                      use_enums)
     helpers = _generate_helpers(helper_kinds)
     encode_helpers = ''
     for prefix, helper in (('uint', UNSIGNED_ENCODE_HELPER_FMT),
@@ -1951,7 +2022,8 @@ def generate(database: "Database",
         for type_name in ('float', 'double'):
             if floating_point_numbers and any(
                     _is_sender(cg_message, node_name) and any(
-                        cg_signal.type_name.startswith(prefix)
+                        not _signal_use_enum(cg_signal, use_enums)
+                        and cg_signal.type_name.startswith(prefix)
                         and _get_floating_point_type(
                             _signal_use_float(cg_signal, use_float)) == type_name
                         for cg_signal in cg_message.cg_signals)
@@ -1969,6 +2041,7 @@ def generate(database: "Database",
                                choices_defines=choices_defines,
                                frame_name_macros=frame_name_macros,
                                signal_name_macros=signal_name_macros,
+                               enums=enums,
                                structs=structs,
                                declarations=declarations)
 

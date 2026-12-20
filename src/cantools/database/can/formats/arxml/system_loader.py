@@ -28,6 +28,7 @@ from .utils import convert_opaque_start_position, parse_number_string
 LOGGER = logging.getLogger(__name__)
 
 _BaseElements = ElementTree.Element | list[ElementTree.Element] | None
+_SignalReceivers = dict[ElementTree.Element, list[str]]
 
 
 @dataclass(slots=True, kw_only=True)
@@ -759,44 +760,114 @@ class SystemLoader:
         for can_cluster in can_clusters:
             bus_name = self._require_text(can_cluster, 'SHORT-NAME')
             if self.autosar_version_newer(4):
-                frame_triggerings_spec = \
+                channels = self._get_arxml_children(
+                    can_cluster,
                     [
                         'CAN-CLUSTER-VARIANTS',
                         '*CAN-CLUSTER-CONDITIONAL',
                         'PHYSICAL-CHANNELS',
                         '*CAN-PHYSICAL-CHANNEL',
-                        'FRAME-TRIGGERINGS',
-                        '*CAN-FRAME-TRIGGERING'
                     ]
+                )
+                triggering_tag = 'FRAME-TRIGGERINGS'
 
             # AUTOSAR 3
             else:
-                frame_triggerings_spec = \
-                    [
-                        'PHYSICAL-CHANNELS',
-                        '*&PHYSICAL-CHANNEL',
+                channels = self._get_arxml_children(
+                    can_cluster, ['PHYSICAL-CHANNELS', '*&PHYSICAL-CHANNEL']
+                )
+                # The extra S is intentional in the AUTOSAR 3.2 XSD.
+                triggering_tag = 'FRAME-TRIGGERINGSS'
 
-                        # ATTENTION! The trailig 'S' here is in purpose:
-                        # It appears in the AUTOSAR 3.2 XSD, but it still
-                        # seems to be a typo in the spec...
-                        'FRAME-TRIGGERINGSS',
-
-                        '*CAN-FRAME-TRIGGERING'
-                    ]
-
-            can_frame_triggerings = \
-                self._get_arxml_children(can_cluster, frame_triggerings_spec)
-
-            for can_frame_triggering in can_frame_triggerings:
-                messages.append(self._load_message(bus_name,
-                                                   can_frame_triggering))
+            for channel in channels:
+                channel_receivers = None
+                for frame in self._get_arxml_children(
+                    channel, [triggering_tag, '*CAN-FRAME-TRIGGERING']
+                ):
+                    ports, triggerings = self._get_frame_routes(frame)
+                    if triggerings is not None:
+                        receivers = self._load_signal_receivers(triggerings)
+                    else:
+                        # Some extracts omit the links to the signal triggerings.
+                        if channel_receivers is None:
+                            channel_receivers = self._load_signal_receivers(
+                                self._get_arxml_children(
+                                    channel, ['I-SIGNAL-TRIGGERINGS', '*I-SIGNAL-TRIGGERING']
+                                )
+                            )
+                        receivers = channel_receivers
+                    messages.append(self._load_message(bus_name, frame, ports, receivers))
 
         return messages
+
+    def _optional_refs(
+        self, node: ElementTree.Element, path: str
+    ) -> list[ElementTree.Element]:
+        return self._resolve_refs(node.findall(path, self._xml_namespaces))
+
+    def _resolve_refs(self, refs: list[ElementTree.Element]) -> list[ElementTree.Element]:
+        """Skip unresolved routing references in partial system descriptions."""
+        targets = []
+        for ref in refs:
+            if not ref.text or not ref.text.strip():
+                continue
+            target = self._follow_arxml_reference(
+                ref, ref.text.strip(), ref.get('DEST'), ref.get('BASE')
+            )
+            if target is not None:
+                targets.append(target)
+        return targets
+
+    def _get_frame_routes(
+        self, frame: ElementTree.Element
+    ) -> tuple[list[ElementTree.Element], list[ElementTree.Element] | None]:
+        """Return frame/PDU ports and signal triggerings. Only absent links allow channel fallback."""
+        if self.autosar_version_newer(4):
+            pdu_path = 'ns:PDU-TRIGGERINGS/ns:PDU-TRIGGERING-REF-CONDITIONAL/ns:PDU-TRIGGERING-REF'
+            signal_path = ('ns:I-SIGNAL-TRIGGERINGS/ns:I-SIGNAL-TRIGGERING-REF-CONDITIONAL/'
+                           'ns:I-SIGNAL-TRIGGERING-REF')
+        else:
+            pdu_path = 'ns:I-PDU-TRIGGERING-REFS/ns:I-PDU-TRIGGERING-REF'
+            signal_path = 'ns:I-SIGNAL-TRIGGERING-REFS/ns:I-SIGNAL-TRIGGERING-REF'
+
+        ports = self._optional_refs(frame, 'ns:FRAME-PORT-REFS/ns:FRAME-PORT-REF')
+        pdu_refs = frame.findall(pdu_path, self._xml_namespaces)
+        pdus = self._resolve_refs(pdu_refs)
+        signal_refs = []
+        for pdu in pdus:
+            ports.extend(self._optional_refs(pdu, 'ns:I-PDU-PORT-REFS/ns:I-PDU-PORT-REF'))
+            signal_refs.extend(pdu.findall(signal_path, self._xml_namespaces))
+        if not signal_refs and len(pdus) == len(pdu_refs):
+            return ports, None
+        return ports, self._resolve_refs(signal_refs)
+
+    def _load_signal_receivers(
+        self, triggerings: list[ElementTree.Element]
+    ) -> _SignalReceivers:
+        receivers: _SignalReceivers = {}
+        is_ar4 = self.autosar_version_newer(4)
+        for triggering in triggerings:
+            signals = self._optional_refs(
+                triggering, 'ns:I-SIGNAL-REF' if is_ar4 else 'ns:SIGNAL-REF'
+            )
+            for port in self._optional_refs(
+                triggering, 'ns:I-SIGNAL-PORT-REFS/ns:I-SIGNAL-PORT-REF'
+            ):
+                ecu = self._port_to_ecu_name.get(port)
+                if ecu is None or self._get_text(port, 'COMMUNICATION-DIRECTION') != 'IN':
+                    continue
+                for signal in signals:
+                    names = receivers.setdefault(signal, [])
+                    if ecu not in names:
+                        names.append(ecu)
+        return receivers
 
     def _load_message(
         self,
         bus_name: str,
         can_frame_triggering: ElementTree.Element,
+        ports: list[ElementTree.Element],
+        receivers: _SignalReceivers,
     ) -> Message:
         """Load given message and return a message object.
         """
@@ -835,6 +906,17 @@ class SystemLoader:
                 or (tx_behavior is not None and tx_behavior.text == 'CAN-FD')
             )
 
+        frame_port_receivers: list[str] = []
+        for port in ports:
+            ecu_name = self._port_to_ecu_name.get(port)
+            if ecu_name is None:
+                continue
+            comm_dir = self._get_text(port, 'COMMUNICATION-DIRECTION')
+            if comm_dir == 'OUT' and ecu_name not in senders:
+                senders.append(ecu_name)
+            elif comm_dir == 'IN' and ecu_name not in frame_port_receivers:
+                frame_port_receivers.append(ecu_name)
+
         # Usually, a CAN message contains only a single PDU, but for
         # things like multiplexed and container messages, this is not
         # the case...
@@ -846,7 +928,7 @@ class SystemLoader:
                            is_fd=is_fd,
                            name=name,
                            length=length,
-                           senders=[],
+                           senders=senders,
                            send_type=None,
                            cycle_time=None,
                            signals=[],
@@ -861,7 +943,7 @@ class SystemLoader:
         if pdu_path is not None:
             autosar_specifics._pdu_paths.append(pdu_path)
 
-        data = self._load_pdu(pdu, name, 1)
+        data = self._load_pdu(pdu, name, 1, receivers)
         autosar_specifics._pdu_paths.extend(data.child_paths)
         autosar_specifics._is_nm = \
             (pdu.tag == f'{{{self.xml_namespace}}}NM-PDU')
@@ -885,6 +967,15 @@ class SystemLoader:
         )
         if unused_bit_pattern is None:
             unused_bit_pattern = 0xff
+
+        if frame_port_receivers:
+            all_signals = list(data.signals)
+            if data.contained_messages:
+                for contained in data.contained_messages:
+                    all_signals.extend(contained.signals)
+            for signal in all_signals:
+                if not signal.receivers:
+                    signal.receivers.extend(frame_port_receivers)
 
         return Message(bus_name=bus_name,
                        frame_id=frame_id,
@@ -994,6 +1085,7 @@ class SystemLoader:
         pdu: ElementTree.Element,
         frame_name: str,
         next_selector_idx: int,
+        receivers: _SignalReceivers,
     ) -> _PduInfo:
         is_secured = pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU'
         is_container = pdu.tag == f'{{{self.xml_namespace}}}CONTAINER-I-PDU'
@@ -1052,7 +1144,7 @@ class SystemLoader:
                 if unused_bit_pattern is None:
                     unused_bit_pattern = 0xff
 
-                child = self._load_pdu(contained_pdu, frame_name, next_selector_idx)
+                child = self._load_pdu(contained_pdu, frame_name, next_selector_idx, receivers)
                 next_selector_idx = child.next_selector_idx
                 assert child.contained_messages is None, \
                     "Nested containers are not supported!"
@@ -1109,7 +1201,7 @@ class SystemLoader:
             # authentication and freshness properties. Currently, we
             # ignore everything except for the payload.
             payload_pdu = self._require_child(pdu, ['&PAYLOAD', '&I-PDU'])
-            payload = self._load_pdu(payload_pdu, frame_name, next_selector_idx)
+            payload = self._load_pdu(payload_pdu, frame_name, next_selector_idx, receivers)
             payload.child_paths.append(self._node_to_arxml_path[payload_pdu])
             return payload
 
@@ -1120,11 +1212,11 @@ class SystemLoader:
         cycle_time = self._load_cycle_time(pdu)
 
         # ordinary non-multiplexed message
-        signals = self._load_pdu_signals(pdu)
+        signals = self._load_pdu_signals(pdu, receivers)
 
         if is_multiplexed:
             # multiplexed signals
-            mux = self._load_multiplexed_pdu(pdu, frame_name, next_selector_idx)
+            mux = self._load_multiplexed_pdu(pdu, frame_name, next_selector_idx, receivers)
             mux.length = byte_length
             mux.signals = signals + mux.signals
             return mux
@@ -1166,6 +1258,7 @@ class SystemLoader:
         pdu: ElementTree.Element,
         frame_name: str,
         next_selector_idx: int,
+        receivers: _SignalReceivers,
     ) -> _PduInfo:
         child_pdu_paths: list[str] = []
 
@@ -1232,7 +1325,7 @@ class SystemLoader:
                                               dynalt_pdu_ref_elem.attrib.get('BASE'))
             child_pdu_paths.append(dynalt_pdu_ref)
 
-            alternative = self._load_pdu(dynalt_pdu, frame_name, next_selector_idx)
+            alternative = self._load_pdu(dynalt_pdu, frame_name, next_selector_idx, receivers)
             next_selector_idx = alternative.next_selector_idx
             dynalt_signals = alternative.signals
             dynalt_cycle_time = alternative.cycle_time
@@ -1336,7 +1429,7 @@ class SystemLoader:
             if static_pdu is None:
                 raise ParseError(f"Dangling static PDU reference '{static_pdu_path}'.")
 
-            static = self._load_pdu(static_pdu, frame_name, next_selector_idx)
+            static = self._load_pdu(static_pdu, frame_name, next_selector_idx, receivers)
             next_selector_idx = static.next_selector_idx
             child_pdu_paths.extend(static.child_paths)
             signals.extend(static.signals)
@@ -1349,7 +1442,9 @@ class SystemLoader:
             child_paths=child_pdu_paths,
         )
 
-    def _load_pdu_signals(self, pdu: ElementTree.Element) -> list[Signal]:
+    def _load_pdu_signals(
+        self, pdu: ElementTree.Element, receivers: _SignalReceivers
+    ) -> list[Signal]:
         signals: list[Signal] = []
 
         if self.autosar_version_newer(4):
@@ -1385,7 +1480,7 @@ class SystemLoader:
                                          ]))
 
         for i_signal_to_i_pdu_mapping in i_signal_to_i_pdu_mappings:
-            signal = self._load_signal(i_signal_to_i_pdu_mapping)
+            signal = self._load_signal(i_signal_to_i_pdu_mapping, receivers)
 
             if signal is not None:
                 signals.append(signal)
@@ -1486,7 +1581,7 @@ class SystemLoader:
         autosar_specifics.e2e = e2e_props
 
     def _load_signal(
-        self, i_signal_to_i_pdu_mapping: ElementTree.Element
+        self, i_signal_to_i_pdu_mapping: ElementTree.Element, receivers: _SignalReceivers
     ) -> Signal | None:
         """Load given signal and return a signal object.
 
@@ -1510,7 +1605,6 @@ class SystemLoader:
 
         # Default values.
         raw_initial: int | None = None
-        receivers: list[str] = []
 
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
@@ -1550,7 +1644,7 @@ class SystemLoader:
             name=name,
             start=start_position,
             length=length,
-            receivers=receivers,
+            receivers=receivers.get(i_signal, []).copy(),
             byte_order=byte_order,
             is_signed=is_signed,
             conversion=conversion,
@@ -2100,11 +2194,24 @@ class SystemLoader:
         self._package_default_refbase_path: dict[str, str] = {}
         # given a package name, produce a refbase label to ARXML path dictionary
         self._package_refbase_paths: dict[str, dict[str, str]] = {}
+        self._port_to_ecu_name: dict[ElementTree.Element, str] = {}
+
+        port_tags = {
+            f'{{{self.xml_namespace}}}FRAME-PORT',
+            f'{{{self.xml_namespace}}}I-SIGNAL-PORT',
+        }
+        if not self.autosar_version_newer(4):
+            port_tags.update({
+                f'{{{self.xml_namespace}}}SIGNAL-PORT',
+                f'{{{self.xml_namespace}}}I-PDU-PORT',
+            })
+        ecu_instance_tag = f'{{{self.xml_namespace}}}ECU-INSTANCE'
 
         def add_sub_references(
             elem: ElementTree.Element,
             elem_path: str,
             cur_package_path: str = "",
+            cur_ecu_name: str | None = None,
         ) -> None:
             """Recursively add all ARXML references contained within an XML
             element to the dictionaries to handle ARXML references"""
@@ -2136,6 +2243,11 @@ class SystemLoader:
             # package path
             if elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
                 cur_package_path = elem_path
+
+            if elem.tag == ecu_instance_tag:
+                cur_ecu_name = (short_name or '').strip() or None
+            elif elem.tag in port_tags and cur_ecu_name is not None:
+                self._port_to_ecu_name[elem] = cur_ecu_name
 
             # handle reference bases (for relative references)
             if elem.tag == f'{{{self.xml_namespace}}}REFERENCE-BASE':
@@ -2186,7 +2298,7 @@ class SystemLoader:
 
             # iterate over all children and add all references contained therein
             for child in elem:
-                add_sub_references(child, elem_path, cur_package_path)
+                add_sub_references(child, elem_path, cur_package_path, cur_ecu_name)
 
         self._arxml_path_to_node = {}
         add_sub_references(self._root, '')

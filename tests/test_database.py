@@ -7982,6 +7982,271 @@ BO_ 287 Message01: 1 Vector__XXX
             cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time
         )
 
+    def _arxml_with_ports(self):
+        xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
+        # Remove ASSOCIATED-COM-I-PDU-GROUP-REFS and change one I-SIGNAL-PORT to IN
+        start = xml.index('<ASSOCIATED-COM-I-PDU-GROUP-REFS>')
+        end = xml.index('</ASSOCIATED-COM-I-PDU-GROUP-REFS>') + len('</ASSOCIATED-COM-I-PDU-GROUP-REFS>')
+        xml = xml[:start] + xml[end:]
+        xml = xml.replace(
+            '<SHORT-NAME>Message_1</SHORT-NAME>\n                      <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>',
+            '<SHORT-NAME>Message_1</SHORT-NAME>\n                      <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>',
+            1,
+        )
+        return xml
+
+    def test_arxml_3_signal_port_and_pdu_port_senders_receivers(self):
+        xml = """<?xml version="1.0" encoding="utf-8"?>
+<AUTOSAR xmlns="http://autosar.org/3.2.3">
+  <TOP-LEVEL-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Cluster</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-CLUSTER>
+          <SHORT-NAME>Bus1</SHORT-NAME>
+          <PHYSICAL-CHANNELS>
+            <PHYSICAL-CHANNEL>
+              <SHORT-NAME>Ch1</SHORT-NAME>
+              <FRAME-TRIGGERINGSS>
+                <CAN-FRAME-TRIGGERING>
+                  <SHORT-NAME>FT1</SHORT-NAME>
+                  <FRAME-REF DEST="FRAME">/Frames/F1</FRAME-REF>
+                  <I-PDU-TRIGGERING-REFS>
+                    <I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">/Cluster/Bus1/Ch1/PT1</I-PDU-TRIGGERING-REF>
+                  </I-PDU-TRIGGERING-REFS>
+                  <CAN-ADDRESSING-MODE>STANDARD</CAN-ADDRESSING-MODE>
+                  <IDENTIFIER>10</IDENTIFIER>
+                </CAN-FRAME-TRIGGERING>
+              </FRAME-TRIGGERINGSS>
+              <I-PDU-TRIGGERINGS>
+                <I-PDU-TRIGGERING>
+                  <SHORT-NAME>PT1</SHORT-NAME>
+                  <I-PDU-PORT-REFS>
+                    <I-PDU-PORT-REF DEST="I-PDU-PORT">/ECUs/EcuTx/Conn/PduOut</I-PDU-PORT-REF>
+                    <I-PDU-PORT-REF DEST="I-PDU-PORT">/ECUs/EcuPduRx/Conn/PduIn</I-PDU-PORT-REF>
+                  </I-PDU-PORT-REFS>
+                  <I-PDU-REF DEST="SIGNAL-I-PDU">/PDUs/P1</I-PDU-REF>
+                  <I-SIGNAL-TRIGGERING-REFS>
+                    <I-SIGNAL-TRIGGERING-REF DEST="I-SIGNAL-TRIGGERING">/Cluster/Bus1/Ch1/ST1</I-SIGNAL-TRIGGERING-REF>
+                  </I-SIGNAL-TRIGGERING-REFS>
+                </I-PDU-TRIGGERING>
+              </I-PDU-TRIGGERINGS>
+              <I-SIGNAL-TRIGGERINGS>
+                <I-SIGNAL-TRIGGERING>
+                  <SHORT-NAME>ST1</SHORT-NAME>
+                  <I-SIGNAL-PORT-REFS>
+                    <I-SIGNAL-PORT-REF DEST="SIGNAL-PORT">/ECUs/EcuSigRx/Conn/SigIn</I-SIGNAL-PORT-REF>
+                  </I-SIGNAL-PORT-REFS>
+                  <SIGNAL-REF DEST="I-SIGNAL">/ISignals/S1</SIGNAL-REF>
+                </I-SIGNAL-TRIGGERING>
+              </I-SIGNAL-TRIGGERINGS>
+            </PHYSICAL-CHANNEL>
+          </PHYSICAL-CHANNELS>
+          <SPEED>500000</SPEED>
+        </CAN-CLUSTER>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>ECUs</SHORT-NAME>
+      <ELEMENTS>
+        <ECU-INSTANCE>
+          <SHORT-NAME>EcuTx</SHORT-NAME>
+          <CONNECTORS>
+            <COMMUNICATION-CONNECTOR>
+              <SHORT-NAME>Conn</SHORT-NAME>
+              <ECU-COMM-PORT-INSTANCES>
+                <I-PDU-PORT>
+                  <SHORT-NAME>PduOut</SHORT-NAME>
+                  <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+                </I-PDU-PORT>
+              </ECU-COMM-PORT-INSTANCES>
+            </COMMUNICATION-CONNECTOR>
+          </CONNECTORS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>EcuPduRx</SHORT-NAME>
+          <CONNECTORS>
+            <COMMUNICATION-CONNECTOR>
+              <SHORT-NAME>Conn</SHORT-NAME>
+              <ECU-COMM-PORT-INSTANCES>
+                <I-PDU-PORT>
+                  <SHORT-NAME>PduIn</SHORT-NAME>
+                  <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+                </I-PDU-PORT>
+              </ECU-COMM-PORT-INSTANCES>
+            </COMMUNICATION-CONNECTOR>
+          </CONNECTORS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>EcuSigRx</SHORT-NAME>
+          <CONNECTORS>
+            <COMMUNICATION-CONNECTOR>
+              <SHORT-NAME>Conn</SHORT-NAME>
+              <ECU-COMM-PORT-INSTANCES>
+                <SIGNAL-PORT>
+                  <SHORT-NAME>SigIn</SHORT-NAME>
+                  <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+                </SIGNAL-PORT>
+              </ECU-COMM-PORT-INSTANCES>
+            </COMMUNICATION-CONNECTOR>
+          </CONNECTORS>
+        </ECU-INSTANCE>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Frames</SHORT-NAME>
+      <ELEMENTS>
+        <FRAME>
+          <SHORT-NAME>F1</SHORT-NAME>
+          <FRAME-LENGTH>2</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <SHORT-NAME>M1</SHORT-NAME>
+              <PDU-REF DEST="SIGNAL-I-PDU">/PDUs/P1</PDU-REF>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </FRAME>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>PDUs</SHORT-NAME>
+      <ELEMENTS>
+        <SIGNAL-I-PDU>
+          <SHORT-NAME>P1</SHORT-NAME>
+          <LENGTH>16</LENGTH>
+          <SIGNAL-TO-PDU-MAPPINGS>
+            <I-SIGNAL-TO-I-PDU-MAPPING>
+              <SHORT-NAME>Map1</SHORT-NAME>
+              <PACKING-BYTE-ORDER>MOST-SIGNIFICANT-BYTE-LAST</PACKING-BYTE-ORDER>
+              <SIGNAL-REF DEST="I-SIGNAL">/ISignals/S1</SIGNAL-REF>
+              <START-POSITION>0</START-POSITION>
+            </I-SIGNAL-TO-I-PDU-MAPPING>
+            <I-SIGNAL-TO-I-PDU-MAPPING>
+              <SHORT-NAME>Map2</SHORT-NAME>
+              <PACKING-BYTE-ORDER>MOST-SIGNIFICANT-BYTE-LAST</PACKING-BYTE-ORDER>
+              <SIGNAL-REF DEST="I-SIGNAL">/ISignals/S2</SIGNAL-REF>
+              <START-POSITION>8</START-POSITION>
+            </I-SIGNAL-TO-I-PDU-MAPPING>
+          </SIGNAL-TO-PDU-MAPPINGS>
+        </SIGNAL-I-PDU>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>ISignals</SHORT-NAME>
+      <ELEMENTS>
+        <I-SIGNAL>
+          <SHORT-NAME>S1</SHORT-NAME>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/SysSignals/Sys1</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+        <I-SIGNAL>
+          <SHORT-NAME>S2</SHORT-NAME>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/SysSignals/Sys2</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>SysSignals</SHORT-NAME>
+      <ELEMENTS>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>Sys1</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+        </SYSTEM-SIGNAL>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>Sys2</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+        </SYSTEM-SIGNAL>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </TOP-LEVEL-PACKAGES>
+</AUTOSAR>
+"""
+        db = cantools.database.load_string(xml, 'arxml')
+        msg = db.get_message_by_name('F1')
+        self.assertEqual(msg.senders, ['EcuTx'])
+        self.assertEqual(msg.get_signal_by_name('S1').receivers, ['EcuSigRx'])
+        self.assertEqual(msg.get_signal_by_name('S2').receivers, ['EcuPduRx'])
+
+    def test_arxml_frame_port_and_signal_port_senders_receivers(self):
+        xml = self._arxml_with_ports()
+        db = cantools.database.load_string(xml, 'arxml')
+        msg = db.messages[0]
+        self.assertEqual(msg.senders, ['IDCM_A'])
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+        self.assertEqual(msg.get_signal_by_name('IMessage_2').receivers, [])
+
+        xml = re.sub('<PDU-TO-FRAME-MAPPINGS>.*?</PDU-TO-FRAME-MAPPINGS>', '', xml, flags=re.DOTALL)
+        msg = cantools.database.load_string(xml, 'arxml').messages[0]
+        self.assertEqual(msg.signals, [])
+        self.assertEqual(msg.senders, ['IDCM_A'])
+
+        # Whitespace-only ECU SHORT-NAME must not produce empty sender/receiver names.
+        blank_ecu = self._arxml_with_ports().replace(
+            '<SHORT-NAME>IDCM_A</SHORT-NAME>', '<SHORT-NAME>   </SHORT-NAME>', 1
+        ).replace('/IDCM_A/', '/')
+        msg = cantools.database.load_string(blank_ecu, 'arxml').messages[0]
+        self.assertEqual(msg.senders, [])
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
+        # Container frame IN FRAME-PORT fallback propagates to contained message signals.
+        container_xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        container_xml = container_xml.replace(
+            '<SHORT-NAME>Guard</SHORT-NAME>',
+            '<SHORT-NAME>Guard</SHORT-NAME><CONNECTORS><CAN-COMMUNICATION-CONNECTOR>'
+            '<SHORT-NAME>Conn</SHORT-NAME><ECU-COMM-PORT-INSTANCES>'
+            '<FRAME-PORT><SHORT-NAME>RxContainer</SHORT-NAME>'
+            '<COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION></FRAME-PORT>'
+            '</ECU-COMM-PORT-INSTANCES></CAN-COMMUNICATION-CONNECTOR></CONNECTORS>',
+            1,
+        ).replace(
+            '<FRAME-REF DEST="CAN-FRAME">/CanFrame/OneToContainThemAll</FRAME-REF>',
+            '<FRAME-PORT-REFS><FRAME-PORT-REF DEST="FRAME-PORT">'
+            '/ECU/Guard/Conn/RxContainer</FRAME-PORT-REF></FRAME-PORT-REFS>'
+            '<FRAME-REF DEST="CAN-FRAME">/CanFrame/OneToContainThemAll</FRAME-REF>',
+            1,
+        )
+        container = cantools.database.load_string(container_xml, 'arxml').get_message_by_name(
+            'OneToContainThemAll'
+        )
+        self.assertTrue(
+            all('Guard' in s.receivers for c in container.contained_messages for s in c.signals)
+        )
+
+    def test_arxml_signal_port_channel_isolation(self):
+        root = ElementTree.fromstring(self._arxml_with_ports())
+        channels = root.find('.//{*}PHYSICAL-CHANNELS')
+        other = deepcopy(channels[0])
+        other.find('{*}SHORT-NAME').text = 'Other'
+        other.find('.//{*}IDENTIFIER').text = '219'
+        other.remove(other.find('{*}I-SIGNAL-TRIGGERINGS'))
+        other.remove(other.find('{*}PDU-TRIGGERINGS'))
+        frame = other.find('.//{*}CAN-FRAME-TRIGGERING')
+        frame.remove(frame.find('{*}PDU-TRIGGERINGS'))
+        channels.append(other)
+        messages = arxml.SystemLoader(root, strict=True).load().messages
+        self.assertEqual(messages[0].get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+        self.assertEqual(messages[1].get_signal_by_name('IMessage_1').receivers, [])
+
+    def test_arxml_signal_port_triggering_scope(self):
+        root = ElementTree.fromstring(self._arxml_with_ports())
+        links = root.find('.//{*}PDU-TRIGGERING/{*}I-SIGNAL-TRIGGERINGS')
+        links.remove(links[0])
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
+        # A broken link must not import unrelated triggerings from this channel.
+        links[0][0].text = '/Missing'
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
+        # Without explicit links, fall back to triggerings on this channel.
+        links.clear()
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+
+        root.find('.//{*}CAN-FRAME-TRIGGERING//{*}PDU-TRIGGERING-REF').text = '/Missing'
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
     def test_ecu_extract_fd_can_and_sint64(self):
         xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
         xml = xml.replace('<VALUE>STANDARD_CAN</VALUE>', '<VALUE>EXTENDED_FD_CAN</VALUE>', 1)

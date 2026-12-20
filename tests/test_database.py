@@ -7931,6 +7931,21 @@ BO_ 287 Message01: 1 Vector__XXX
         with self.assertRaisesRegex(ParseError, 'ns:VALUE'):
             arxml.load_string(xml.replace('<VALUE>SEND</VALUE>', '<VALUE/>', 1))
 
+    def test_ecu_extract_fd_can_and_sint64(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<VALUE>STANDARD_CAN</VALUE>', '<VALUE>EXTENDED_FD_CAN</VALUE>', 1)
+        xml = xml.replace('<VALUE>EXTENDED_CAN</VALUE>', '<VALUE>STANDARD_FD_CAN</VALUE>', 1)
+        xml = xml.replace('<VALUE>STANDARD_CAN</VALUE>', '<VALUE>EXTENDED_NO_FD_CAN</VALUE>', 1)
+        xml = xml.replace('<VALUE>UINT8</VALUE>', '<VALUE>SINT64</VALUE>', 1)
+        db = cantools.database.load_string(xml, 'arxml')
+        self.assertTrue(db.messages[0].is_extended_frame)
+        self.assertTrue(db.messages[0].is_fd)
+        self.assertTrue(db.messages[0].get_signal_by_name('Signal1').is_signed)
+        self.assertFalse(db.messages[1].is_extended_frame)
+        self.assertTrue(db.messages[1].is_fd)
+        self.assertTrue(db.messages[2].is_extended_frame)
+        self.assertFalse(db.messages[2].is_fd)
+
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
         db.add_arxml_file('tests/files/arxml/ecu-extract-4.2.arxml')

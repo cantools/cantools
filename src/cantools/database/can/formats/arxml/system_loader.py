@@ -827,9 +827,13 @@ class SystemLoader:
                            f'and send behavior. This is currently '
                            f'unsupported by cantools.')
 
-        is_fd = \
-            (rx_behavior is not None and rx_behavior.text == 'CAN-FD') or \
-            (tx_behavior is not None and tx_behavior.text == 'CAN-FD')
+        if rx_behavior is None and tx_behavior is None:
+            is_fd = bool(self._get_int(can_frame_triggering, 'CAN-FD-FRAME-SUPPORT'))
+        else:
+            is_fd = (
+                (rx_behavior is not None and rx_behavior.text == 'CAN-FD')
+                or (tx_behavior is not None and tx_behavior.text == 'CAN-FD')
+            )
 
         # Usually, a CAN message contains only a single PDU, but for
         # things like multiplexed and container messages, this is not
@@ -1113,31 +1117,7 @@ class SystemLoader:
         child_pdu_paths = []
 
         byte_length = self._get_int(pdu, 'LENGTH')
-
-        if self.autosar_version_newer(4):
-            time_period_location = [
-                'I-PDU-TIMING-SPECIFICATIONS',
-                '*I-PDU-TIMING',
-                'TRANSMISSION-MODE-DECLARATION',
-                'TRANSMISSION-MODE-TRUE-TIMING',
-                'CYCLIC-TIMING',
-                'TIME-PERIOD',
-                'VALUE',
-            ]
-        else:
-            time_period_location = [
-                'I-PDU-TIMING-SPECIFICATION',
-                'CYCLIC-TIMING',
-                'REPEATING-TIME',
-                'VALUE',
-            ]
-
-        time_period = \
-            self._get_child(pdu, time_period_location)
-
-        cycle_time = None
-        if time_period is not None:
-            cycle_time = int(parse_number_string(time_period.text, True) * 1000)
+        cycle_time = self._load_cycle_time(pdu)
 
         # ordinary non-multiplexed message
         signals = self._load_pdu_signals(pdu)
@@ -1156,6 +1136,30 @@ class SystemLoader:
             cycle_time=cycle_time,
             child_paths=child_pdu_paths,
         )
+
+    def _load_cycle_time(self, pdu: ElementTree.Element) -> int | None:
+        is_ar4 = self.autosar_version_newer(4)
+        if is_ar4:
+            timings = self._get_arxml_children(
+                pdu, ['I-PDU-TIMING-SPECIFICATIONS', '*I-PDU-TIMING']
+            )
+            period = 'TIME-PERIOD'
+        else:
+            timings = self._get_arxml_children(pdu, 'I-PDU-TIMING-SPECIFICATION')
+            period = 'REPEATING-TIME'
+
+        # AUTOSAR 3 can specify cyclic timing directly, without a mode declaration.
+        if is_ar4 or self._get_child(timings, 'CYCLIC-TIMING') is None:
+            declarations = self._get_arxml_children(timings, 'TRANSMISSION-MODE-DECLARATION')
+            # An event-only TRUE mode must not inherit the FALSE mode's period.
+            timings = self._get_arxml_children(declarations, 'TRANSMISSION-MODE-TRUE-TIMING')
+            if not timings:
+                timings = self._get_arxml_children(declarations, 'TRANSMISSION-MODE-FALSE-TIMING')
+
+        time_period = self._get_child(timings, ['CYCLIC-TIMING', period, 'VALUE'])
+        if time_period is None:
+            return None
+        return int(parse_number_string(time_period.text, True) * 1000)
 
     def _load_multiplexed_pdu(
         self,

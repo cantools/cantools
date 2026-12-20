@@ -7931,6 +7931,57 @@ BO_ 287 Message01: 1 Vector__XXX
         with self.assertRaisesRegex(ParseError, 'ns:VALUE'):
             arxml.load_string(xml.replace('<VALUE>SEND</VALUE>', '<VALUE/>', 1))
 
+    def test_arxml_can_fd_frame_support(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        rx = '<CAN-FRAME-RX-BEHAVIOR>CAN-20</CAN-FRAME-RX-BEHAVIOR>'
+        tx = '<CAN-FRAME-TX-BEHAVIOR>CAN-20</CAN-FRAME-TX-BEHAVIOR>'
+        legacy = '<CAN-FD-FRAME-SUPPORT>true</CAN-FD-FRAME-SUPPORT>'
+        xml = xml.replace(rx, legacy + rx, 1)
+        for omitted in ('', rx, tx):
+            with self.subTest(omitted=omitted):
+                source = xml.replace(omitted, '') if omitted else xml
+                self.assertFalse(cantools.database.load_string(source, 'arxml').messages[0].is_fd)
+        source = xml.replace(rx, '').replace(tx, '')
+        self.assertTrue(cantools.database.load_string(source, 'arxml').messages[0].is_fd)
+
+    def test_arxml_transmission_mode_false_timing(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('TRANSMISSION-MODE-TRUE-TIMING', 'TRANSMISSION-MODE-FALSE-TIMING')
+        db = cantools.database.load_string(xml.replace('>ALWAYS<', '>NEVER<'), 'arxml')
+        self.assertEqual(db.messages[0].cycle_time, 200)
+
+        xml = xml.replace(
+            '</TRANSMISSION-MODE-DECLARATION>',
+            '<TRANSMISSION-MODE-TRUE-TIMING><EVENT-CONTROLLED-TIMING>'
+            '<NUMBER-OF-REPETITIONS>0</NUMBER-OF-REPETITIONS>'
+            '</EVENT-CONTROLLED-TIMING></TRANSMISSION-MODE-TRUE-TIMING>'
+            '</TRANSMISSION-MODE-DECLARATION>',
+        )
+        self.assertIsNone(cantools.database.load_string(xml, 'arxml').messages[0].cycle_time)
+
+        xml_ar3 = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml_ar3 = xml_ar3.replace(
+            '<CYCLIC-TIMING>',
+            '<TRANSMISSION-MODE-DECLARATION><TRANSMISSION-MODE-FALSE-TIMING><CYCLIC-TIMING>',
+            1,
+        ).replace(
+            '</CYCLIC-TIMING>',
+            '</CYCLIC-TIMING></TRANSMISSION-MODE-FALSE-TIMING></TRANSMISSION-MODE-DECLARATION>',
+            1,
+        )
+        self.assertEqual(
+            cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time,
+            500,
+        )
+        xml_ar3 = xml_ar3.replace(
+            '</TRANSMISSION-MODE-DECLARATION>',
+            '<TRANSMISSION-MODE-TRUE-TIMING><EVENT-CONTROLLED-TIMING/>'
+            '</TRANSMISSION-MODE-TRUE-TIMING></TRANSMISSION-MODE-DECLARATION>',
+        )
+        self.assertIsNone(
+            cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time
+        )
+
     def test_ecu_extract_fd_can_and_sint64(self):
         xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
         xml = xml.replace('<VALUE>STANDARD_CAN</VALUE>', '<VALUE>EXTENDED_FD_CAN</VALUE>', 1)

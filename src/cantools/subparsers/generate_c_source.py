@@ -34,7 +34,8 @@ def _do_generate_c_source(args):
         args.bit_fields,
         args.use_float,
         args.node,
-        args.use_round)
+        args.use_round,
+        args.use_int64)
 
     os.makedirs(args.output_directory, exist_ok=True)
 
@@ -110,6 +111,10 @@ def add_subparser(subparsers):
         action='store_true',
         default=False,
         help='Use float instead of double for floating point generation.')
+    generate_c_source_parser.add_argument(
+        '--use-int64',
+        action='store_true',
+        help='Keep unscaled 64-bit integer signals exact in encode, decode and physical range checks.')
     generate_c_source_parser.add_argument(
         '--use-round',
         action='store_true',

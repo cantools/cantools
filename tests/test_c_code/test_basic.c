@@ -10,6 +10,7 @@
 #include "floating_point.h"
 #include "no_signals.h"
 #include "signed.h"
+#include "exact_int64.h"
 #include "my_database_name.h"
 #include "min_max_only_6_0.h"
 #include "abs.h"
@@ -385,6 +386,22 @@ void test_floating_point_message2(void) {
 
     TEST_ASSERT_EQUAL_MEMORY(&unpacked.signal1, &signal1, sizeof(unpacked.signal1));
     TEST_ASSERT_EQUAL_MEMORY(&unpacked.signal2, &signal2, sizeof(unpacked.signal2));
+}
+
+void test_exact_int64(void) {
+    const uint64_t count = UINT64_MAX - 1;
+    const int64_t ticks = -INT64_C(9007199254740993);
+
+    TEST_ASSERT_TRUE(exact_int64_counter_count_encode(
+        exact_int64_counter_count_decode(count)) == count);
+    TEST_ASSERT_TRUE(exact_int64_position_ticks_encode(
+        exact_int64_position_ticks_decode(ticks)) == ticks);
+    TEST_ASSERT_TRUE(exact_int64_counter_count_is_in_phys_range(count));
+    TEST_ASSERT_FALSE(exact_int64_counter_count_is_in_phys_range(UINT64_MAX));
+
+    /* A scaled signal still needs floating point and rounding. */
+    TEST_ASSERT_EQUAL_DOUBLE(2.5, exact_int64_distance_length_decode(3));
+    TEST_ASSERT_TRUE(exact_int64_distance_length_encode(2.25) == 3);
 }
 
 void test_signed_message64(void) {

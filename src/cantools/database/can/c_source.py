@@ -1583,11 +1583,21 @@ def _signal_use_float(cg_signal: "CodeGenSignal", use_float: bool) -> bool:
     return use_float and cg_signal.type_name != 'double'
 
 
+def _physical_type(cg_signal: CodeGenSignal, use_float: bool, use_int64: bool) -> str:
+    signal = cg_signal.signal
+    if (use_int64 and signal.length == 64 and not signal.is_float
+            and signal.scale == 1 and signal.offset == 0):
+        return cg_signal.type_name
+
+    return _get_floating_point_type(_signal_use_float(cg_signal, use_float))
+
+
 def _generate_declarations(database_name: str,
                            cg_messages: list["CodeGenMessage"],
                            floating_point_numbers: bool,
                            use_float: bool,
-                           node_name: str | None) -> str:
+                           node_name: str | None,
+                           use_int64: bool) -> str:
     declarations = []
 
     for cg_message in cg_messages:
@@ -1600,8 +1610,7 @@ def _generate_declarations(database_name: str,
                 is_receiver = True
 
             signal_declaration = ''
-            floating_point_type = _get_floating_point_type(
-                _signal_use_float(cg_signal, use_float))
+            floating_point_type = _physical_type(cg_signal, use_float, use_int64)
 
             if floating_point_numbers:
                 if is_sender:
@@ -1663,6 +1672,7 @@ def _generate_definitions(database_name: str,
                           use_float: bool,
                           node_name: str | None,
                           use_round: bool,
+                          use_int64: bool,
                           ) -> tuple[str, tuple[set[THelperKind], set[THelperKind]]]:
     definitions = []
     pack_helper_kinds: set[THelperKind] = set()
@@ -1682,9 +1692,8 @@ def _generate_definitions(database_name: str,
                               f"\"{cg_message.message.name}::{cg_signal.signal.name}\"",
                               stacklevel=2)
 
-            encode, decode = _generate_encode_decode(cg_signal, _use_float, use_round)
+            physical_type = _physical_type(cg_signal, use_float, use_int64)
             check = _generate_is_in_range(cg_signal)
-            phys_check, phys_unused = _generate_is_in_phys_range(cg_signal, _use_float)
 
             if _is_receiver(cg_signal, node_name):
                 is_receiver = True
@@ -1694,6 +1703,16 @@ def _generate_definitions(database_name: str,
             else:
                 unused = ''
 
+            # With identical 64-bit integer domains, even an intermediate
+            # conversion to double can lose low bits (e.g. 2**53 + 1).
+            exact = physical_type in ('int64_t', 'uint64_t')
+            if exact:
+                encode = decode = 'value'
+                phys_check, phys_unused = check, unused
+            else:
+                encode, decode = _generate_encode_decode(cg_signal, _use_float, use_round)
+                phys_check, phys_unused = _generate_is_in_phys_range(cg_signal, _use_float)
+
             signal_definition = ''
 
             if floating_point_numbers:
@@ -1701,14 +1720,13 @@ def _generate_definitions(database_name: str,
                     # Out of range float-to-integer conversion is
                     # undefined in C; saturate to the signal's bit width.
                     length = cg_signal.signal.length
-                    fp_type = _get_floating_point_type(_use_float)
-                    if cg_signal.type_name.startswith('uint'):
-                        encode = (f'cantools_unsigned_from_{fp_type}({encode}, '
+                    if not exact and cg_signal.type_name.startswith('uint'):
+                        encode = (f'cantools_unsigned_from_{physical_type}({encode}, '
                                   f'{(1 << length) - 1}ull)')
-                    elif cg_signal.type_name.startswith('int'):
+                    elif not exact and cg_signal.type_name.startswith('int'):
                         low = -(1 << (length - 1))
                         low_literal = 'INT64_MIN' if length == 64 else f'{low}ll'
-                        encode = (f'cantools_signed_from_{fp_type}({encode}, '
+                        encode = (f'cantools_signed_from_{physical_type}({encode}, '
                                   f'{low_literal}, {(1 << (length - 1)) - 1}ll)')
                     signal_definition += SIGNAL_DEFINITION_ENCODE_FMT.format(
                         database_name=database_name,
@@ -1716,7 +1734,7 @@ def _generate_definitions(database_name: str,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
                         encode=encode,
-                        floating_point_type=_get_floating_point_type(_use_float))
+                        floating_point_type=physical_type)
                 if node_name is None or _is_receiver(cg_signal, node_name):
                     signal_definition += SIGNAL_DEFINITION_DECODE_FMT.format(
                         database_name=database_name,
@@ -1724,7 +1742,7 @@ def _generate_definitions(database_name: str,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
                         decode=decode,
-                        floating_point_type=_get_floating_point_type(_use_float))
+                        floating_point_type=physical_type)
 
             if is_sender or _is_receiver(cg_signal, node_name):
                 signal_definition += SIGNAL_DEFINITION_IS_IN_RANGE_FMT.format(
@@ -1739,7 +1757,7 @@ def _generate_definitions(database_name: str,
                     database_name=database_name,
                     message_name=cg_message.snake_name,
                     signal_name=cg_signal.snake_name,
-                    floating_point_type=_get_floating_point_type(_use_float),
+                    floating_point_type=physical_type,
                     phys_check=phys_check,
                     phys_unused=phys_unused)
 
@@ -1877,6 +1895,7 @@ def generate(database: "Database",
              use_float: bool = False,
              node_name: str | None = None,
              use_round: bool = False,
+             use_int64: bool = False,
              ) -> tuple[str, str, str, str]:
     """Generate C source code from given CAN database `database`.
 
@@ -1906,6 +1925,9 @@ def generate(database: "Database",
 
     Set `use_round` to ``True`` to round encoded values to the nearest
     integer (instead of truncating).
+
+    Set `use_int64` to ``True`` to preserve all bits when converting
+    64-bit integer signals with scale 1 and offset 0.
 
     This function returns a tuple of the C header and source files as
     strings.
@@ -1937,13 +1959,15 @@ def generate(database: "Database",
                                           cg_messages,
                                           floating_point_numbers,
                                           use_float,
-                                          node_name)
+                                          node_name,
+                                          use_int64)
     definitions, helper_kinds = _generate_definitions(database_name,
                                                       cg_messages,
                                                       floating_point_numbers,
                                                       use_float,
                                                       node_name,
-                                                      use_round)
+                                                      use_round,
+                                                      use_int64)
     helpers = _generate_helpers(helper_kinds)
     encode_helpers = ''
     for prefix, helper in (('uint', UNSIGNED_ENCODE_HELPER_FMT),
@@ -1952,8 +1976,7 @@ def generate(database: "Database",
             if floating_point_numbers and any(
                     _is_sender(cg_message, node_name) and any(
                         cg_signal.type_name.startswith(prefix)
-                        and _get_floating_point_type(
-                            _signal_use_float(cg_signal, use_float)) == type_name
+                        and _physical_type(cg_signal, use_float, use_int64) == type_name
                         for cg_signal in cg_message.cg_signals)
                     for cg_message in cg_messages):
                 encode_helpers += helper.format(type_name=type_name)

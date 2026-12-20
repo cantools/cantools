@@ -12,6 +12,7 @@ void test_multiplex_2_extended(void);
 void test_floating_point_message1(void);
 void test_floating_point_message2(void);
 void test_signed_message64(void);
+void test_exact_int64(void);
 void test_signed_message33(void);
 void test_signed_message32(void);
 void test_signed_message64big(void);

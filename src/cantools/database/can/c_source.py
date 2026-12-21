@@ -986,9 +986,17 @@ def _format_range(cg_signal: "CodeGenSignal") -> str:
             f'{raw_maximum} ' \
             f'({round(minimum, 5)}..{round(maximum, 5)} {cg_signal.unit})'
     elif minimum is not None:
-        return f'{phys_to_raw(minimum)}.. ({round(minimum, 5)}.. {cg_signal.unit})'
+        raw_minimum = phys_to_raw(minimum)
+        raw_range = f'{raw_minimum}..'
+        if cg_signal.signal.scale < 0:
+            raw_range = f'..{raw_minimum}'
+        return f'{raw_range} ({round(minimum, 5)}.. {cg_signal.unit})'
     elif maximum is not None:
-        return f'..{phys_to_raw(maximum)} (..{round(maximum, 5)} {cg_signal.unit})'
+        raw_maximum = phys_to_raw(maximum)
+        raw_range = f'..{raw_maximum}'
+        if cg_signal.signal.scale < 0:
+            raw_range = f'{raw_maximum}..'
+        return f'{raw_range} (..{round(maximum, 5)} {cg_signal.unit})'
     else:
         return '-'
 
@@ -1374,6 +1382,27 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
     if maximum is not None:
         maximum = cg_signal.signal.scaled_to_raw(maximum)
 
+    if cg_signal.signal.scale < 0 and (minimum is None or maximum is None):
+        # A single limit becomes the opposite raw limit.
+        minimum, maximum = maximum, minimum
+
+    can_minimum = cg_signal.minimum_can_raw_value
+    can_maximum = cg_signal.maximum_can_raw_value
+
+    # A single limit beyond the signal's raw values cannot be met. Filling
+    # in the other one below would turn it into a range accepting values.
+    if (minimum is None) != (maximum is None):  # noqa: SIM102
+        # Exactly one limit is set.
+        if can_minimum is not None and can_maximum is not None:
+            # The signal's raw values are known.
+            if minimum is not None and round(minimum) > can_maximum:
+                # The lower limit is above every raw value.
+                return 'false'
+
+            if maximum is not None and round(maximum) < can_minimum:
+                # The upper limit is below every raw value.
+                return 'false'
+
     if (minimum is None and cg_signal.minimum_can_raw_value is not None) and \
        (cg_signal.minimum_ctype_value is None or cg_signal.minimum_can_raw_value > cg_signal.minimum_ctype_value):
         minimum = cg_signal.minimum_can_raw_value
@@ -1689,7 +1718,7 @@ def _generate_definitions(database_name: str,
             if _is_receiver(cg_signal, node_name):
                 is_receiver = True
 
-            if check == 'true':
+            if check in ('true', 'false'):
                 unused = '    (void)value;\n\n'
             else:
                 unused = ''

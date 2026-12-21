@@ -3525,7 +3525,9 @@ BO_ 100 Msg: 2 Node
         def sort_signals(signals):
             raise sentinel
 
-        with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
+        with (self.assertWarnsRegex(UserWarning,
+                                    'probing for dbc raised TypeError'),
+              self.assertRaises(UnsupportedDatabaseFormatError) as cm):
             cantools.database.load_string(
                 'VERSION "1"\nBO_ 1 M: 8 N\n SG_ S : 0|8@1+ (1,0) [0|0] "" N\n',
                 sort_signals=sort_signals)

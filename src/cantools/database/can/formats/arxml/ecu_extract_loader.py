@@ -247,7 +247,16 @@ class EcuExtractLoader:
             elif parameter == 'ComBitSize':
                 length = parse_int(value, f"parameter '{parameter}'")
             elif parameter == 'ComSignalEndianness':
-                byte_order = value.lower()
+                endianness = value.lower()
+                if endianness == 'little_endian':
+                    byte_order = 'little_endian'
+                else:
+                    # OPAQUE byte arrays cannot be represented. Lay
+                    # them out as big endian.
+                    if endianness != 'big_endian':
+                        LOGGER.warning("Treating endianness '%s' of signal "
+                                       "%s as big endian.", value, name)
+                    byte_order = 'big_endian'
             elif parameter == 'ComSignalType':
                 if value in ['SINT8', 'SINT16', 'SINT32']:
                     is_signed = True

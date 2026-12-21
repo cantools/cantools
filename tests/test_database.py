@@ -7358,6 +7358,16 @@ BO_ 287 Message01: 1 Vector__XXX
             db.get_message_by_name('Message1').get_signal_by_name('signal1').byte_order,
             'big_endian')
 
+    def test_ecu_extract_opaque_endianness(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        reference = cantools.database.load_string(xml, 'arxml')
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = cantools.database.load_string(
+                xml.replace('BIG_ENDIAN', 'OPAQUE', 1), 'arxml')
+        self.assertIn("'OPAQUE'", logs.output[0])
+        self.assertEqual([(s.name, s.byte_order) for m in db.messages for s in m.signals],
+                         [(s.name, s.byte_order) for m in reference.messages for s in m.signals])
+
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
         db.add_arxml_file('tests/files/arxml/ecu-extract-4.2.arxml')

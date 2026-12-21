@@ -1472,6 +1472,9 @@ BATTERY_VT(
                     argv.append('--use-round')
 
                 with patch('sys.argv', argv), warnings.catch_warnings(record=True) as w:
+                    # Override outer warning filters (e.g., pytest -W error or -W ignore)
+                    # so expected warnings are always recorded instead of raised or dropped.
+                    warnings.simplefilter('always')
                     cantools._main()
 
                     if database == 'floating_point_use_float':

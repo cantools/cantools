@@ -69,6 +69,11 @@ class CanToolsMonitorTest(unittest.TestCase):
 
     color_pair_side_effect = [ "default", "green", "cyan", "cyan inverted" ]
 
+    def setUp(self):
+        sleep_patcher = patch('cantools.subparsers.monitor.time.sleep')
+        sleep_patcher.start()
+        self.addCleanup(sleep_patcher.stop)
+
     def assert_called(self, mock, expected, verbose=False):
         try:
             self.assertEqual(mock.call_args_list, expected)

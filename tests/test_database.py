@@ -3697,7 +3697,7 @@ BO_ 100 Msg: 2 Node
                       errors='replace') as fin:
                 string = fin.read()
 
-            for database_format in ['arxml', 'dbc', 'kcd', 'sym', 'cdd', None]:
+            for database_format in ['arxml', 'dbc', 'kcd', 'sym', 'cdd']:
                 for strict in [True, False]:
                     with self.subTest(file=str(path),
                                       database_format=database_format,

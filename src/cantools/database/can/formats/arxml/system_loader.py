@@ -1724,7 +1724,7 @@ class SystemLoader:
                                          'PACKING-BYTE-ORDER')
 
         if packing_byte_order is not None \
-           and packing_byte_order.text == 'MOST-SIGNIFICANT-BYTE-FIRST':
+           and packing_byte_order.text in ('MOST-SIGNIFICANT-BYTE-FIRST', 'OPAQUE'):
             return 'big_endian'
         else:
             return 'little_endian'

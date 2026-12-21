@@ -7350,6 +7350,14 @@ BO_ 287 Message01: 1 Vector__XXX
             str(cm.exception),
             'ARXML: "No XML namespace specified or illegal root tag name \'{http://autosar.org/schema/r4.0}NOT-AUTOSAR\'"')
 
+    def test_system_arxml_opaque_endianness(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        db = cantools.database.load_string(
+            xml.replace('MOST-SIGNIFICANT-BYTE-FIRST', 'OPAQUE', 1), 'arxml')
+        self.assertEqual(
+            db.get_message_by_name('Message1').get_signal_by_name('signal1').byte_order,
+            'big_endian')
+
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
         db.add_arxml_file('tests/files/arxml/ecu-extract-4.2.arxml')

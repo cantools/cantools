@@ -175,8 +175,24 @@ class CandumpDefaultLogPattern(CandumpBasePattern):
     # (1579857014.345944) can2 486#82967A6B006B07F8
     # (1613656104.501098) can2 14C##16A0FFE00606E022400000000000000A0FFFF00FFFF25000600000000000000FE
     # (1579857014.346087) can2 486#R8
+    # (1579857014.346087) can2 486#82967A6B006B07F8_C (raw DLC 12, eight bytes)
+    # (1579857014.346087) can2 486#R8_F (remote request, raw DLC 15)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>[\d.]+?)\)\s+?(?P<channel>\S+)\s+?(?P<can_id>[0-9A-F]+?)#(#[0-9A-F])?(?P<can_data>R[0-8]?|([0-9A-Fa-f]{2})*)(\s+[RT])?$')
+        r'^\s*?\((?P<timestamp>[\d.]+?)\)\s+?(?P<channel>\S+)\s+?(?P<can_id>[0-9A-F]+?)#(?P<fd_flags>#[0-9A-F])?(?P<can_data>R[0-8]?|([0-9A-Fa-f]{2})*)(?P<raw_dlc>_[9A-Fa-f])?(\s+[RT])?$')
+
+    def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
+        if match_object.group('raw_dlc'):
+            # candump -L marks a Classical CAN raw DLC of 9 to 15 with a
+            # "_<hex>" suffix; the payload is still eight bytes (or an
+            # R8 remote request). DataFrame has no raw DLC field, so the
+            # suffix is dropped. It never appears on CAN FD frames.
+            data = match_object.group('can_data')
+            if match_object.group('fd_flags'):
+                return None
+            if not (data == 'R8' or len(data) == 16):
+                return None
+
+        return super().unpack(match_object)
 
     def __init__(self, tz: TimezoneType) -> None:
         if tz == TZ_LOCAL:

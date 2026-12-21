@@ -367,6 +367,38 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(outp.timestamp_format, cantools.logreader.TimestampFormat.ABSOLUTE)
         self.assertEqual(outp.timestamp.tzinfo, utc_plus(2))
 
+    def test_candump_compact_log_raw_dlc_suffix(self):
+        # candump -L appends "_<hex>" to a Classical CAN frame whose raw
+        # DLC is 9 to 15; the frame still carries eight data bytes, and
+        # a remote frame may carry the suffix after its length digit.
+        parser = cantools.logreader.Parser(tz=datetime.UTC)
+
+        outp = parser.parse('(1752923603.673608) vcan0 123#1122334455667788_C')
+        self.assertEqual(outp.frame_id, 0x123)
+        self.assertEqual(outp.data, bytes.fromhex('1122334455667788'))
+        self.assertEqual(outp.is_remote_frame, False)
+
+        outp = parser.parse('(1752923603.673608) vcan0 123#1122334455667788_C R')
+        self.assertEqual(outp.data, bytes.fromhex('1122334455667788'))
+        self.assertEqual(outp.is_remote_frame, False)
+
+        outp = parser.parse('(1752923603.673608) vcan0 123#R8_F')
+        self.assertEqual(outp.data, b'')
+        self.assertEqual(outp.is_remote_frame, True)
+
+        # can-utils only emits the suffix for a raw DLC of 9 to 15, on an
+        # eight-byte Classical CAN payload or an R8 remote request; every
+        # other combination is rejected.
+        for line in [
+            '(1752923603.673608) vcan0 123#1122334455667788_8',
+            '(1752923603.673608) vcan0 123#1122334455667788_0',
+            '(1752923603.673608) vcan0 123#R_F',
+            '(1752923603.673608) vcan0 123#R7_F',
+            '(1752923603.673608) vcan0 123#1122_C',
+            '(1752923603.673608) vcan0 123##11122334455667788_C',
+        ]:
+            self.assertIsNone(parser.parse(line), line)
+
     def test_candump_compact_log_zero_based_timestamp(self):
         parser = cantools.logreader.Parser(tz=datetime.UTC)
         first = parser.parse('(000.000000) vcan0 123#01')

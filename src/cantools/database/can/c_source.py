@@ -986,14 +986,16 @@ def _format_range(cg_signal: "CodeGenSignal") -> str:
             f'{raw_maximum} ' \
             f'({round(minimum, 5)}..{round(maximum, 5)} {cg_signal.unit})'
     elif minimum is not None:
-        raw_range = f'{phys_to_raw(minimum)}..'
+        raw_minimum = phys_to_raw(minimum)
+        raw_range = f'{raw_minimum}..'
         if cg_signal.signal.scale < 0:
-            raw_range = f'..{phys_to_raw(minimum)}'
+            raw_range = f'..{raw_minimum}'
         return f'{raw_range} ({round(minimum, 5)}.. {cg_signal.unit})'
     elif maximum is not None:
-        raw_range = f'..{phys_to_raw(maximum)}'
+        raw_maximum = phys_to_raw(maximum)
+        raw_range = f'..{raw_maximum}'
         if cg_signal.signal.scale < 0:
-            raw_range = f'{phys_to_raw(maximum)}..'
+            raw_range = f'{raw_maximum}..'
         return f'{raw_range} (..{round(maximum, 5)} {cg_signal.unit})'
     else:
         return '-'
@@ -1389,11 +1391,17 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
 
     # A single limit beyond the signal's raw values cannot be met. Filling
     # in the other one below would turn it into a range accepting values.
-    if (minimum is None) != (maximum is None) \
-       and can_minimum is not None and can_maximum is not None \
-       and ((minimum is not None and round(minimum) > can_maximum)
-            or (maximum is not None and round(maximum) < can_minimum)):
-        return 'false'
+    if (minimum is None) != (maximum is None):  # noqa: SIM102
+        # Exactly one limit is set.
+        if can_minimum is not None and can_maximum is not None:
+            # The signal's raw values are known.
+            if minimum is not None and round(minimum) > can_maximum:
+                # The lower limit is above every raw value.
+                return 'false'
+
+            if maximum is not None and round(maximum) < can_minimum:
+                # The upper limit is below every raw value.
+                return 'false'
 
     if (minimum is None and cg_signal.minimum_can_raw_value is not None) and \
        (cg_signal.minimum_ctype_value is None or cg_signal.minimum_can_raw_value > cg_signal.minimum_ctype_value):

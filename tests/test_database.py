@@ -6520,6 +6520,10 @@ BO_ 287 Message01: 1 Vector__XXX
             '/ISignalIPdu/multiplexed_message_static',
         ])
 
+        selector = mux_message.get_signal_by_name('MultiplexedMessage_selector1')
+        self.assertEqual(selector.raw_invalid, 7)
+        self.assertEqual(selector.invalid, 7)
+
         mux_signal_static = mux_message.signals[0]
         self.assertEqual(mux_signal_static.name, 'MultiplexedStatic')
         self.assertEqual(mux_signal_static.start, 0)

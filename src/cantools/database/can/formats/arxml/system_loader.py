@@ -1230,11 +1230,11 @@ class SystemLoader:
             if dynalt_selector_signals[0].choices is not None:
                 selector_signal_choices.update(dynalt_selector_signals[0].choices)
 
-            if dynalt_selector_signals[0].invalid is not None:
+            if dynalt_selector_signals[0].raw_invalid is not None:
                 # TODO: this may lead to undefined behaviour if
                 # multiple PDU define the choices of their selector
                 # signals differently (who does this?)
-                selector_signal.invalid = dynalt_selector_signals[0].invalid
+                selector_signal.raw_invalid = dynalt_selector_signals[0].raw_invalid
 
             dynalt_signals.remove(dynalt_selector_signals[0])
 

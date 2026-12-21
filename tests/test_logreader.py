@@ -386,9 +386,18 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(outp.data, b'')
         self.assertEqual(outp.is_remote_frame, True)
 
-        outp = parser.parse('(1752923603.673608) vcan0 123#R_F')
-        self.assertEqual(outp.data, b'')
-        self.assertEqual(outp.is_remote_frame, True)
+        # can-utils only emits the suffix for a raw DLC of 9 to 15, on an
+        # eight-byte Classical CAN payload or an R8 remote request; every
+        # other combination is rejected.
+        for line in [
+            '(1752923603.673608) vcan0 123#1122334455667788_8',
+            '(1752923603.673608) vcan0 123#1122334455667788_0',
+            '(1752923603.673608) vcan0 123#R_F',
+            '(1752923603.673608) vcan0 123#R7_F',
+            '(1752923603.673608) vcan0 123#1122_C',
+            '(1752923603.673608) vcan0 123##11122334455667788_C',
+        ]:
+            self.assertIsNone(parser.parse(line), line)
 
     def test_candump_compact_log_zero_based_timestamp(self):
         parser = cantools.logreader.Parser(tz=datetime.UTC)

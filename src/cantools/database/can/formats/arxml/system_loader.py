@@ -1113,7 +1113,7 @@ class SystemLoader:
 
         if is_multiplexed:
             # multiplexed signals
-            pdu_signals, cycle_time, child_pdu_paths = \
+            next_selector_idx, pdu_signals, cycle_time, child_pdu_paths = \
                 self._load_multiplexed_pdu(pdu, frame_name, next_selector_idx)
             signals.extend(pdu_signals)
 
@@ -1306,7 +1306,7 @@ class SystemLoader:
             child_pdu_paths.extend(static_child_pdu_paths)
             signals.extend(static_signals)
 
-        return signals, cycle_time, child_pdu_paths
+        return next_selector_idx, signals, cycle_time, child_pdu_paths
 
     def _load_pdu_signals(self, pdu):
         signals = []

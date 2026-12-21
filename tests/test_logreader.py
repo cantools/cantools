@@ -1138,3 +1138,74 @@ def test_data_frame_repr() -> None:
         parser = cantools.logreader.Parser()
         outp = parser.parse("vcan0  0C8   [8]  F0 00 00 00 00 00 00 00")
         assert repr(outp) == r"DataFrame(channel = 'vcan0', frame_id = 200, is_extended_frame = False, data = b'\xf0\x00\x00\x00\x00\x00\x00\x00', is_remote_frame = False, timestamp = None, timestamp_format = <TimestampFormat.MISSING: 3>)"
+
+
+@pytest.mark.parametrize('prefix', [
+    '',
+    '(000.000000)  ',
+    '(2020-12-19 12:04:45.485261)  ',
+])
+def test_candump_rows_with_mismatched_length_are_skipped(prefix: str) -> None:
+    rows = [
+        f'{prefix}vcan0  0C8   [2]  F0 01',
+        # Truncated: fewer bytes than the declared payload length.
+        f'{prefix}vcan0  0C8   [8]  F0 00 00',
+        # Corrupt: more bytes than the declared payload length.
+        f'{prefix}vcan0  064   [2]  F0 01 FF FF',
+        # An absurd declared length must be skipped, not crash int().
+        f'{prefix}vcan0  064   [{"9" * 5000}]  F0 01',
+        # A remote frame carries no data; its length is the
+        # requested byte count, so it must not be skipped.
+        f'{prefix}vcan0  123   [8]  remote request',
+        f'{prefix}vcan0  0C8   [0]',
+        f'{prefix}vcan0  0C8   [8]  F0 00 00 00 00 00 00 00',
+        # candump pads CAN FD lengths to two digits.
+        f'{prefix}vcan0  0C8   [08]  F0 00 00 00 00 00 00 00',
+        f'{prefix}vcan0  0C8   [00]',
+        # A mismatched length is skipped even with `candump -a`
+        # ASCII output after the data.
+        f"{prefix}vcan0  0C8   [8]  F0 00 00   '...'",
+    ]
+    log = '\n'.join(rows)
+    parsed = list(cantools.logreader.Parser(io.StringIO(log)).iterlines(keep_unknowns=True))
+    assert [raw for raw, _ in parsed] == rows
+    assert parsed[1:4] == [(raw, None) for raw in rows[1:4]]
+    assert parsed[-1] == (rows[-1], None)
+    frames = list(cantools.logreader.Parser(io.StringIO(log)))
+    assert [frame.data for frame in frames] == [
+        b'\xf0\x01',
+        b'',
+        b'',
+        b'\xf0\x00\x00\x00\x00\x00\x00\x00',
+        b'\xf0\x00\x00\x00\x00\x00\x00\x00',
+        b'',
+    ]
+    assert [frame.is_remote_frame for frame in frames] == [
+        False, True, False, False, False, False,
+    ]
+
+
+def test_candump_malformed_first_row_does_not_set_format() -> None:
+    rows = [
+        # Truncated first row: must not lock in the pattern, and
+        # must not be yielded as a short frame.
+        'vcan0  0C8   [8]  F0 00 00',
+        'vcan0  0C8   [2]  F0 01',
+    ]
+    log = '\n'.join(rows)
+    parsed = list(cantools.logreader.Parser(io.StringIO(log)).iterlines(keep_unknowns=True))
+    assert parsed[0] == (rows[0], None)
+    assert parsed[1][0] == rows[1]
+    assert parsed[1][1] is not None
+    assert parsed[1][1].data == b'\xf0\x01'
+
+
+@pytest.mark.parametrize('row', [
+    '1 1059.900 DT 0300 Rx {dlc} 00',
+    '1 1059.900 DT 1 0300 Rx - {dlc} 00',
+])
+def test_pcan_absurd_dlc_is_skipped_not_a_crash(row: str) -> None:
+    # An absurd declared length must be skipped, not crash int()
+    # on Python's integer string conversion limit.
+    line = row.format(dlc='9' * 5000)
+    assert cantools.logreader.Parser().parse(line) is None

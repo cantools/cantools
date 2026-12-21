@@ -1,5 +1,6 @@
 """Receive multiplexed frames through actual python-can VirtualBus peers."""
 
+from functools import partial
 from queue import Queue
 from time import monotonic, sleep
 from uuid import uuid4
@@ -24,7 +25,8 @@ VAL_ 100 B 5 "five";
 
 
 @pytest.fixture
-def receiver():
+def receiver(monkeypatch):
+    monkeypatch.setattr(can, 'Notifier', partial(can.Notifier, timeout=0.01))
     database = cantools.database.load_string(DBC, database_format='dbc')
     channel = str(uuid4())
     with can.Bus(interface='virtual', channel=channel) as tester_bus, can.Bus(

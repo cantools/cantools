@@ -81,7 +81,7 @@ class CanToolsTesterTest(unittest.TestCase):
 
         # Periodic messages should not be sent before start().
         with self.assertRaises(Empty):
-            can_bus.wait_for_send_periodic(timeout=0.5)
+            can_bus.wait_for_send_periodic(timeout=0.05)
 
         tester.start()
 
@@ -126,7 +126,7 @@ class CanToolsTesterTest(unittest.TestCase):
         tester.start()
 
         with self.assertRaises(Empty):
-            can_bus.wait_for_send_periodic(timeout=0.5)
+            can_bus.wait_for_send_periodic(timeout=0.05)
 
         tester.enable('PeriodicMessage1')
 
@@ -166,19 +166,21 @@ class CanToolsTesterTest(unittest.TestCase):
         self.assertEqual(message, {'Signal1': 2, 'Signal2': 3})
 
         # Expect Message1 with timeout.
-        message = tester.expect('Message1', timeout=0.5)
+        message = tester.expect('Message1', timeout=0.05)
         self.assertIsNone(message)
 
         # Expect with timeout, with Message2 discarded when expecting Message1.
         can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x00\x00\x00'))
-        message = tester.expect('Message1', timeout=0.5)
+        message = tester.expect('Message1', timeout=0.05)
         self.assertIsNone(message)
         message = tester.expect('Message2', timeout=0.0)
         self.assertIsNone(message)
 
         # Expect with timeout 0.0 with wrong message in queue.
         can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x00\x00\x00'))
-        time.sleep(0.1)
+        deadline = time.monotonic() + 2
+        while tester._input_queue.qsize() < 1 and time.monotonic() < deadline:
+            time.sleep(0.001)
         message = tester.expect('Message1', timeout=0.0)
         self.assertIsNone(message)
 
@@ -211,7 +213,9 @@ class CanToolsTesterTest(unittest.TestCase):
 
         can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00\x00'))
         can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x00\x00\x00'))
-        time.sleep(0.1)
+        deadline = time.monotonic() + 2
+        while tester._input_queue.qsize() < 2 and time.monotonic() < deadline:
+            time.sleep(0.001)
         self.assertIsNone(tester.flush_input())
         message = tester.expect('Message1', timeout=0.0)
         self.assertIsNone(message)

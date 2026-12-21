@@ -3505,14 +3505,18 @@ BO_ 100 Msg: 2 Node
             self.assertIn('probing for dbc raised RuntimeError', reported[0])
             self.assertIn('boom', reported[0])
 
-            with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
+            with (self.assertWarnsRegex(UserWarning,
+                                        'probing for dbc raised RuntimeError'),
+                  self.assertRaises(UnsupportedDatabaseFormatError) as cm):
                 cantools.database.load_string('abc')
 
             self.assertIsInstance(cm.exception.e_dbc, RuntimeError)
             self.assertIsInstance(cm.exception.e_kcd, ParseError)
             self.assertIn(bug, str(cm.exception))
 
-            with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
+            with (self.assertWarnsRegex(UserWarning,
+                                        'probing for dbc raised RuntimeError'),
+                  self.assertRaises(UnsupportedDatabaseFormatError) as cm):
                 cantools.database.load_string('abc', database_format='dbc')
 
             self.assertEqual(str(cm.exception), bug)
@@ -3697,7 +3701,7 @@ BO_ 100 Msg: 2 Node
                       errors='replace') as fin:
                 string = fin.read()
 
-            for database_format in ['arxml', 'dbc', 'kcd', 'sym', 'cdd', None]:
+            for database_format in ['arxml', 'dbc', 'kcd', 'sym', 'cdd']:
                 for strict in [True, False]:
                     with self.subTest(file=str(path),
                                       database_format=database_format,

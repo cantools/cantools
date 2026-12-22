@@ -1,5 +1,6 @@
 # The tester module.
 
+import math
 import queue
 import time
 from collections import UserDict
@@ -275,8 +276,6 @@ class Message(UserDict):
                 mplex_settings.update(m1)
 
         for signal in self.database.signals:
-            minimum = 0 if not signal.minimum else signal.minimum
-            maximum = 0 if not signal.maximum else signal.maximum
             initial = signal.initial if self.scaling else signal.raw_initial
             if initial is not None:
                 # Use the declared initial value in the encoder's units.
@@ -286,13 +285,48 @@ class Message(UserDict):
                 initial_sig_values[signal.name] = (
                     signal.conversion.raw_to_scaled(raw, decode_choices=False)
                     if self.scaling else raw)
-            elif minimum <= 0 <= maximum:
-                # use 0 if in allowed range
-                initial_sig_values[signal.name] = 0
             else:
-                # set at least some default value
-                initial_sig_values[signal.name] = minimum
+                initial_sig_values[signal.name] = self._default_signal_value(signal)
         return initial_sig_values
+
+    def _default_signal_value(self, signal):
+        """Get 0 if the signal can take it, otherwise its lowest value, in
+        the encoder's units.
+
+        """
+
+        conversion = signal.conversion
+
+        if conversion.is_float:
+            raw_range = (-math.inf, math.inf)
+        elif signal.is_signed:
+            raw_range = (-(1 << (signal.length - 1)), (1 << (signal.length - 1)) - 1)
+        else:
+            raw_range = (0, (1 << signal.length) - 1)
+
+        # The declared range is scaled and may contain values which do
+        # not fit into the signal.
+        minimum, maximum = sorted(conversion.raw_to_scaled(raw, decode_choices=False)
+                                  for raw in raw_range)
+        if signal.minimum is not None:
+            minimum = max(minimum, signal.minimum)
+        if signal.maximum is not None:
+            maximum = min(maximum, signal.maximum)
+
+        # Compare like the encoder does.
+        tolerance = abs(conversion.scale) * 1e-6
+        zero = 0 if self.scaling else conversion.raw_to_scaled(0, decode_choices=False)
+
+        if minimum - tolerance <= zero <= maximum + tolerance:
+            return 0
+        elif self.scaling:
+            return minimum
+
+        raw = conversion.scaled_to_raw(minimum)
+        if conversion.raw_to_scaled(raw, decode_choices=False) < minimum - tolerance:
+            # The minimum is between two raw values, take the upper one.
+            raw += 1 if conversion.scale > 0 else -1
+        return raw
 
 
 class Tester:

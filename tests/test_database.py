@@ -7119,6 +7119,17 @@ BO_ 287 Message01: 1 Vector__XXX
         db = arxml.load_string(xml.replace('<ELEMENTS>', '<ELEMENTS>' + siblings, 1))
         self.assertEqual([m.name for m in db.messages], [m.name for m in reference.messages])
 
+    def test_arxml_missing_required_frame_length(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'Missing required ARXML child FRAME-LENGTH'):
+            arxml.load_string(xml.replace('<FRAME-LENGTH>6</FRAME-LENGTH>', ''))
+
+    def test_arxml_blank_frame_numbers(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        for tag, value in (('IDENTIFIER', '5'), ('FRAME-LENGTH', '6')):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ParseError, tag):
+                arxml.load_string(xml.replace(f'<{tag}>{value}</{tag}>', f'<{tag}>  </{tag}>'))
+
     def test_arxml_invalid_reference_base(self):
         xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
         for tag, value in (('SHORT-LABEL', 'ConstantBase'), ('PACKAGE-REF', '/Constants')):

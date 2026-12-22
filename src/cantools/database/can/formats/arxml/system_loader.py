@@ -1346,18 +1346,15 @@ class SystemLoader:
         return signals
 
     def _load_message_name(self, can_frame_triggering):
-        return self._get_unique_arxml_child(can_frame_triggering,
-                                            'SHORT-NAME').text
+        return self._require_unique_arxml_child_text(can_frame_triggering,
+                                                     'SHORT-NAME')
 
     def _load_message_frame_id(self, can_frame_triggering):
-        return parse_number_string(
-            self._get_unique_arxml_child(can_frame_triggering,
-                                         'IDENTIFIER').text)
+        return self._require_unique_arxml_child_int(can_frame_triggering,
+                                                    'IDENTIFIER')
 
     def _load_message_length(self, can_frame):
-        return parse_number_string(
-            self._get_unique_arxml_child(can_frame,
-                                         'FRAME-LENGTH').text)
+        return self._require_unique_arxml_child_int(can_frame, 'FRAME-LENGTH')
 
     def _load_message_is_extended_frame(self, can_frame_triggering):
         can_addressing_mode = \

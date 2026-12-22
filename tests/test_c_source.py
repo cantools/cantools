@@ -99,8 +99,8 @@ class CSourceNameCollisionTest(unittest.TestCase):
         self.assertEqual(re.findall(r'^    \w+ (\w+);', header, re.MULTILINE),
                          ['sig_a', 'sig_a_2'])
 
-    def test_one_signal_name_is_used_in_one_message_only(self):
-        """Two messages carrying WiperOn do not generate the same member."""
+    def test_a_signal_name_may_repeat_across_messages(self):
+        """Two messages carrying WiperOn keep the same member name."""
 
         database = _database_with([
             _message(1, 'DASHBOARD', [_signal('WiperOn', 0)]),
@@ -109,15 +109,13 @@ class CSourceNameCollisionTest(unittest.TestCase):
         header, *_ = _generate(database)
 
         self.assertEqual(re.findall(r'^    \w+ (\w+);', header, re.MULTILINE),
-                         ['wiper_on', 'wiper_on_2'])
+                         ['wiper_on', 'wiper_on'])
 
-    def test_a_global_signal_rename_is_warned_about(self):
-        """A signal renamed across messages says so, and names the message."""
+    def test_a_signal_rename_in_one_message_is_warned_about(self):
+        """SIG_A and sig_a in one message are renamed, and the rename says so."""
 
-        database = _database_with([
-            _message(1, 'DASHBOARD', [_signal('WiperOn', 0)]),
-            _message(2, 'PERIPHERY', [_signal('WiperOn', 0)]),
-        ])
+        database = _database_with([_message(1, 'MSG',
+                                            [_signal('SIG_A', 0), _signal('sig_a', 8)])])
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
@@ -125,20 +123,8 @@ class CSourceNameCollisionTest(unittest.TestCase):
 
         messages = [str(warning.message) for warning in caught]
 
-        self.assertTrue(any('wiper_on_2' in message and 'PERIPHERY' in message
+        self.assertTrue(any('sig_a_2' in message and 'MSG' in message
                             for message in messages), messages)
-
-    def test_the_same_signal_in_one_message_is_still_deduped(self):
-        """The global pass does not undo the per-message one."""
-
-        database = _database_with([
-            _message(1, 'MSG', [_signal('SIG_A', 0), _signal('sig_a', 8)]),
-            _message(2, 'OTHER', [_signal('SIG_A', 0)]),
-        ])
-        header, *_ = _generate(database)
-
-        self.assertEqual(re.findall(r'^    \w+ (\w+);', header, re.MULTILINE),
-                         ['sig_a', 'sig_a_2', 'sig_a_3'])
 
 
 if __name__ == '__main__':

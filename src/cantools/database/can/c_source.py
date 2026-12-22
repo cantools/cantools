@@ -919,7 +919,7 @@ class CodeGenMessage:
                     f'"{camel_to_snake_case(signal.name)}" is already the name '
                     f'of an earlier signal.',
                     UserWarning,
-                    stacklevel=4)
+                    stacklevel=3)
 
         self.cg_signals = [CodeGenSignal(signal, taken_names, name)
                            for signal, name in zip(message.signals,
@@ -968,53 +968,6 @@ def _unique_names(names: list[str]) -> list[str]:
         unique.append(name)
 
     return unique
-
-
-def _dedupe_signal_names(cg_messages: list["CodeGenMessage"]) -> None:
-    """Give every signal a snake name that no other message uses.
-
-    In the signal based model a signal names one physical thing, and the same
-    thing may arrive in more than one message, so the names live in one
-    namespace rather than one per message. A name that an earlier message
-    already took gets a numeric suffix here, and the rename is warned about
-    because it changes the generated identifiers.
-
-    """
-
-    taken: set[str] = set()
-
-    for cg_message in cg_messages:
-        before = [cg_signal.snake_name for cg_signal in cg_message.cg_signals]
-        unique: list[str] = []
-
-        for cg_signal, name in zip(cg_message.cg_signals, before, strict=True):
-            if name in taken:
-                index = 2
-
-                while f'{name}_{index}' in taken:
-                    index += 1
-
-                new_name = f'{name}_{index}'
-                warnings.warn(
-                    f'Signal "{cg_signal.signal.name}" of message '
-                    f'"{cg_message.message.name}" is generated as "{new_name}" '
-                    f'because "{name}" is already the name of a signal in an '
-                    f'earlier message.',
-                    UserWarning,
-                    stacklevel=3)
-                name = new_name
-
-            taken.add(name)
-            unique.append(name)
-
-        if unique != before:
-            taken_names = set(unique)
-            cg_message.cg_signals = [
-                CodeGenSignal(cg_signal.signal, taken_names, name)
-                for cg_signal, name in zip(cg_message.cg_signals,
-                                           unique,
-                                           strict=True)
-            ]
 
 
 def _dedupe_message_names(cg_messages: list["CodeGenMessage"]) -> None:
@@ -2069,8 +2022,12 @@ def generate(database: "Database",
     """
 
     date = time.ctime()
-    cg_messages = [CodeGenMessage(message) for message in database.messages]
-    _dedupe_signal_names(cg_messages)
+    # A loop rather than a comprehension: a comprehension is its own frame on
+    # Python before 3.12 and inlined from 3.12 on (PEP 709), which would make
+    # the stacklevel of the signal rename warning depend on the version.
+    cg_messages = []
+    for message in database.messages:
+        cg_messages.append(CodeGenMessage(message))
     _dedupe_message_names(cg_messages)
     include_guard = f'{database_name.upper()}_H'
     frame_id_defines = _generate_frame_id_defines(database_name, cg_messages, node_name)

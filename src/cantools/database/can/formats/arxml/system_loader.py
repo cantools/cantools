@@ -4,6 +4,7 @@ import re
 from collections import OrderedDict
 from copy import deepcopy
 from typing import Any
+from xml.etree import ElementTree
 
 from ....conversion import BaseConversion, IdentityConversion
 from ....errors import ParseError
@@ -23,6 +24,13 @@ from .secoc_properties import AutosarSecOCProperties
 from .utils import parse_number_string
 
 LOGGER = logging.getLogger(__name__)
+
+
+def _require_text(elem: ElementTree.Element) -> str:
+    if elem.text is None or not elem.text.strip():
+        raise ParseError(f"Element '{elem.tag}' has no text content.")
+    return elem.text
+
 
 class SystemLoader:
     def __init__(self,
@@ -2286,7 +2294,9 @@ class SystemLoader:
 
         return base_elems
 
-    def _get_unique_arxml_child(self, base_elem, child_location):
+    def _get_unique_arxml_child(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> ElementTree.Element | None:
         """This method does the same as get_arxml_children, but it assumes
         that the location yields at most a single node.
 
@@ -2295,7 +2305,7 @@ class SystemLoader:
         object can be used directly if the corresponding node is
         assumed to be present.
         """
-        tmp = self._get_arxml_children(base_elem, child_location)
+        tmp: list[ElementTree.Element] = self._get_arxml_children(base_elem, child_location)
 
         if len(tmp) == 0:
             return None
@@ -2304,6 +2314,28 @@ class SystemLoader:
         else:
             raise ParseError(f'{child_location} does not resolve into a '
                              f'unique node')
+
+    def _require_unique_arxml_child(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> ElementTree.Element:
+        child = self._get_unique_arxml_child(base_elem, child_location)
+        if child is None:
+            raise ParseError(f'Missing required ARXML child {child_location}.')
+        return child
+
+    def _require_unique_arxml_child_text(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> str:
+        return _require_text(
+            self._require_unique_arxml_child(base_elem, child_location)
+        )
+
+    def _require_unique_arxml_child_int(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> int:
+        return parse_number_string(
+            self._require_unique_arxml_child_text(base_elem, child_location)
+        )
 
     def _get_can_frame(self, can_frame_triggering):
         return self._get_unique_arxml_child(can_frame_triggering, '&FRAME')

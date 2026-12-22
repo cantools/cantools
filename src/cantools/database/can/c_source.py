@@ -922,6 +922,34 @@ def _canonical(value: str) -> str:
     return re.sub(r'[^a-zA-Z0-9]', '_', value)
 
 
+def _dedupe_message_names(cg_messages: list["CodeGenMessage"]) -> None:
+    """Give every message a unique snake name.
+
+    Two messages whose names differ only in case (``MSG_CASE_TEST`` and
+    ``msg_case_test``) normalise to the same C identifier, so the generated
+    header and source define the same struct and the same pack and unpack
+    functions twice and do not compile. The first message keeps its name and
+    the later ones get a numeric suffix.
+
+    """
+
+    taken: set[str] = set()
+
+    for cg_message in cg_messages:
+        name = cg_message.snake_name
+
+        if name in taken:
+            index = 2
+
+            while f'{name}_{index}' in taken:
+                index += 1
+
+            name = f'{name}_{index}'
+            cg_message.snake_name = name
+
+        taken.add(name)
+
+
 def camel_to_snake_case(value: str) -> str:
     value = re.sub(r'(.)([A-Z][a-z]+)', r'\1_\2', value)
     value = re.sub(r'(_+)', '_', value)
@@ -1874,7 +1902,7 @@ def _generate_fuzzer_source(database_name: str,
     calls = []
 
     for cg_message in cg_messages:
-        name = f'{database_name}_{camel_to_snake_case(cg_message.message.name)}'
+        name = f'{database_name}_{cg_message.snake_name}'
 
         test = TEST_FMT.format(name=name)
         tests.append(test)
@@ -1943,6 +1971,7 @@ def generate(database: "Database",
 
     date = time.ctime()
     cg_messages = [CodeGenMessage(message) for message in database.messages]
+    _dedupe_message_names(cg_messages)
     include_guard = f'{database_name.upper()}_H'
     frame_id_defines = _generate_frame_id_defines(database_name, cg_messages, node_name)
     frame_length_defines = _generate_frame_length_defines(database_name,

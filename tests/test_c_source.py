@@ -61,6 +61,19 @@ class CSourceNameCollisionTest(unittest.TestCase):
         self.assertEqual(re.findall(r'^struct (\w+_t) \{', header, re.MULTILINE),
                          ['collide_msg_a_t', 'collide_msg_a_3_t', 'collide_msg_a_2_t'])
 
+    def test_collisions_beyond_case_only_differences(self):
+        """FooBar/foo_bar and A__B/A_B collide after normalisation too."""
+
+        database = _database_with([_message(1, 'FooBar'),
+                                   _message(2, 'foo_bar'),
+                                   _message(3, 'A__B'),
+                                   _message(4, 'A_B')])
+        header, *_ = _generate(database)
+
+        self.assertEqual(re.findall(r'^struct (\w+_t) \{', header, re.MULTILINE),
+                         ['collide_foo_bar_t', 'collide_foo_bar_2_t',
+                          'collide_a_b_t', 'collide_a_b_2_t'])
+
     def test_a_rename_is_warned_about(self):
         """The suffix depends on message order, so a rename is not silent."""
 

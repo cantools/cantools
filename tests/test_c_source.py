@@ -99,6 +99,47 @@ class CSourceNameCollisionTest(unittest.TestCase):
         self.assertEqual(re.findall(r'^    \w+ (\w+);', header, re.MULTILINE),
                          ['sig_a', 'sig_a_2'])
 
+    def test_one_signal_name_is_used_in_one_message_only(self):
+        """Two messages carrying WiperOn do not generate the same member."""
+
+        database = _database_with([
+            _message(1, 'DASHBOARD', [_signal('WiperOn', 0)]),
+            _message(2, 'PERIPHERY', [_signal('WiperOn', 0)]),
+        ])
+        header, *_ = _generate(database)
+
+        self.assertEqual(re.findall(r'^    \w+ (\w+);', header, re.MULTILINE),
+                         ['wiper_on', 'wiper_on_2'])
+
+    def test_a_global_signal_rename_is_warned_about(self):
+        """A signal renamed across messages says so, and names the message."""
+
+        database = _database_with([
+            _message(1, 'DASHBOARD', [_signal('WiperOn', 0)]),
+            _message(2, 'PERIPHERY', [_signal('WiperOn', 0)]),
+        ])
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            _generate(database)
+
+        messages = [str(warning.message) for warning in caught]
+
+        self.assertTrue(any('wiper_on_2' in message and 'PERIPHERY' in message
+                            for message in messages), messages)
+
+    def test_the_same_signal_in_one_message_is_still_deduped(self):
+        """The global pass does not undo the per-message one."""
+
+        database = _database_with([
+            _message(1, 'MSG', [_signal('SIG_A', 0), _signal('sig_a', 8)]),
+            _message(2, 'OTHER', [_signal('SIG_A', 0)]),
+        ])
+        header, *_ = _generate(database)
+
+        self.assertEqual(re.findall(r'^    \w+ (\w+);', header, re.MULTILINE),
+                         ['sig_a', 'sig_a_2', 'sig_a_3'])
+
 
 if __name__ == '__main__':
     unittest.main()

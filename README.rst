@@ -354,16 +354,20 @@ code are single precision (``float``) instead of double precision (``double``).
    $ python3 -m cantools generate_c_source --use-float tests/files/dbc/motohawk.dbc
    Successfully generated motohawk.h and motohawk.c.
 
-Use ``--use-int64`` to preserve large counters and timestamps. For 64-bit
-integer signals with scale 1 and offset 0, the generated encode, decode
-and physical range functions use ``int64_t`` or ``uint64_t`` instead of
-passing values through floating point. Other signals keep their usual
-conversions. By default the generated function signatures are unchanged.
+By default, the generated encode, decode and physical range functions
+preserve all bits of unscaled integers (scale 1 and offset 0). For
+signals wider than 53 bits, or 24 bits with ``--use-float``, these
+functions use the raw integer type for physical values. For example,
+a 64-bit unsigned counter passes through ``uint64_t`` without losing
+the low bits of values such as 9007199254740993.
+
+Use ``--no-exact-integers`` (``exact_integers=False`` in Python) to
+retain the previous floating-point function signatures.
 
 .. code-block:: text
 
-   $ python3 -m cantools generate_c_source --use-int64 tests/files/dbc/exact_int64.dbc
-   Successfully generated exact_int64.h and exact_int64.c.
+   $ python3 -m cantools generate_c_source --no-exact-integers tests/files/dbc/signed.dbc
+   Successfully generated signed.h and signed.c.
 
 In the next example we use ``--database-name`` to set a custom
 namespace for all generated types, defines and functions. The output

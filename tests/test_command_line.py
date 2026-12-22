@@ -1491,6 +1491,28 @@ BATTERY_VT(
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 
+    def test_generate_c_source_exact_integers(self):
+        # Check both sides of the significand width for float and double.
+        signals = ['sample_value', 'sample_index', 'timestamp_time', 'sequence_number']
+        for options, expected_types in [
+            ([], ('double', 'double', 'double', 'uint64_t')),
+            (['--use-float'], ('float', 'uint32_t', 'uint64_t', 'uint64_t')),
+            (['--no-exact-integers'], ('double',) * 4),
+            (['--use-float', '--no-exact-integers'], ('float',) * 4),
+        ]:
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as tmpdir:
+                argv = ['cantools', 'generate_c_source', *options, '-o', tmpdir,
+                        'tests/files/dbc/exact_integers.dbc']
+                with patch('sys.argv', argv):
+                    cantools._main()
+
+                header = (Path(tmpdir) / 'exact_integers.h').read_text()
+                for signal, physical_type in zip(signals, expected_types, strict=True):
+                    name = f'exact_integers_{signal}'
+                    self.assertIn(f'{name}_encode({physical_type} value);', header)
+                    self.assertIn(f'{physical_type} {name}_decode(', header)
+                    self.assertIn(f'{name}_is_in_phys_range({physical_type} value);', header)
+
     def test_generate_c_source_comment_delimiters(self):
         database = cantools.database.load_file('tests/files/dbc/motohawk.dbc')
         message = database.get_message_by_name('ExampleMessage')

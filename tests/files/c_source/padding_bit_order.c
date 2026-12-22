@@ -540,14 +540,14 @@ int padding_bit_order_msg3_init(struct padding_bit_order_msg3_t *msg_p)
     return 0;
 }
 
-uint64_t padding_bit_order_msg3_l_encode(double value)
+uint64_t padding_bit_order_msg3_l_encode(uint64_t value)
 {
-    return (uint64_t)(cantools_unsigned_from_double(value, 18446744073709551615ull));
+    return (uint64_t)(value);
 }
 
-double padding_bit_order_msg3_l_decode(uint64_t value)
+uint64_t padding_bit_order_msg3_l_decode(uint64_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg3_l_is_in_range(uint64_t value)
@@ -557,9 +557,11 @@ bool padding_bit_order_msg3_l_is_in_range(uint64_t value)
     return (true);
 }
 
-bool padding_bit_order_msg3_l_is_in_phys_range(double value)
+bool padding_bit_order_msg3_l_is_in_phys_range(uint64_t value)
 {
-    return ((value >= 0.0) && (value <= 1.8446744073709552e+19));
+    (void)value;
+
+    return (true);
 }
 
 int padding_bit_order_msg4_pack(
@@ -615,14 +617,14 @@ int padding_bit_order_msg4_init(struct padding_bit_order_msg4_t *msg_p)
     return 0;
 }
 
-uint64_t padding_bit_order_msg4_m_encode(double value)
+uint64_t padding_bit_order_msg4_m_encode(uint64_t value)
 {
-    return (uint64_t)(cantools_unsigned_from_double(value, 18446744073709551615ull));
+    return (uint64_t)(value);
 }
 
-double padding_bit_order_msg4_m_decode(uint64_t value)
+uint64_t padding_bit_order_msg4_m_decode(uint64_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg4_m_is_in_range(uint64_t value)
@@ -632,7 +634,9 @@ bool padding_bit_order_msg4_m_is_in_range(uint64_t value)
     return (true);
 }
 
-bool padding_bit_order_msg4_m_is_in_phys_range(double value)
+bool padding_bit_order_msg4_m_is_in_phys_range(uint64_t value)
 {
-    return ((value >= 0.0) && (value <= 1.8446744073709552e+19));
+    (void)value;
+
+    return (true);
 }

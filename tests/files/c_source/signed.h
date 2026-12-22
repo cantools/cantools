@@ -726,7 +726,7 @@ int signed_message63big_1_init(struct signed_message63big_1_t *msg_p);
  *
  * @return Encoded signal.
  */
-int64_t signed_message63big_1_s63big_encode(double value);
+int64_t signed_message63big_1_s63big_encode(int64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -735,7 +735,7 @@ int64_t signed_message63big_1_s63big_encode(double value);
  *
  * @return Decoded signal.
  */
-double signed_message63big_1_s63big_decode(int64_t value);
+int64_t signed_message63big_1_s63big_decode(int64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -749,15 +749,13 @@ bool signed_message63big_1_s63big_is_in_range(int64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool signed_message63big_1_s63big_is_in_phys_range(double value);
+bool signed_message63big_1_s63big_is_in_phys_range(int64_t value);
 
 /**
  * Pack message Message63_1.
@@ -803,7 +801,7 @@ int signed_message63_1_init(struct signed_message63_1_t *msg_p);
  *
  * @return Encoded signal.
  */
-int64_t signed_message63_1_s63_encode(double value);
+int64_t signed_message63_1_s63_encode(int64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -812,7 +810,7 @@ int64_t signed_message63_1_s63_encode(double value);
  *
  * @return Decoded signal.
  */
-double signed_message63_1_s63_decode(int64_t value);
+int64_t signed_message63_1_s63_decode(int64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -826,15 +824,13 @@ bool signed_message63_1_s63_is_in_range(int64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool signed_message63_1_s63_is_in_phys_range(double value);
+bool signed_message63_1_s63_is_in_phys_range(int64_t value);
 
 /**
  * Pack message Message63big.
@@ -880,7 +876,7 @@ int signed_message63big_init(struct signed_message63big_t *msg_p);
  *
  * @return Encoded signal.
  */
-int64_t signed_message63big_s63big_encode(double value);
+int64_t signed_message63big_s63big_encode(int64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -889,7 +885,7 @@ int64_t signed_message63big_s63big_encode(double value);
  *
  * @return Decoded signal.
  */
-double signed_message63big_s63big_decode(int64_t value);
+int64_t signed_message63big_s63big_decode(int64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -903,15 +899,13 @@ bool signed_message63big_s63big_is_in_range(int64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool signed_message63big_s63big_is_in_phys_range(double value);
+bool signed_message63big_s63big_is_in_phys_range(int64_t value);
 
 /**
  * Pack message Message63.
@@ -957,7 +951,7 @@ int signed_message63_init(struct signed_message63_t *msg_p);
  *
  * @return Encoded signal.
  */
-int64_t signed_message63_s63_encode(double value);
+int64_t signed_message63_s63_encode(int64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -966,7 +960,7 @@ int64_t signed_message63_s63_encode(double value);
  *
  * @return Decoded signal.
  */
-double signed_message63_s63_decode(int64_t value);
+int64_t signed_message63_s63_decode(int64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -980,15 +974,13 @@ bool signed_message63_s63_is_in_range(int64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool signed_message63_s63_is_in_phys_range(double value);
+bool signed_message63_s63_is_in_phys_range(int64_t value);
 
 /**
  * Pack message Message32big.
@@ -1188,7 +1180,7 @@ int signed_message64big_init(struct signed_message64big_t *msg_p);
  *
  * @return Encoded signal.
  */
-int64_t signed_message64big_s64big_encode(double value);
+int64_t signed_message64big_s64big_encode(int64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -1197,7 +1189,7 @@ int64_t signed_message64big_s64big_encode(double value);
  *
  * @return Decoded signal.
  */
-double signed_message64big_s64big_decode(int64_t value);
+int64_t signed_message64big_s64big_decode(int64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -1211,15 +1203,13 @@ bool signed_message64big_s64big_is_in_range(int64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool signed_message64big_s64big_is_in_phys_range(double value);
+bool signed_message64big_s64big_is_in_phys_range(int64_t value);
 
 /**
  * Pack message Message64.
@@ -1265,7 +1255,7 @@ int signed_message64_init(struct signed_message64_t *msg_p);
  *
  * @return Encoded signal.
  */
-int64_t signed_message64_s64_encode(double value);
+int64_t signed_message64_s64_encode(int64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -1274,7 +1264,7 @@ int64_t signed_message64_s64_encode(double value);
  *
  * @return Decoded signal.
  */
-double signed_message64_s64_decode(int64_t value);
+int64_t signed_message64_s64_decode(int64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -1288,15 +1278,13 @@ bool signed_message64_s64_is_in_range(int64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool signed_message64_s64_is_in_phys_range(double value);
+bool signed_message64_s64_is_in_phys_range(int64_t value);
 
 /**
  * Pack message Message33.

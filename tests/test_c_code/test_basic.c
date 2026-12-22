@@ -10,7 +10,8 @@
 #include "floating_point.h"
 #include "no_signals.h"
 #include "signed.h"
-#include "exact_int64.h"
+#include "exact_integers.h"
+#include "exact_float.h"
 #include "my_database_name.h"
 #include "min_max_only_6_0.h"
 #include "abs.h"
@@ -388,20 +389,30 @@ void test_floating_point_message2(void) {
     TEST_ASSERT_EQUAL_MEMORY(&unpacked.signal2, &signal2, sizeof(unpacked.signal2));
 }
 
-void test_exact_int64(void) {
+void test_exact_integers(void) {
     const uint64_t count = UINT64_MAX - 1;
     const int64_t ticks = -INT64_C(9007199254740993);
+    const uint64_t number = UINT64_C(9007199254740993); /* 2^53 + 1 */
+    const uint32_t index = 16777217u; /* 2^24 + 1 */
 
-    TEST_ASSERT_TRUE(exact_int64_counter_count_encode(
-        exact_int64_counter_count_decode(count)) == count);
-    TEST_ASSERT_TRUE(exact_int64_position_ticks_encode(
-        exact_int64_position_ticks_decode(ticks)) == ticks);
-    TEST_ASSERT_TRUE(exact_int64_counter_count_is_in_phys_range(count));
-    TEST_ASSERT_FALSE(exact_int64_counter_count_is_in_phys_range(UINT64_MAX));
+    TEST_ASSERT_TRUE(exact_integers_counter_count_encode(
+        exact_integers_counter_count_decode(count)) == count);
+    TEST_ASSERT_TRUE(exact_integers_position_ticks_encode(
+        exact_integers_position_ticks_decode(ticks)) == ticks);
+    TEST_ASSERT_TRUE(exact_integers_sequence_number_encode(
+        exact_integers_sequence_number_decode(number)) == number);
+    TEST_ASSERT_TRUE(exact_float_sample_index_encode(
+        exact_float_sample_index_decode(index)) == index);
+    TEST_ASSERT_TRUE(exact_integers_counter_count_is_in_phys_range(count));
+    TEST_ASSERT_FALSE(exact_integers_counter_count_is_in_phys_range(UINT64_MAX));
+
+    /* The C argument can hold more than the 25 CAN bits. */
+    TEST_ASSERT_FALSE(exact_float_sample_index_is_in_phys_range(33554432u));
+    TEST_ASSERT_EQUAL_UINT32(33554431u, exact_float_sample_index_encode(UINT32_MAX));
 
     /* A scaled signal still needs floating point and rounding. */
-    TEST_ASSERT_EQUAL_DOUBLE(2.5, exact_int64_distance_length_decode(3));
-    TEST_ASSERT_TRUE(exact_int64_distance_length_encode(2.25) == 3);
+    TEST_ASSERT_EQUAL_DOUBLE(2.5, exact_integers_distance_length_decode(3));
+    TEST_ASSERT_TRUE(exact_integers_distance_length_encode(2.25) == 3);
 }
 
 void test_signed_message64(void) {

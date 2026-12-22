@@ -6055,6 +6055,32 @@ BO_ 287 Message01: 1 Vector__XXX
 
         self.assert_dbc_dump(db, filename)
 
+    def test_float16_dbc(self):
+        filename = 'tests/files/dbc/floating_point_16.dbc'
+        db = cantools.database.load_file(filename)
+
+        message = db.get_message_by_frame_id(1024)
+        self.assertEqual([(signal.is_float, signal.length) for signal in message.signals],
+                         3 * [(True, 16)])
+
+        decoded_message = {'Signal1': 1.5, 'Signal2': -2.0, 'Signal3': 0.25}
+        encoded_message = b'\x00\x3e\x00\x80\x01\x38\x00\x00'
+        self.assertEqual(message.encode(decoded_message), encoded_message)
+        self.assertEqual(message.decode(encoded_message), decoded_message)
+
+        # DBC has no type for 16 bits floats, they are floats (type 1)
+        # of that length.
+        dumped = db.as_dbc_string()
+        for name in decoded_message:
+            self.assertIn(f'SIG_VALTYPE_ 1024 {name} : 1;', dumped)
+        self.assert_dbc_dump(db, filename)
+
+        # Also if they come from another format.
+        kcd_db = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+        reloaded = cantools.database.load_string(kcd_db.as_dbc_string(), 'dbc')
+        self.assertEqual(reloaded.decode_message(1024, encoded_message),
+                         decoded_message)
+
     def test_signed_dbc(self):
         db = cantools.database.load_file('tests/files/dbc/signed.dbc')
 

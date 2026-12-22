@@ -7119,6 +7119,14 @@ BO_ 287 Message01: 1 Vector__XXX
         db = arxml.load_string(xml.replace('<ELEMENTS>', '<ELEMENTS>' + siblings, 1))
         self.assertEqual([m.name for m in db.messages], [m.name for m in reference.messages])
 
+    def test_arxml_invalid_reference_base(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        for tag, value in (('SHORT-LABEL', 'ConstantBase'), ('PACKAGE-REF', '/Constants')):
+            for replacement in ('', f'<{tag}/>', f'<{tag}>  </{tag}>'):
+                with self.subTest(tag=tag, replacement=replacement), self.assertRaisesRegex(
+                        ParseError, tag):
+                    arxml.load_string(re.sub(f'<{tag}[^>]*>{value}</{tag}>', replacement, xml, count=1))
+
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(

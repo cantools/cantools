@@ -2141,15 +2141,17 @@ class SystemLoader:
 
             # handle reference bases (for relative references)
             if elem.tag == f'{{{self.xml_namespace}}}REFERENCE-BASE':
-                refbase_name = elem.find('./ns:SHORT-LABEL',
-                                         self._xml_namespaces).text.strip()
-                refbase_path = elem.find('./ns:PACKAGE-REF',
-                                         self._xml_namespaces).text.strip()
+                refbase_name = self._require_unique_arxml_child_text(
+                    elem, 'SHORT-LABEL').strip()
+                refbase_path = self._require_unique_arxml_child_text(
+                    elem, 'PACKAGE-REF').strip()
 
-                is_default = elem.find('./ns:IS-DEFAULT', self._xml_namespaces)
-
-                if is_default is not None:
-                    is_default = (is_default.text.strip().lower() == "true")
+                is_default_elem = elem.find('./ns:IS-DEFAULT', self._xml_namespaces)
+                is_default = (
+                    is_default_elem is not None
+                    and is_default_elem.text is not None
+                    and is_default_elem.text.strip().lower() == "true"
+                )
 
                 current_default_refbase_path = \
                     self._package_default_refbase_path.get(cur_package_path)
@@ -2162,10 +2164,12 @@ class SystemLoader:
                     self._package_default_refbase_path[cur_package_path] = \
                         refbase_path
 
-                is_global = elem.find('./ns:IS-GLOBAL', self._xml_namespaces)
-
-                if is_global is not None:
-                    is_global = (is_global.text.strip().lower() == "true")
+                is_global_elem = elem.find('./ns:IS-GLOBAL', self._xml_namespaces)
+                is_global = (
+                    is_global_elem is not None
+                    and is_global_elem.text is not None
+                    and is_global_elem.text.strip().lower() == "true"
+                )
 
                 if is_global:
                     raise NotImplementedError(f'Non-canonical relative references are '

@@ -1470,6 +1470,7 @@ BATTERY_VT(
             'vehicle',
             'open_actuator',
             'floating_point',
+            'floating_point_16',
             'floating_point_use_float',
             'no_signals',
             'choices',

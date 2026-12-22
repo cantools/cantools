@@ -17,6 +17,8 @@ execute_process(COMMAND cantools generate_c_source ../files/dbc/multiplex_2.dbc
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source ../files/dbc/floating_point.dbc 
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+execute_process(COMMAND cantools generate_c_source ../files/dbc/floating_point_16.dbc
+                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source ../files/dbc/no_signals.dbc 
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source ../files/dbc/choices.dbc 
@@ -59,6 +61,7 @@ set(SOURCES
     multiplex.c
     multiplex_2.c
     floating_point.c
+    floating_point_16.c
     no_signals.c
     signed.c
     min_max_only_6_0.c

@@ -8,6 +8,7 @@
 #include "multiplex.h"
 #include "multiplex_2.h"
 #include "floating_point.h"
+#include "floating_point_16.h"
 #include "no_signals.h"
 #include "signed.h"
 #include "my_database_name.h"
@@ -385,6 +386,31 @@ void test_floating_point_message2(void) {
 
     TEST_ASSERT_EQUAL_MEMORY(&unpacked.signal1, &signal1, sizeof(unpacked.signal1));
     TEST_ASSERT_EQUAL_MEMORY(&unpacked.signal2, &signal2, sizeof(unpacked.signal2));
+}
+
+void test_floating_point_16_message1(void) {
+    struct floating_point_16_message1_t unpacked;
+    uint8_t buf[8];
+
+    /* An ordinary, the largest and the smallest positive value. */
+    unpacked.signal1 = -2.5f;
+    unpacked.signal2 = 65504.0f;
+    unpacked.signal3 = 1.0f / 16777216.0f;
+
+    memset(&buf[0], 0, sizeof(buf));
+    TEST_ASSERT_EQUAL(floating_point_16_message1_pack(&buf[0],
+                                                      &unpacked,
+                                                      sizeof(buf)), 8);
+    TEST_ASSERT_EQUAL_MEMORY(&buf[0],
+                             "\x00\xc1\xfe\xf7\x00\x00\x01\x00",
+                             sizeof(buf));
+    memset(&unpacked, 0, sizeof(unpacked));
+    TEST_ASSERT_EQUAL(floating_point_16_message1_unpack(&unpacked,
+                                                        &buf[0],
+                                                        sizeof(buf)), 0);
+    TEST_ASSERT_TRUE(unpacked.signal1 == -2.5f);
+    TEST_ASSERT_TRUE(unpacked.signal2 == 65504.0f);
+    TEST_ASSERT_TRUE(unpacked.signal3 == 1.0f / 16777216.0f);
 }
 
 void test_signed_message64(void) {

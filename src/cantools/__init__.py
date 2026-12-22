@@ -2,6 +2,7 @@ __all__ = ["Error", "__author__", "__version__", "database", "j1939", "logreader
 
 import argparse
 import importlib
+import io
 import logging
 import os
 import pathlib
@@ -104,6 +105,12 @@ def _main():
             _load_subparser(subparser_name, subparsers)
 
     args = parser.parse_args()
+
+    # Units, comments and choices may contain characters which the
+    # encoding of a redirected output does not have, e.g. the "µ" on a
+    # Japanese Windows. Escape these instead of aborting half way.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors='backslashreplace')
 
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)

@@ -1,4 +1,5 @@
 import functools
+import io
 import os
 import re
 import sys
@@ -436,6 +437,40 @@ IO_DEBUG(
             cantools._main()
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
+
+    def test_decode_unit_not_in_output_encoding(self):
+        """A unit which the output encoding lacks does not stop the decoding.
+
+        """
+        dbc = (
+            'VERSION ""\n\nNS_ :\n\nBS_:\n\nBU_: N\n\n'
+            'BO_ 1 M: 8 N\n'
+            ' SG_ Gap : 0|16@1+ (1,0) [0|0] "µm" N\n\n'
+            'BO_ 2 K: 8 N\n'
+            ' SG_ Speed : 0|16@1+ (1,0) [0|0] "km/h" N\n')
+        input_data = (
+            '  vcan0  001   [8]  10 00 00 00 00 00 00 00\n'
+            '  vcan0  002   [8]  20 00 00 00 00 00 00 00\n')
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            infile = Path(tmpdir) / 'unit.dbc'
+            infile.write_text(dbc, encoding='utf-8')
+            argv = ['cantools', 'decode', '-e', 'utf-8', '-s', str(infile)]
+
+            for encoding, unit in [('cp932', '\\xb5m'), ('utf-8', 'µm')]:
+                with self.subTest(encoding=encoding):
+                    raw = io.BytesIO()
+                    stdout = io.TextIOWrapper(raw, encoding=encoding)
+
+                    with patch('sys.stdin', StringIO(input_data)), \
+                         patch('sys.stdout', stdout), \
+                         patch('sys.argv', argv):
+                        cantools._main()
+
+                    stdout.flush()
+                    output = raw.getvalue().decode(encoding)
+                    self.assertIn(f'Gap: 16 {unit}', output)
+                    self.assertIn('Speed: 32 km/h', output)
 
     def test_single_line_decode(self):
         argv = [

@@ -11,6 +11,7 @@ import timeit
 import unittest.mock
 import warnings
 from collections import OrderedDict, namedtuple
+from copy import deepcopy
 from io import StringIO
 from itertools import product
 from pathlib import Path
@@ -6526,6 +6527,10 @@ BO_ 287 Message01: 1 Vector__XXX
             '/ISignalIPdu/multiplexed_message_static',
         ])
 
+        selector = mux_message.get_signal_by_name('MultiplexedMessage_selector1')
+        self.assertEqual(selector.raw_invalid, 7)
+        self.assertEqual(selector.invalid, 7)
+
         mux_signal_static = mux_message.signals[0]
         self.assertEqual(mux_signal_static.name, 'MultiplexedStatic')
         self.assertEqual(mux_signal_static.start, 0)
@@ -7003,6 +7008,32 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertTrue(msg_without_pdu.dbc is None)
         self.assertTrue(msg_without_pdu.autosar is not None)
 
+    def test_arxml_multiple_contained_multiplexers(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        elements = root.find('.//{*}MULTIPLEXED-I-PDU/..')
+        second = deepcopy(elements.find('{*}MULTIPLEXED-I-PDU'))
+        second.find('{*}SHORT-NAME').text = 'second_mux'
+        second.find('.//{*}HEADER-ID-SHORT-HEADER').text = '42'
+        elements.append(second)
+
+        triggerings = root.find('.//{*}PDU-TRIGGERINGS')
+        trigger = deepcopy(triggerings.find(
+            "{*}PDU-TRIGGERING[{*}SHORT-NAME='multiplexed_triggering']"))
+        trigger.find('{*}SHORT-NAME').text = 'second_trigger'
+        trigger.find('{*}I-PDU-REF').text = '/MultiplexedIPdu/second_mux'
+        triggerings.append(trigger)
+        refs = root.find('.//{*}CONTAINED-PDU-TRIGGERING-REFS')
+        ref = deepcopy(refs[-1])
+        ref.text = '/Cluster/Cluster0/Pch0/second_trigger'
+        refs.append(ref)
+
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        container = db.get_message_by_name('OneToContainThemAll')
+        selectors = [sig.name for msg in container.contained_messages
+                     for sig in msg.signals if sig.is_multiplexer]
+        self.assertEqual(selectors, ['OneToContainThemAll_selector1',
+                                     'OneToContainThemAll_selector2'])
+
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(
@@ -7324,6 +7355,24 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(
             str(cm.exception),
             'ARXML: "No XML namespace specified or illegal root tag name \'{http://autosar.org/schema/r4.0}NOT-AUTOSAR\'"')
+
+    def test_system_arxml_opaque_endianness(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        db = cantools.database.load_string(
+            xml.replace('MOST-SIGNIFICANT-BYTE-FIRST', 'OPAQUE', 1), 'arxml')
+        self.assertEqual(
+            db.get_message_by_name('Message1').get_signal_by_name('signal1').byte_order,
+            'big_endian')
+
+    def test_ecu_extract_opaque_endianness(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        reference = cantools.database.load_string(xml, 'arxml')
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = cantools.database.load_string(
+                xml.replace('BIG_ENDIAN', 'OPAQUE', 1), 'arxml')
+        self.assertIn("'OPAQUE'", logs.output[0])
+        self.assertEqual([(s.name, s.byte_order) for m in db.messages for s in m.signals],
+                         [(s.name, s.byte_order) for m in reference.messages for s in m.signals])
 
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()

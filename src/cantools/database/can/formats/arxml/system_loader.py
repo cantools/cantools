@@ -1113,7 +1113,7 @@ class SystemLoader:
 
         if is_multiplexed:
             # multiplexed signals
-            pdu_signals, cycle_time, child_pdu_paths = \
+            next_selector_idx, pdu_signals, cycle_time, child_pdu_paths = \
                 self._load_multiplexed_pdu(pdu, frame_name, next_selector_idx)
             signals.extend(pdu_signals)
 
@@ -1230,11 +1230,11 @@ class SystemLoader:
             if dynalt_selector_signals[0].choices is not None:
                 selector_signal_choices.update(dynalt_selector_signals[0].choices)
 
-            if dynalt_selector_signals[0].invalid is not None:
+            if dynalt_selector_signals[0].raw_invalid is not None:
                 # TODO: this may lead to undefined behaviour if
                 # multiple PDU define the choices of their selector
                 # signals differently (who does this?)
-                selector_signal.invalid = dynalt_selector_signals[0].invalid
+                selector_signal.raw_invalid = dynalt_selector_signals[0].raw_invalid
 
             dynalt_signals.remove(dynalt_selector_signals[0])
 
@@ -1306,7 +1306,7 @@ class SystemLoader:
             child_pdu_paths.extend(static_child_pdu_paths)
             signals.extend(static_signals)
 
-        return signals, cycle_time, child_pdu_paths
+        return next_selector_idx, signals, cycle_time, child_pdu_paths
 
     def _load_pdu_signals(self, pdu):
         signals = []
@@ -1724,7 +1724,7 @@ class SystemLoader:
                                          'PACKING-BYTE-ORDER')
 
         if packing_byte_order is not None \
-           and packing_byte_order.text == 'MOST-SIGNIFICANT-BYTE-FIRST':
+           and packing_byte_order.text in ('MOST-SIGNIFICANT-BYTE-FIRST', 'OPAQUE'):
             return 'big_endian'
         else:
             return 'little_endian'

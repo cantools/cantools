@@ -4666,6 +4666,51 @@ SG_MUL_VAL_ 100 B Inner 3-3;
         self.assertEqual(dumped_msg.signals[2].multiplexer_ids, None)
         self.assertEqual(dumped_msg.signals[2].is_multiplexer, False)
 
+    def test_sym_signal_in_several_mux_sections(self):
+        """A signal listed with the same definition in the section of each
+        of its multiplexer ids is loaded as one signal with all of these
+        ids.
+
+        """
+
+        def load(*sections):
+            return cantools.database.load_string(
+                'FormatVersion=6.0 // Do not edit this line!\n'
+                'Title="Test"\n'
+                '{SIGNALS}\n'
+                'Sig=Speed unsigned 8 /f:0.5\n'
+                'Sig=Temp unsigned 8\n'
+                '{SENDRECEIVE}\n'
+                + '\n'.join('[Message1]\n'
+                            + ('ID=100h\n' if i == 1 else '')
+                            + f'Len=3\nMux=Page 0,8 {i}h\n{section}\n'
+                            for i, section in enumerate(sections, 1)),
+                database_format='sym')
+
+        def ids(message, name):
+            return [signal.multiplexer_ids
+                    for signal in message.signals
+                    if signal.name == name]
+
+        db = load('Sig=Speed 8\nSig=Temp 16', 'Sig=Speed 8')
+        message = db.messages[0]
+        self.assertEqual(ids(message, 'Speed'), [[1, 2]])
+        self.assertEqual(ids(message, 'Temp'), [[1]])
+        self.assertEqual(message.signal_tree,
+                         [{'Page': {1: ['Speed', 'Temp'], 2: ['Speed']}}])
+        self.assertEqual(message.decode(b'\x02\x0a\x00'),
+                         {'Page': 2, 'Speed': 5.0})
+
+        # The signal keeps its name and ids in the other formats.
+        for database_format in ['dbc', 'kcd', 'sym']:
+            dumped = getattr(db, f'as_{database_format}_string')()
+            loaded = cantools.database.load_string(dumped, database_format)
+            self.assertEqual(ids(loaded.messages[0], 'Speed'), [[1, 2]])
+
+        # Different definitions stay separate signals.
+        message = load('Sig=Speed 8', 'Sig=Speed 16').messages[0]
+        self.assertEqual(ids(message, 'Speed'), [[1], [2]])
+
     def test_multiplex_sym_dump(self):
         db = cantools.database.load_file('tests/files/sym/test_multiplex_dump.sym')
         dumped_db = cantools.database.load_string(db.as_sym_string())

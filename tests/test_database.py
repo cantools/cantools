@@ -5726,6 +5726,32 @@ BO_ 287 Message01: 1 Vector__XXX
 
         self.assertNotIn('fd="false"', kcd_string)
 
+    def test_as_kcd_string_nested_multiplexer(self):
+        for filename, message_name, signal_name in [
+                ('issue_184_extended_mux_cascaded.dbc',
+                 'ext_MUX_cascaded', 'muxed_A_2_MUX_B'),
+                ('multiplex_2.dbc', 'Extended', 'S1'),
+        ]:
+            with self.subTest(filename=filename):
+                db = cantools.database.load_file(f'tests/files/dbc/{filename}')
+
+                with self.assertRaises(ValueError) as context:
+                    db.as_kcd_string()
+
+                self.assertEqual(
+                    str(context.exception),
+                    f"Signal '{signal_name}' in message '{message_name}' is a "
+                    "multiplexed multiplexer, which cannot be written to KCD.")
+
+    def test_as_kcd_string_independent_multiplexers(self):
+        # Several multiplexers side by side are still written.
+        db = cantools.database.load_file(
+            'tests/files/dbc/issue_184_extended_mux_independent_multiplexors.dbc')
+
+        reloaded = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+        self.assertEqual(reloaded.messages[0].signal_tree,
+                         db.messages[0].signal_tree)
+
     def test_as_kcd_string_signal_in_several_mux_groups(self):
         """A signal multiplexed under several ids is written to the
         MuxGroup of each id and keeps all of them in a KCD round trip.

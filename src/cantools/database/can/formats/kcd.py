@@ -484,6 +484,14 @@ def _dump_nodes(nodes, messages, node_refs, parent):
 def _dump_messages(messages, node_refs, parent, sort_signals):
     bus = SubElement(parent, 'Bus', name='Bus')
 
+    # A MuxGroup contains plain signals only, so a multiplexer which is
+    # itself multiplexed would load back as overlapping signals.
+    for message in messages:
+        for signal in message.signals:
+            if signal.is_multiplexer and signal.multiplexer_ids is not None:
+                raise ValueError(f"Signal '{signal.name}' in message '{message.name}' is a "
+                                 "multiplexed multiplexer, which cannot be written to KCD.")
+
     for message in messages:
         _dump_message(message, bus, node_refs, sort_signals)
 

@@ -2,6 +2,7 @@ import struct
 import time
 import unittest
 from queue import Empty, Queue
+from unittest.mock import Mock
 
 import can
 from parameterized import parameterized
@@ -139,6 +140,37 @@ class CanToolsTesterTest(unittest.TestCase):
         can_bus.wait_for_periodic_stop()
 
         tester.stop()
+
+    def test_start_periodic_message_twice(self):
+        """Test that a periodic message that is already being sent is not
+        sent by a second task.
+
+        """
+
+        tester, can_bus = setup_tester('Node2')
+
+        tester.start()
+        tester.enable('PeriodicMessage1')
+        tester.start()
+        tester.stop()
+
+        # Every task that was started has been stopped again.
+        self.assertEqual(can_bus._periodic_stop_queue.qsize(),
+                         can_bus._periodic_queue.qsize())
+
+    def test_start_after_task_stopped_on_bus(self):
+        """Test that a periodic message can be started again if its task was
+        stopped on the bus.
+
+        """
+
+        tester, can_bus = setup_tester('Node2')
+
+        tester.start()
+        can_bus.stop = Mock(side_effect=can.CanOperationError)
+        tester.start()
+
+        self.assertEqual(can_bus._periodic_queue.qsize(), 2)
 
     def test_expect(self):
         """Test the expect method.

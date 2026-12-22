@@ -238,6 +238,12 @@ class Message(UserDict):
         if not self.enabled:
             return
 
+        try:
+            self.send_periodic_stop()
+        except can.CanError:
+            # The task may already have been stopped on the bus.
+            pass
+
         self._periodic_task = self._can_bus.send_periodic(
             self._can_message,
             self.database.cycle_time / 1000.0)

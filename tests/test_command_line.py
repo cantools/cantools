@@ -54,11 +54,6 @@ def remove_date_time(string):
     return re.sub(r'.*This.* file was generated.*', '', string)
 
 
-def read_file(filename):
-    with open(filename) as fin:
-        return remove_date_time(fin.read())
-
-
 def read_utf8_file(filename):
     """Reference files are encoded with UTF-8.
 
@@ -73,7 +68,7 @@ class CanToolsCommandLineTest(unittest.TestCase):
 
     def assert_files_equal(self, actual, expected):
         # open(expected, 'w').write(read_utf8_file(actual))
-        self.assertEqual(read_file(actual), read_utf8_file(expected))
+        self.assertEqual(read_utf8_file(actual), read_utf8_file(expected))
 
     def test_decode(self):
         argv = ['cantools', 'decode', 'tests/files/dbc/socialledge.dbc']
@@ -1515,6 +1510,38 @@ BATTERY_VT(
                     self.assertIn('More / * / text', header)
                     self.assertIn('Signal * / followed by / *', header)
                     self.assertIn('overlapping / * / sequence', header)
+
+    def test_generate_c_source_non_ascii_comments(self):
+        """The generated files are UTF-8, whatever the locale encoding is.
+
+        """
+        comment = 'Accélération in m/s², gap in µm, モータ温度'
+        dbc = (
+            'VERSION ""\n\nNS_ :\n\nBS_:\n\nBU_: N\n\n'
+            'BO_ 1 M: 8 N\n'
+            ' SG_ S : 0|16@1+ (0.1,0) [0|100] "°C" N\n\n'
+            f'CM_ SG_ 1 S "{comment}";\n')
+
+        with tempfile.TemporaryDirectory() as _tmpdir:
+            tmpdir = Path(_tmpdir)
+            infile = tmpdir / 'non_ascii.dbc'
+            infile.write_text(dbc, encoding='utf-8')
+
+            argv = [
+                'cantools',
+                'generate_c_source',
+                '-e', 'utf-8',
+                '--generate-fuzzer',
+                '-o', str(tmpdir),
+                str(infile),
+            ]
+
+            with patch('sys.argv', argv):
+                cantools._main()
+
+            header = (tmpdir / 'non_ascii.h').read_text(encoding='utf-8')
+            self.assertIn(comment, header)
+            self.assertIn('(0..100 °C)', header)
 
     def test_generate_c_source_c_keyword_signal_names(self):
         database = cantools.database.load_file(

@@ -411,6 +411,19 @@ void test_floating_point_16_message1(void) {
     TEST_ASSERT_TRUE(unpacked.signal1 == -2.5f);
     TEST_ASSERT_TRUE(unpacked.signal2 == 65504.0f);
     TEST_ASSERT_TRUE(unpacked.signal3 == 1.0f / 16777216.0f);
+
+    /* The payload of a NaN is kept. */
+    TEST_ASSERT_EQUAL(floating_point_16_message1_unpack(&unpacked,
+                                                        (const uint8_t *)"\x01\x7e\x00\x00\x00\x00\x00\x00",
+                                                        sizeof(buf)), 0);
+    TEST_ASSERT_TRUE(unpacked.signal1 != unpacked.signal1);
+    memset(&buf[0], 0, sizeof(buf));
+    TEST_ASSERT_EQUAL(floating_point_16_message1_pack(&buf[0],
+                                                      &unpacked,
+                                                      sizeof(buf)), 8);
+    TEST_ASSERT_EQUAL_MEMORY(&buf[0],
+                             "\x01\x7e\x00\x00\x00\x00\x00\x00",
+                             sizeof(buf));
 }
 
 void test_signed_message64(void) {

@@ -43,8 +43,9 @@ static inline uint16_t pack_float16(float value)
     bits &= 0x7fffffffu;
 
     if (bits > 0x7f800000u) {
-        /* Not a number. */
-        bits = 0x7e00u;
+        /* Not a number. Keep the payload, but not as infinity. */
+        bits = (bits >> 13) & 0x3ffu;
+        bits |= (bits != 0u) ? 0x7c00u : 0x7c01u;
     } else if (bits >= 0x477ff000u) {
         /* Infinity, or too large. */
         bits = 0x7c00u;

@@ -5708,6 +5708,39 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(kcd.get_message_by_name('Msg1').senders,
                          ['ECU', 'Peripherals'])
 
+    def test_as_kcd_string_buses(self):
+        """Every bus is written with its name, baudrate and messages.
+
+        """
+
+        db = cantools.database.load_file('tests/files/kcd/the_homer.kcd')
+        kcd_string = db.as_kcd_string()
+        kcd_db = cantools.database.load_string(kcd_string, 'kcd')
+
+        self.assertEqual([(bus.name, bus.baudrate) for bus in kcd_db.buses],
+                         [('Motor', 500000),
+                          ('Instrumentation', 125000),
+                          ('Comfort', 125000)])
+        self.assertEqual([(m.name, m.bus_name) for m in kcd_db.messages],
+                         [(m.name, m.bus_name) for m in db.messages])
+        self.assertIn('<Bus name="Motor">', kcd_string)
+
+    def test_as_kcd_string_messages_without_bus(self):
+        """Messages that do not belong to a bus are written to a bus
+        with a default name.
+
+        """
+
+        db = cantools.database.load_file('tests/files/kcd/tester.kcd')
+        bus_message_names = [message.name for message in db.messages]
+        db.add_dbc_string('BO_ 1 NoBus: 8 Vector__XXX\n')
+        kcd_db = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+
+        self.assertEqual([bus.name for bus in kcd_db.buses], ['Bus1', 'Bus'])
+        self.assertEqual({m.name: m.bus_name for m in kcd_db.messages},
+                         {**dict.fromkeys(bus_message_names, 'Bus1'),
+                          'NoBus': 'Bus'})
+
     def test_as_kcd_string_fd(self):
         """CAN FD messages are written with fd="true" and stay CAN FD
         in a KCD round trip.
@@ -8922,7 +8955,7 @@ BO_ 287 Message01: 1 Vector__XXX
         ('dbc', 'sig_groups.dbc'),
         ('dbc', 'vehicle.dbc'),
         ('kcd', 'vehicle.kcd'),
-        # ('kcd', 'tester.kcd'),  # TODO: fix bus name
+        ('kcd', 'tester.kcd'),
         ('sym', 'multiplexed_variables.sym'),
         ('sym', 'receive-6.0.sym'),
         ('sym', 'send-6.0.sym'),

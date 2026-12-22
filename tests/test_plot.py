@@ -1697,6 +1697,69 @@ Failed to parse line: 'invalid syntax'
             self.assertListEqual(plt.mock_calls, expected_calls)
             self.assertEqual(stdout.getvalue(), expected_output)
 
+    def test_start_stop_line_numbers(self):
+        input_data = """\
+ (000.000000)  vcan0  00000343   [8]  B0 04 B0 04 B0 04 D4 04
+ (001.001765)  vcan0  00000343   [8]  97 04 BB 04 9E 04 90 04
+ (001.001900)  vcan0  00000343   [8]  75 04 84 04 75 04 6E 04
+ (001.001869)  vcan0  00000343   [8]  65 04 57 04 65 04 49 04
+ (001.001829)  vcan0  00000343   [8]  4B 04 3C 04 2E 04 3C 04
+ (001.001770)  vcan0  00000343   [8]  20 04 20 04 19 04 FC 03
+"""
+        ys_whlspeed_fl = [18.75, 18.359375, 17.828125, 17.578125, 17.171875, 16.5]
+
+        for option in ['--line-numbers', '--show-invalid-syntax', '--show-errors']:
+            for start, stop in [(3, None), (None, 4), (2, 5)]:
+                argv = ['cantools', 'plot', option]
+                if start is not None:
+                    argv += ['--start', str(start)]
+                if stop is not None:
+                    argv += ['--stop', str(stop)]
+                argv += [self.DBC_FILE, '*FL']
+
+                xs = list(range(start or 1, (stop or 6) + 1))
+                ys = [ys_whlspeed_fl[x - 1] for x in xs]
+
+                expected_calls = [
+                    mock.call.subplot(1,1,1, sharex=None),
+                    mock.call.subplot().plot(xs, ys, '', label='BREMSE_33.whlspeed_FL [m/s]'),
+                    mock.call.subplot().set(ylabel='*FL'),
+                    mock.call.subplot().set_xlabel(self.XLABEL_LINE_NUMBER),
+                    mock.call.show(),
+                ]
+
+                with self.subTest(argv=argv), mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.argv', argv), PyplotMock() as plt:
+                    cantools._main()
+                    self.assertListEqual(plt.mock_calls, expected_calls)
+
+    def test_start_stop_invalid_syntax(self):
+        argv = ['cantools', 'plot', '--show-invalid-syntax', '--start', '3', '--stop', '5', self.DBC_FILE, '*FL']
+        input_data = """\
+before 1
+  vcan0  00000343   [8]  B0 04 B0 04 B0 04 D4 04
+  vcan0  00000343   [8]  97 04 BB 04 9E 04 90 04
+shown 4
+  vcan0  00000343   [8]  75 04 84 04 75 04 6E 04
+after 6
+  vcan0  00000343   [8]  65 04 57 04 65 04 49 04
+"""
+
+        expected_calls = [
+            mock.call.subplot(1,1,1, sharex=None),
+            mock.call.subplot().plot([3, 5], [18.359375, 17.828125], '', label='BREMSE_33.whlspeed_FL [m/s]'),
+            mock.call.subplot().axvline(4, color=self.COLOR_INVALID_SYNTAX, linewidth=self.ERROR_LINEWIDTH, label='invalid syntax (1)'),
+            mock.call.subplot().set(ylabel='*FL'),
+            mock.call.subplot().set_xlabel(self.XLABEL_LINE_NUMBER),
+            mock.call.show(),
+        ]
+
+        stdout = StringIO()
+
+        with mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.stdout', stdout), mock.patch('sys.argv', argv), PyplotMock() as plt:
+            cantools._main()
+            self.assertListEqual(plt.mock_calls, expected_calls)
+            self.assertEqual(stdout.getvalue(), "Failed to parse line: 'shown 4'\n")
+
     def test_start_stop_relative(self):
         argv = ['cantools', 'plot', '--start', '86400', '--stop', '2 days', '--break-time', '-1', self.DBC_FILE, '*FL']
         input_data = """\

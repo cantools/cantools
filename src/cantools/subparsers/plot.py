@@ -136,6 +136,10 @@ class TimestampParser:
         self.first_timestamp = None
         self.args = args
 
+    def use_line_numbers(self):
+        self.use_timestamp = False
+        self.init_start_stop(None)
+
     def init_start_stop(self, x0):
         if self.use_timestamp and self.relative:
             parse = self.parse_user_input_relative_time
@@ -292,6 +296,17 @@ class TimestampParser:
         else:
             return linenumber
 
+    def is_ignored_line(self, linenumber):
+        '''
+        Whether --start or --stop exclude a line which could not be parsed.
+        This is unknown if timestamps are used.
+        '''
+        if self.use_timestamp is not False:
+            return False
+
+        return ((self.args.start is not None and linenumber < self.args.start)
+                or (self.args.stop is not None and linenumber > self.args.stop))
+
     def parse_absolute_timestamp(self, timestamp):
         return _parse_candump_date(timestamp)
 
@@ -348,11 +363,9 @@ def _do_decode(args):
                                strict=not args.no_strict)
     re_format = None
     timestamp_parser = TimestampParser(args)
-    if args.show_invalid_syntax:
-        # we cannot use a timestamp if we have failed to parse the line
-        timestamp_parser.use_timestamp = False
-    if args.line_numbers:
-        timestamp_parser.use_timestamp = False
+    # we cannot use a timestamp if we have failed to parse the line
+    if args.line_numbers or args.show_invalid_syntax:
+        timestamp_parser.use_line_numbers()
 
     if args.style is not None:
         plt.style.use(args.style)
@@ -400,7 +413,7 @@ def _do_decode(args):
             plotter.add_msg(timestamp, frame_id, data)
         elif RE_DECODE.match(line):
             continue
-        else:
+        elif not timestamp_parser.is_ignored_line(line_number):
             plotter.failed_to_parse_line(line_number, line)
 
         line_number += 1

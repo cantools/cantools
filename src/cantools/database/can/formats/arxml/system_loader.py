@@ -223,13 +223,6 @@ class SystemLoader:
 
                     variant = variants[0]
 
-                    # version of the CAN standard
-                    proto_version = \
-                        self._get_unique_arxml_child(variant,
-                                                     'PROTOCOL-VERSION')
-                    if proto_version is not None:
-                        proto_version = proto_version.text
-
                     # base signaling rate
                     baudrate = self._get_unique_arxml_child(variant, 'BAUDRATE')
                     if baudrate is not None:
@@ -252,13 +245,6 @@ class SystemLoader:
                         self._get_unique_arxml_child(can_cluster,
                                                      'SHORT-NAME').text
                     comments = self._load_comments(can_cluster)
-
-                    # version of the CAN standard
-                    proto_version = \
-                        self._get_unique_arxml_child(can_cluster,
-                                                     'PROTOCOL-VERSION')
-                    if proto_version is not None:
-                        proto_version = proto_version.text
 
                     # base signaling rate
                     baudrate = self._get_unique_arxml_child(can_cluster,
@@ -1481,13 +1467,6 @@ class SystemLoader:
         comments = None
         receivers = []
 
-        if self.autosar_version_newer(4):
-            i_signal_spec = '&I-SIGNAL'
-        else:
-            i_signal_spec = '&SIGNAL'
-
-        i_signal = self._get_unique_arxml_child(i_signal_to_i_pdu_mapping,
-                                                i_signal_spec)
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
 
@@ -1541,15 +1520,6 @@ class SystemLoader:
         return signal
 
     def _load_signal_name(self, i_signal):
-        system_signal_name_elem = \
-            self._get_unique_arxml_child(i_signal,
-                                         [
-                                             '&SYSTEM-SIGNAL',
-                                             'SHORT-NAME'
-                                         ])
-        if system_signal_name_elem is not None and len(system_signal_name_elem):
-            return system_signal_name_elem.text
-
         return self._get_unique_arxml_child(i_signal, 'SHORT-NAME').text
 
     def _load_signal_start_position(self, i_signal_to_i_pdu_mapping):

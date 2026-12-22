@@ -36,6 +36,10 @@
 static inline uint16_t pack_float16(float value)
 {
     uint32_t bits;
+    uint32_t mantissa;
+    uint32_t shift;
+    uint32_t rest;
+    uint32_t half;
     uint16_t sign;
 
     memcpy(&bits, &value, sizeof(bits));
@@ -49,16 +53,25 @@ static inline uint16_t pack_float16(float value)
     } else if (bits >= 0x477ff000u) {
         /* Infinity, or too large. */
         bits = 0x7c00u;
-    } else if (bits < 0x38800000u) {
-        /* Subnormal. The least significant bit of 0.5f is 2^-24. */
-        memcpy(&value, &bits, sizeof(value));
-        value += 0.5f;
-        memcpy(&bits, &value, sizeof(bits));
-        bits -= 0x3f000000u;
-    } else {
-        /* Round to nearest, ties to even. */
+    } else if (bits >= 0x38800000u) {
+        /* Normal. Round to nearest, ties to even. */
         bits += 0xfffu + ((bits >> 13) & 1u);
         bits = (bits >> 13) - 0x1c000u;
+    } else if (bits > 0x33000000u) {
+        /* Subnormal, or the smallest normal after rounding. Round to
+           nearest, ties to even. */
+        mantissa = (bits & 0x7fffffu) | 0x800000u;
+        shift = 126u - (bits >> 23);
+        rest = mantissa & ((1u << shift) - 1u);
+        half = 1u << (shift - 1u);
+        bits = mantissa >> shift;
+
+        if ((rest > half) || ((rest == half) && ((bits & 1u) != 0u))) {
+            bits++;
+        }
+    } else {
+        /* Zero, or too small. */
+        bits = 0u;
     }
 
     return (uint16_t)(sign | bits);
@@ -83,6 +96,7 @@ static inline uint8_t pack_right_shift_u16(
 static inline float unpack_float16(uint16_t value)
 {
     uint32_t bits;
+    uint32_t exponent;
     float result;
 
     bits = (uint32_t)(value & 0x7fffu) << 13;
@@ -91,11 +105,18 @@ static inline float unpack_float16(uint16_t value)
         /* Infinity or not a number. */
         bits += 0x70000000u;
     } else if (bits >= 0x00800000u) {
+        /* Normal. */
         bits += 0x38000000u;
-    } else {
-        /* Zero or subnormal. */
-        result = (float)(value & 0x7fffu) / 16777216.0f;
-        memcpy(&bits, &result, sizeof(bits));
+    } else if (bits != 0u) {
+        /* Subnormal. Normalize the mantissa. */
+        exponent = 113u;
+
+        while ((bits & 0x00800000u) == 0u) {
+            bits <<= 1;
+            exponent--;
+        }
+
+        bits = (exponent << 23) | (bits & 0x007fffffu);
     }
 
     bits |= (uint32_t)(value & 0x8000u) << 16;

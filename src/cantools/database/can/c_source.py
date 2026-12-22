@@ -539,63 +539,84 @@ static inline {var_type} unpack_right_shift_u{length}(
 }}
 '''
 
-PACK_HELPER_FLOAT_FMT = '''\
-static inline {var_type} pack_float{length}(float value)
-{{
+PACK_HELPER_FLOAT16 = '''\
+static inline uint16_t pack_float16(float value)
+{
     uint32_t bits;
-    {var_type} sign;
+    uint32_t mantissa;
+    uint32_t shift;
+    uint32_t rest;
+    uint32_t half;
+    uint16_t sign;
 
     memcpy(&bits, &value, sizeof(bits));
-    sign = ({var_type})((bits >> 16) & 0x8000u);
+    sign = (uint16_t)((bits >> 16) & 0x8000u);
     bits &= 0x7fffffffu;
 
-    if (bits > 0x7f800000u) {{
+    if (bits > 0x7f800000u) {
         /* Not a number. Keep the payload, but not as infinity. */
         bits = (bits >> 13) & 0x3ffu;
         bits |= (bits != 0u) ? 0x7c00u : 0x7c01u;
-    }} else if (bits >= 0x477ff000u) {{
+    } else if (bits >= 0x477ff000u) {
         /* Infinity, or too large. */
         bits = 0x7c00u;
-    }} else if (bits < 0x38800000u) {{
-        /* Subnormal. The least significant bit of 0.5f is 2^-24. */
-        memcpy(&value, &bits, sizeof(value));
-        value += 0.5f;
-        memcpy(&bits, &value, sizeof(bits));
-        bits -= 0x3f000000u;
-    }} else {{
-        /* Round to nearest, ties to even. */
+    } else if (bits >= 0x38800000u) {
+        /* Normal. Round to nearest, ties to even. */
         bits += 0xfffu + ((bits >> 13) & 1u);
         bits = (bits >> 13) - 0x1c000u;
-    }}
+    } else if (bits > 0x33000000u) {
+        /* Subnormal, or the smallest normal after rounding. Round to
+           nearest, ties to even. */
+        mantissa = (bits & 0x7fffffu) | 0x800000u;
+        shift = 126u - (bits >> 23);
+        rest = mantissa & ((1u << shift) - 1u);
+        half = 1u << (shift - 1u);
+        bits = mantissa >> shift;
 
-    return ({var_type})(sign | bits);
-}}
+        if ((rest > half) || ((rest == half) && ((bits & 1u) != 0u))) {
+            bits++;
+        }
+    } else {
+        /* Zero, or too small. */
+        bits = 0u;
+    }
+
+    return (uint16_t)(sign | bits);
+}
 '''
 
-UNPACK_HELPER_FLOAT_FMT = '''\
-static inline float unpack_float{length}({var_type} value)
-{{
+UNPACK_HELPER_FLOAT16 = '''\
+static inline float unpack_float16(uint16_t value)
+{
     uint32_t bits;
+    uint32_t exponent;
     float result;
 
     bits = (uint32_t)(value & 0x7fffu) << 13;
 
-    if (bits >= 0x0f800000u) {{
+    if (bits >= 0x0f800000u) {
         /* Infinity or not a number. */
         bits += 0x70000000u;
-    }} else if (bits >= 0x00800000u) {{
+    } else if (bits >= 0x00800000u) {
+        /* Normal. */
         bits += 0x38000000u;
-    }} else {{
-        /* Zero or subnormal. */
-        result = (float)(value & 0x7fffu) / 16777216.0f;
-        memcpy(&bits, &result, sizeof(bits));
-    }}
+    } else if (bits != 0u) {
+        /* Subnormal. Normalize the mantissa. */
+        exponent = 113u;
+
+        while ((bits & 0x00800000u) == 0u) {
+            bits <<= 1;
+            exponent--;
+        }
+
+        bits = (exponent << 23) | (bits & 0x007fffffu);
+    }
 
     bits |= (uint32_t)(value & 0x8000u) << 16;
     memcpy(&result, &bits, sizeof(result));
 
     return result;
-}}
+}
 '''
 
 DEFINITION_PACK_FMT = '''\
@@ -781,7 +802,7 @@ class CodeGenSignal:
     @property
     def type_name(self) -> str:
         if self.signal.conversion.is_float:
-            if self.signal.length <= 32:
+            if self.signal.length in (16, 32):
                 type_name = 'float'
             else:
                 type_name = 'double'
@@ -1910,6 +1931,11 @@ def _generate_helpers_kind(kinds: set[THelperKind],
     helpers = []
 
     for shift_direction, length in sorted(kinds):
+        if shift_direction == 'float':
+            # Only 16 bits floating point numbers need a helper.
+            helpers.append(formats[shift_direction])
+            continue
+
         var_type = f'uint{length}_t'
         helper = formats[shift_direction].format(length=length,
                                                  var_type=var_type)
@@ -1920,11 +1946,11 @@ def _generate_helpers_kind(kinds: set[THelperKind],
 
 def _generate_helpers(kinds: tuple[set[THelperKind], set[THelperKind]]) -> str:
     pack_helpers = _generate_helpers_kind(kinds[0],
-                                          PACK_HELPER_FLOAT_FMT,
+                                          PACK_HELPER_FLOAT16,
                                           PACK_HELPER_LEFT_SHIFT_FMT,
                                           PACK_HELPER_RIGHT_SHIFT_FMT)
     unpack_helpers = _generate_helpers_kind(kinds[1],
-                                            UNPACK_HELPER_FLOAT_FMT,
+                                            UNPACK_HELPER_FLOAT16,
                                             UNPACK_HELPER_LEFT_SHIFT_FMT,
                                             UNPACK_HELPER_RIGHT_SHIFT_FMT)
     helpers = pack_helpers + unpack_helpers

@@ -426,6 +426,97 @@ void test_floating_point_16_message1(void) {
                              sizeof(buf));
 }
 
+static uint16_t pack_floating_point_16_signal1(float value)
+{
+    struct floating_point_16_message1_t unpacked;
+    uint8_t buf[8];
+
+    memset(&unpacked, 0, sizeof(unpacked));
+    unpacked.signal1 = value;
+    memset(&buf[0], 0, sizeof(buf));
+    TEST_ASSERT_EQUAL(floating_point_16_message1_pack(&buf[0],
+                                                      &unpacked,
+                                                      sizeof(buf)), 8);
+
+    return (uint16_t)(buf[0] | (buf[1] << 8));
+}
+
+static float unpack_floating_point_16_signal1(uint16_t value)
+{
+    struct floating_point_16_message1_t unpacked;
+    uint8_t buf[8];
+
+    memset(&buf[0], 0, sizeof(buf));
+    buf[0] = (uint8_t)value;
+    buf[1] = (uint8_t)(value >> 8);
+    TEST_ASSERT_EQUAL(floating_point_16_message1_unpack(&unpacked,
+                                                        &buf[0],
+                                                        sizeof(buf)), 0);
+
+    return unpacked.signal1;
+}
+
+static float float_from_bits(uint32_t bits)
+{
+    float value;
+
+    memcpy(&value, &bits, sizeof(value));
+
+    return value;
+}
+
+static uint32_t float_to_bits(float value)
+{
+    uint32_t bits;
+
+    memcpy(&bits, &value, sizeof(bits));
+
+    return bits;
+}
+
+void test_floating_point_16_rounding(void) {
+    /* Signed zeros and infinities. */
+    TEST_ASSERT_EQUAL_HEX16(0x0000, pack_floating_point_16_signal1(0.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x8000, pack_floating_point_16_signal1(-0.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x7c00, pack_floating_point_16_signal1(float_from_bits(0x7f800000u)));
+    TEST_ASSERT_EQUAL_HEX16(0xfc00, pack_floating_point_16_signal1(float_from_bits(0xff800000u)));
+    TEST_ASSERT_EQUAL_HEX32(0x80000000u, float_to_bits(unpack_floating_point_16_signal1(0x8000)));
+    TEST_ASSERT_EQUAL_HEX32(0x7f800000u, float_to_bits(unpack_floating_point_16_signal1(0x7c00)));
+    TEST_ASSERT_EQUAL_HEX32(0xff800000u, float_to_bits(unpack_floating_point_16_signal1(0xfc00)));
+
+    /* Overflow. 65520 is half way between 65504 and 65536. */
+    TEST_ASSERT_EQUAL_HEX16(0x7bff, pack_floating_point_16_signal1(65519.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x7c00, pack_floating_point_16_signal1(65520.0f));
+    TEST_ASSERT_EQUAL_HEX16(0xfc00, pack_floating_point_16_signal1(-1e6f));
+
+    /* Normal values, ties to even. */
+    TEST_ASSERT_EQUAL_HEX16(0x3c00, pack_floating_point_16_signal1(1.0f + 1.0f / 2048.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x3c02, pack_floating_point_16_signal1(1.0f + 3.0f / 2048.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x3c01, pack_floating_point_16_signal1(float_from_bits(0x3f801001u)));
+
+    /* Underflow. 2^-25 is half way between 0 and 2^-24. */
+    TEST_ASSERT_EQUAL_HEX16(0x0000, pack_floating_point_16_signal1(float_from_bits(0x33000000u)));
+    TEST_ASSERT_EQUAL_HEX16(0x0001, pack_floating_point_16_signal1(float_from_bits(0x33000001u)));
+    TEST_ASSERT_EQUAL_HEX16(0x8000, pack_floating_point_16_signal1(float_from_bits(0xb2800000u)));
+    TEST_ASSERT_EQUAL_HEX16(0x0000, pack_floating_point_16_signal1(float_from_bits(0x00000001u)));
+
+    /* Subnormal values, ties to even. */
+    TEST_ASSERT_EQUAL_HEX16(0x0002, pack_floating_point_16_signal1(3.0f / 33554432.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x0002, pack_floating_point_16_signal1(5.0f / 33554432.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x83ff, pack_floating_point_16_signal1(-1023.0f / 16777216.0f));
+    TEST_ASSERT_TRUE(unpack_floating_point_16_signal1(0x83ff) == -1023.0f / 16777216.0f);
+    TEST_ASSERT_TRUE(unpack_floating_point_16_signal1(0x0200) == 1.0f / 32768.0f);
+
+    /* The largest subnormal value rounds up to the smallest normal value. */
+    TEST_ASSERT_EQUAL_HEX16(0x0400, pack_floating_point_16_signal1(2047.0f / 33554432.0f));
+    TEST_ASSERT_EQUAL_HEX16(0x03ff, pack_floating_point_16_signal1(float_from_bits(0x387fbfffu)));
+    TEST_ASSERT_TRUE(unpack_floating_point_16_signal1(0x0400) == 1.0f / 16384.0f);
+
+    /* The scale of signal 3. */
+    TEST_ASSERT_TRUE(floating_point_16_message1_signal3_encode(-3.0) == -6.0f);
+    TEST_ASSERT_TRUE(floating_point_16_message1_signal3_decode(-6.0f) == -3.0);
+}
+
 void test_signed_message64(void) {
     struct signed_message64_t unpacked;
     uint8_t buf[8];

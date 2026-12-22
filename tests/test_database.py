@@ -7445,6 +7445,29 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual([(s.name, s.byte_order) for m in db.messages for s in m.signals],
                          [(s.name, s.byte_order) for m in reference.messages for s in m.signals])
 
+    def test_ecu_extract_missing_message_name(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        for replacement in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(
+                    UnsupportedDatabaseFormatError, 'Missing required element .*SHORT-NAME'):
+                cantools.database.load_string(
+                    xml.replace('<SHORT-NAME>Message1</SHORT-NAME>', replacement, 1), 'arxml')
+
+    def test_ecu_extract_blank_signal_reference(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'VALUE-REF'):
+            arxml.load_string(xml.replace('/MyEcu/Com/ComConfig/Signal1<', '  <', 1))
+
+    def test_ecu_extract_empty_parameter_value(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        unused = ('<ECUC-TEXTUAL-PARAM-VALUE>'
+                  '<DEFINITION-REF>/Com/Unused</DEFINITION-REF>'
+                  '<VALUE/></ECUC-TEXTUAL-PARAM-VALUE>')
+        db = arxml.load_string(xml.replace('<PARAMETER-VALUES>', '<PARAMETER-VALUES>' + unused, 1))
+        self.assertEqual([m.name for m in db.messages], ['Message1', 'Message2', 'Message3'])
+        with self.assertRaisesRegex(ParseError, 'ns:VALUE'):
+            arxml.load_string(xml.replace('<VALUE>SEND</VALUE>', '<VALUE/>', 1))
+
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
         db.add_arxml_file('tests/files/arxml/ecu-extract-4.2.arxml')

@@ -2542,6 +2542,29 @@ BO_ 100 Msg: 2 Node
                     f"Message '{message_name}' has {count} multiplexer "
                     "signals, but only one can be written to SYM.")
 
+    def test_as_sym_string_float16(self):
+        db = cantools.database.load_file('tests/files/dbc/floating_point_16.dbc')
+
+        with self.assertRaises(ValueError) as context:
+            db.as_sym_string()
+
+        self.assertEqual(
+            str(context.exception),
+            "Signal 'Signal1' in message 'Message1' is a 16 bits floating point "
+            "signal, which cannot be written to SYM.")
+
+    def test_as_sym_string_floats(self):
+        # Floats of 32 and 64 bits are still written.
+        db = cantools.database.load_file('tests/files/dbc/floating_point.dbc')
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+
+        for frame_id, data in [
+                (1024, b'\x75\x93\x18\x04\x56\x2e\x60\xc0'),
+                (1025, b'\x00\x80\x01\x43\x24\xb2\x96\x49'),
+        ]:
+            self.assertEqual(reloaded.decode_message(frame_id, data),
+                             db.decode_message(frame_id, data))
+
     def test_as_sym_string_multiple_multiplexer_values(self):
         # One multiplexer with a signal under several ids is still written.
         db = cantools.database.load_file(

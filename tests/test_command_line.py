@@ -1884,6 +1884,38 @@ BATTERY_VT(
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 
+    def test_generate_c_source_initial_value_scaled_to_zero(self):
+        """
+        Test that a raw initial value is kept if its scaled value is zero.
+        """
+        database = cantools.database.load_string(
+            'VERSION ""\n'
+            'BU_: Node\n'
+            'BO_ 1 Climate: 3 Node\n'
+            ' SG_ Inside : 0|8@1+ (1,-40) [-40|215] "degC" Node\n'
+            ' SG_ Outside : 8|8@1+ (0.5,-40) [-40|87.5] "degC" Node\n'
+            ' SG_ Fan : 16|8@1+ (1,0) [0|255] "%" Node\n'
+            'BA_DEF_ SG_ "GenSigStartValue" INT 0 255;\n'
+            'BA_DEF_DEF_ "GenSigStartValue" 0;\n'
+            'BA_ "GenSigStartValue" SG_ 1 Inside 40;\n'
+            'BA_ "GenSigStartValue" SG_ 1 Outside 82;\n'
+            'BA_ "GenSigStartValue" SG_ 1 Fan 0;\n',
+            database_format='dbc')
+        inside, outside, _ = database.get_message_by_name('Climate').signals
+        self.assertEqual((inside.raw_initial, inside.initial), (40, 0))
+        self.assertEqual((outside.raw_initial, outside.initial), (82, 1))
+
+        _, source, _, _ = generate(database, 'db', 'db.h', 'db.c', 'db_fuzzer.c')
+
+        self.assertIn(
+            '    memset(msg_p, 0, sizeof(struct db_climate_t));\n'
+            '    msg_p->inside = 40;\n'
+            '    msg_p->outside = 82;\n'
+            '\n'
+            '    return 0;\n',
+            source
+        )
+
     def test_generate_c_source_is_in_phys_range(self):
         """
         Test that is_in_phys_range() is generated correctly for signals with min/max bounds.

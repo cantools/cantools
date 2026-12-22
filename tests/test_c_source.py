@@ -1,31 +1,91 @@
 """Tests for the C source generator."""
 
 import re
+import unittest
+import warnings
 
-from cantools.database.can import Database, Message, c_source
+from cantools.database.can import Database, Message, Signal, c_source
 
 
-def _database_with_case_colliding_messages():
-    messages = [
-        Message(frame_id=frame_id, name=name, length=8, senders=[], signals=[])
-        for frame_id, name in ((1, 'MSG_CASE_TEST'), (2, 'msg_case_test'))
-    ]
-
+def _database_with(messages):
     return Database(messages=messages)
 
 
-def test_messages_differing_only_in_case_get_distinct_names():
-    """MSG_CASE_TEST and msg_case_test must not generate the same C names."""
+def _generate(database, name='collide'):
+    return c_source.generate(database, name, f'{name}.h', f'{name}.c', f'{name}_fuzzer.c')
 
-    database = _database_with_case_colliding_messages()
-    header, source, *_ = c_source.generate(database,
-                                          'collide',
-                                          'collide.h',
-                                          'collide.c',
-                                          'collide_fuzzer.c')
 
-    structs = re.findall(r'^struct (\w+_t) \{', header, re.MULTILINE)
-    assert structs == ['collide_msg_case_test_t', 'collide_msg_case_test_2_t']
+def _message(frame_id, name, signals=()):
+    return Message(frame_id=frame_id,
+                   name=name,
+                   length=8,
+                   senders=[],
+                   signals=list(signals))
 
-    pack_functions = re.findall(r'^int (\w+)_pack\(', source, re.MULTILINE)
-    assert pack_functions == ['collide_msg_case_test', 'collide_msg_case_test_2']
+
+def _signal(name, start=0):
+    return Signal(name=name,
+                  start=start,
+                  length=8,
+                  byte_order='little_endian',
+                  is_signed=False)
+
+
+class CSourceNameCollisionTest(unittest.TestCase):
+    """Two names that normalise to one C identifier must not both be used."""
+
+    def test_messages_differing_only_in_case_get_distinct_names(self):
+        """MSG_CASE_TEST and msg_case_test must not generate the same names."""
+
+        database = _database_with([_message(1, 'MSG_CASE_TEST'),
+                                   _message(2, 'msg_case_test')])
+        header, source, fuzzer, _ = _generate(database)
+
+        self.assertEqual(re.findall(r'^struct (\w+_t) \{', header, re.MULTILINE),
+                         ['collide_msg_case_test_t', 'collide_msg_case_test_2_t'])
+        self.assertEqual(re.findall(r'^int (\w+)_pack\(', source, re.MULTILINE),
+                         ['collide_msg_case_test', 'collide_msg_case_test_2'])
+        self.assertEqual(re.findall(r'^#define COLLIDE_(\w+)_FRAME_ID ', header, re.MULTILINE),
+                         ['MSG_CASE_TEST', 'MSG_CASE_TEST_2'])
+        self.assertEqual(re.findall(r'^    test_(\w+)\(data_p', fuzzer, re.MULTILINE),
+                         ['collide_msg_case_test', 'collide_msg_case_test_2'])
+
+    def test_a_rename_never_takes_the_name_of_a_later_message(self):
+        """MSG_A, msg_a and MSG_A_2 leave msg_a_2 to the message it names."""
+
+        database = _database_with([_message(1, 'MSG_A'),
+                                   _message(2, 'msg_a'),
+                                   _message(3, 'MSG_A_2')])
+        header, *_ = _generate(database)
+
+        self.assertEqual(re.findall(r'^struct (\w+_t) \{', header, re.MULTILINE),
+                         ['collide_msg_a_t', 'collide_msg_a_3_t', 'collide_msg_a_2_t'])
+
+    def test_a_rename_is_warned_about(self):
+        """The suffix depends on message order, so a rename is not silent."""
+
+        database = _database_with([_message(1, 'MSG_A'), _message(2, 'msg_a')])
+
+        with self.assertWarns(UserWarning):
+            _generate(database)
+
+    def test_no_warning_without_a_collision(self):
+        database = _database_with([_message(1, 'MSG_A'), _message(2, 'MSG_B')])
+
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            _generate(database)
+
+    def test_signals_differing_only_in_case_get_distinct_members(self):
+        """SIG_A and sig_a in one message must not share a struct member."""
+
+        database = _database_with([_message(1, 'MSG',
+                                            [_signal('SIG_A', 0), _signal('sig_a', 8)])])
+        header, *_ = _generate(database)
+
+        self.assertEqual(re.findall(r'^    \w+ (\w+);', header, re.MULTILINE),
+                         ['sig_a', 'sig_a_2'])
+
+
+if __name__ == '__main__':
+    unittest.main()

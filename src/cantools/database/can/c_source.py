@@ -687,9 +687,10 @@ class CodeGenSignal:
 
     def __init__(self,
                  signal: "Signal",
-                 taken_names: Collection[str] = frozenset()) -> None:
+                 taken_names: Collection[str] = frozenset(),
+                 name: str | None = None) -> None:
         self.signal: Signal = signal
-        self.snake_name = camel_to_snake_case(signal.name)
+        self.snake_name = name or camel_to_snake_case(signal.name)
 
         # Function and macro names have a prefix and keep the snake
         # name. Two names do not, and get trailing underscores where
@@ -902,10 +903,16 @@ class CodeGenMessage:
     def __init__(self, message: "Message") -> None:
         self.message = message
         self.snake_name = camel_to_snake_case(message.name)
-        taken_names = {camel_to_snake_case(signal.name)
-                       for signal in message.signals}
-        self.cg_signals = [CodeGenSignal(signal, taken_names)
-                           for signal in message.signals]
+        # Two signals of one message that normalise to the same C identifier
+        # would give the struct the same member twice, so they are deduped the
+        # same way messages are.
+        names = _unique_names([camel_to_snake_case(signal.name)
+                               for signal in message.signals])
+        taken_names = set(names)
+        self.cg_signals = [CodeGenSignal(signal, taken_names, name)
+                           for signal, name in zip(message.signals,
+                                                   names,
+                                                   strict=True)]
 
     def get_signal_by_name(self, name: str) -> "CodeGenSignal":
         for cg_signal in self.cg_signals:
@@ -922,6 +929,35 @@ def _canonical(value: str) -> str:
     return re.sub(r'[^a-zA-Z0-9]', '_', value)
 
 
+def _unique_names(names: list[str]) -> list[str]:
+    """Return ``names`` with every duplicate given a numeric suffix.
+
+    Every name that came in is reserved before anything is renamed, so a
+    renamed entry never takes the name of an entry that comes later: with
+    ``msg_a``, ``msg_a`` and ``msg_a_2`` the second becomes ``msg_a_3`` and
+    ``msg_a_2`` keeps its name.
+
+    """
+
+    reserved = set(names)
+    seen: set[str] = set()
+    unique: list[str] = []
+
+    for name in names:
+        if name in seen:
+            index = 2
+
+            while f'{name}_{index}' in reserved or f'{name}_{index}' in seen:
+                index += 1
+
+            name = f'{name}_{index}'
+
+        seen.add(name)
+        unique.append(name)
+
+    return unique
+
+
 def _dedupe_message_names(cg_messages: list["CodeGenMessage"]) -> None:
     """Give every message a unique snake name.
 
@@ -931,23 +967,27 @@ def _dedupe_message_names(cg_messages: list["CodeGenMessage"]) -> None:
     functions twice and do not compile. The first message keeps its name and
     the later ones get a numeric suffix.
 
+    The suffix depends on the order of the messages in the database, so a
+    rename is warned about rather than done silently.
+
     """
 
-    taken: set[str] = set()
+    before = [cg_message.snake_name for cg_message in cg_messages]
 
-    for cg_message in cg_messages:
-        name = cg_message.snake_name
+    for cg_message, old_name, new_name in zip(cg_messages,
+                                              before,
+                                              _unique_names(before),
+                                              strict=True):
+        if old_name == new_name:
+            continue
 
-        if name in taken:
-            index = 2
-
-            while f'{name}_{index}' in taken:
-                index += 1
-
-            name = f'{name}_{index}'
-            cg_message.snake_name = name
-
-        taken.add(name)
+        warnings.warn(
+            f'Message "{cg_message.message.name}" is generated as '
+            f'"{new_name}" because "{old_name}" is already the name of an '
+            f'earlier message.',
+            UserWarning,
+            stacklevel=2)
+        cg_message.snake_name = new_name
 
 
 def camel_to_snake_case(value: str) -> str:

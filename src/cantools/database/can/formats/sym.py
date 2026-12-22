@@ -36,7 +36,7 @@ from ...utils import (
 from ..internal_database import InternalDatabase
 from ..message import Message
 from ..signal import Signal
-from .utils import num, parse_int
+from .utils import merge_repeated_signals, num, parse_int
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -657,7 +657,8 @@ def _load_muxed_message_signals(message_tokens,
                                                   multiplexer_signal,
                                                   multiplexer_ids)
 
-    return result
+    # The multiplexer signal is the first one and has no multiplexer ids.
+    return [result[0], *merge_repeated_signals(result[1:])]
 
 
 def _is_multiplexed(message_tokens):

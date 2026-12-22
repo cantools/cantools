@@ -416,7 +416,7 @@ class SystemLoader:
                 if controller_ref is None:
                     continue
 
-                controller_ref = controller_ref.text
+                controller_ref = _require_text(controller_ref)
 
                 # strip away the last element of the reference's path
                 # to get the ECU instance corresponding to the network
@@ -2016,6 +2016,9 @@ class SystemLoader:
         Relative ARXML paths are converted into absolute ones.
         """
 
+        if not arxml_path or not arxml_path.strip():
+            raise ParseError(f"Encountered empty reference in '{base_elem.tag}'.")
+
         if arxml_path.startswith('/'):
             # path is already absolute
             return arxml_path
@@ -2368,11 +2371,11 @@ class SystemLoader:
                                                    'PDU-REF'
                                                ])
         if pdu_ref is not None:
-            pdu_ref = self._get_absolute_arxml_path(pdu_ref,
-                                                    pdu_ref.text,
-                                                    pdu_ref.attrib.get('BASE'))
+            return self._get_absolute_arxml_path(pdu_ref,
+                                                 pdu_ref.text,
+                                                 pdu_ref.attrib.get('BASE'))
 
-        return pdu_ref
+        return None
 
     def _get_compu_method(self, system_signal):
         if self.autosar_version_newer(4):

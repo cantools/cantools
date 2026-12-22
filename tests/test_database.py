@@ -7127,6 +7127,17 @@ BO_ 287 Message01: 1 Vector__XXX
                         ParseError, tag):
                     arxml.load_string(re.sub(f'<{tag}[^>]*>{value}</{tag}>', replacement, xml, count=1))
 
+    def test_arxml_empty_references(self):
+        for version, path in (
+                ('4.2', '/CanFrame/Message1'),
+                ('4.2', '/ISignalIPdu/multiplexed_message_static'),
+                ('4.2', '/ECU/DJ/Observe'),
+                ('3.2.3', '/Constants/BooleanFalse/literal')):
+            xml = Path(f'tests/files/arxml/system-{version}.arxml').read_text(encoding='utf-8')
+            for text in ('', '  '):
+                with self.subTest(path=path, text=text), self.assertRaises(ParseError):
+                    arxml.load_string(xml.replace(f'>{path}</', f'>{text}</', 1))
+
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(

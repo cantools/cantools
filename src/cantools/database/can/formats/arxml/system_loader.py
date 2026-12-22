@@ -2106,10 +2106,12 @@ class SystemLoader:
             # check if a short name has been attached to the current
             # element. If yes update the ARXML path for this element
             # and its children
-            short_name = elem.find(f'ns:SHORT-NAME', self._xml_namespaces)
+            short_name_elem = elem.find('ns:SHORT-NAME', self._xml_namespaces)
+            short_name = \
+                short_name_elem.text if short_name_elem is not None else None
 
-            if short_name is not None:
-                short_name = short_name.text
+            # elements without a usable name cannot be referenced
+            if short_name is not None and short_name.strip():
                 elem_path = f'{elem_path}/{short_name}'
 
                 if elem_path in self._arxml_path_to_node:
@@ -2117,6 +2119,9 @@ class SystemLoader:
                                      f"path '{elem_path}'")
 
                 self._arxml_path_to_node[elem_path] = elem
+            elif elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
+                raise ParseError(f"AR-PACKAGE without SHORT-NAME under "
+                                 f"'{elem_path}'.")
 
             # register the ARXML path name of the current element
             self._node_to_arxml_path[elem] = elem_path
@@ -2124,7 +2129,7 @@ class SystemLoader:
             # if the current element is a package, update the ARXML
             # package path
             if elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
-                cur_package_path = f'{cur_package_path}/{short_name}'
+                cur_package_path = elem_path
 
             # handle reference bases (for relative references)
             if elem.tag == f'{{{self.xml_namespace}}}REFERENCE-BASE':

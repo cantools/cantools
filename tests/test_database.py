@@ -7105,6 +7105,20 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(selectors, ['OneToContainThemAll_selector1',
                                      'OneToContainThemAll_selector2'])
 
+    def test_arxml_package_requires_name(self):
+        for name in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
+            xml = (f'<AUTOSAR xmlns="http://autosar.org/schema/r4.0">'
+                   f'<AR-PACKAGES><AR-PACKAGE>{name}</AR-PACKAGE></AR-PACKAGES></AUTOSAR>')
+            with self.subTest(name=name), self.assertRaisesRegex(ParseError, 'SHORT-NAME'):
+                arxml.load_string(xml)
+
+    def test_arxml_ignores_unnamed_element(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        reference = arxml.load_string(xml)
+        siblings = '<SDG><SHORT-NAME/></SDG>' * 2
+        db = arxml.load_string(xml.replace('<ELEMENTS>', '<ELEMENTS>' + siblings, 1))
+        self.assertEqual([m.name for m in db.messages], [m.name for m in reference.messages])
+
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(

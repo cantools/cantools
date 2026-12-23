@@ -7149,6 +7149,26 @@ BO_ 287 Message01: 1 Vector__XXX
                 with self.subTest(path=path, text=text), self.assertRaises(ParseError):
                     arxml.load_string(xml.replace(f'>{path}</', f'>{text}</', 1))
 
+    def test_arxml_missing_frame_or_signal_length(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'no associated FRAME'):
+            arxml.load_string(xml.replace('<FRAME-REF DEST="CAN-FRAME">/CanFrame/Message1</FRAME-REF>', ''))
+        with self.assertRaisesRegex(ParseError, "Signal 'signal1' does not specify a length"):
+            arxml.load_string(xml.replace('<LENGTH>3</LENGTH>', ''))
+
+    def test_arxml_invalid_pdu_references(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'Missing required ARXML child .*PAYLOAD'):
+            arxml.load_string(re.sub(r'<PAYLOAD-REF [^>]*>[^<]*</PAYLOAD-REF>', '', xml))
+        with self.assertRaisesRegex(ParseError, 'Dangling static PDU reference'):
+            arxml.load_string(xml.replace('/ISignalIPdu/multiplexed_message_static</I-PDU-REF>',
+                                          '/ISignalIPdu/missing</I-PDU-REF>'))
+
+    def test_arxml_pdu_without_length(self):
+        xml = Path('tests/files/arxml/system-float-limits-missing-compu-scale-4.2.arxml').read_text(encoding='utf-8')
+        db = arxml.load_string(xml.replace('<LENGTH>2</LENGTH>', '', 1))
+        self.assertEqual(db.messages[0].length, 2)
+
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(

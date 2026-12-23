@@ -31,6 +31,29 @@ _BaseElements = ElementTree.Element | list[ElementTree.Element] | None
 
 
 @dataclass(slots=True, kw_only=True)
+class _PduInfo:
+    """Data collected while recursively loading an ARXML PDU.
+
+    Attributes:
+        next_selector_idx: Next index for naming synthetic multiplexer
+            selector signals.
+        length: PDU length in bytes, or ``None`` if not specified on the PDU.
+        signals: Signals extracted from the PDU.
+        cycle_time: Cyclic transmission period in milliseconds, or ``None``.
+        child_paths: ARXML paths of referenced child PDUs.
+        contained_messages: Contained messages for a ``CONTAINER-I-PDU``, or
+            ``None`` for non-container PDUs.
+    """
+
+    next_selector_idx: int
+    length: int | None
+    signals: list[Signal]
+    cycle_time: int | None
+    child_paths: list[str]
+    contained_messages: list[Message] | None = None
+
+
+@dataclass(slots=True, kw_only=True)
 class _SystemSignalInfo:
     """Conversion and metadata extracted from an ARXML SYSTEM-SIGNAL.
 
@@ -750,16 +773,21 @@ class SystemLoader:
 
         return messages
 
-    def _load_message(self, bus_name, can_frame_triggering):
+    def _load_message(
+        self,
+        bus_name: str,
+        can_frame_triggering: ElementTree.Element,
+    ) -> Message:
         """Load given message and return a message object.
         """
 
         # Default values.
-        cycle_time = None
-        senders = []
+        senders: list[str] = []
         autosar_specifics = AutosarMessageSpecifics()
 
         can_frame = self._get_can_frame(can_frame_triggering)
+        if can_frame is None:
+            raise ParseError('CAN frame triggering has no associated FRAME.')
 
         # Name, frame id, length, is_extended_frame and comment.
         name = self._load_message_name(can_frame)
@@ -770,11 +798,9 @@ class SystemLoader:
         comments = self._load_comments(can_frame)
 
         rx_behavior = \
-            self._get_child(can_frame_triggering,
-                                         'CAN-FRAME-RX-BEHAVIOR')
+            self._get_child(can_frame_triggering, 'CAN-FRAME-RX-BEHAVIOR')
         tx_behavior = \
-            self._get_child(can_frame_triggering,
-                                         'CAN-FRAME-TX-BEHAVIOR')
+            self._get_child(can_frame_triggering, 'CAN-FRAME-TX-BEHAVIOR')
         if rx_behavior is not None and tx_behavior is not None and \
            rx_behavior.text != tx_behavior.text:
             LOGGER.warning(f'Frame "{name}" specifies different receive '
@@ -808,16 +834,11 @@ class SystemLoader:
                            sort_signals=self._sort_signals)
 
         pdu_path = self._get_pdu_path(can_frame)
-        autosar_specifics._pdu_paths.append(pdu_path)
+        if pdu_path is not None:
+            autosar_specifics._pdu_paths.append(pdu_path)
 
-        _, \
-            _, \
-            signals, \
-            cycle_time, \
-            child_pdu_paths, \
-            contained_messages = \
-                self._load_pdu(pdu, name, 1)
-        autosar_specifics._pdu_paths.extend(child_pdu_paths)
+        data = self._load_pdu(pdu, name, 1)
+        autosar_specifics._pdu_paths.extend(data.child_paths)
         autosar_specifics._is_nm = \
             (pdu.tag == f'{{{self.xml_namespace}}}NM-PDU')
         autosar_specifics._is_general_purpose = pdu.tag in {
@@ -831,15 +852,15 @@ class SystemLoader:
 
         self._load_e2e_data_id_from_signal_group(pdu, autosar_specifics)
         if is_secured:
-            self._load_secured_properties(name, pdu, signals, autosar_specifics)
+            self._load_secured_properties(name, pdu, data.signals, autosar_specifics)
 
         # the bit pattern used to fill in unused bits to avoid
         # undefined behaviour/information leaks
-        unused_bit_pattern = \
-            self._get_child(pdu, 'UNUSED-BIT-PATTERN')
-        unused_bit_pattern = \
-            0xff if unused_bit_pattern is None \
-            else parse_number_string(unused_bit_pattern.text)
+        unused_bit_pattern = self._get_int(
+            pdu, 'UNUSED-BIT-PATTERN'
+        )
+        if unused_bit_pattern is None:
+            unused_bit_pattern = 0xff
 
         return Message(bus_name=bus_name,
                        frame_id=frame_id,
@@ -849,25 +870,26 @@ class SystemLoader:
                        length=length,
                        senders=senders,
                        send_type=None,
-                       cycle_time=cycle_time,
-                       signals=signals,
-                       contained_messages=contained_messages,
+                       cycle_time=data.cycle_time,
+                       signals=data.signals,
+                       contained_messages=data.contained_messages,
                        unused_bit_pattern=unused_bit_pattern,
                        comment=comments,
                        autosar_specifics=autosar_specifics,
                        strict=self._strict,
                        sort_signals=self._sort_signals)
 
-    def _load_secured_properties(self,
-                                 message_name,
-                                 pdu,
-                                 signals,
-                                 autosar_specifics):
+    def _load_secured_properties(
+        self,
+        message_name: str,
+        pdu: ElementTree.Element,
+        signals: list[Signal],
+        autosar_specifics: AutosarMessageSpecifics,
+    ) -> None:
         payload_pdu = \
-            self._get_child(pdu, [ '&PAYLOAD', '&I-PDU' ])
+            self._require_child(pdu, [ '&PAYLOAD', '&I-PDU' ])
 
-        payload_length = self._get_child(payload_pdu, 'LENGTH')
-        payload_length = parse_number_string(payload_length.text)
+        payload_length = self._require_int(payload_pdu, 'LENGTH')
 
         if autosar_specifics.e2e is None:
             # use the data id from the signal group associated with
@@ -877,41 +899,29 @@ class SystemLoader:
                                                      autosar_specifics)
 
         # data specifying the SecOC "footer" of a secured frame
-        auth_algo = self._get_child(pdu, [
+        auth_algo = self._get_text(pdu, [
             '&AUTHENTICATION-PROPS',
             'SHORT-NAME' ])
-        if auth_algo is not None:
-            auth_algo = auth_algo.text
 
-        fresh_algo = self._get_child(pdu, [
+        fresh_algo = self._get_text(pdu, [
             '&FRESHNESS-PROPS',
             'SHORT-NAME' ])
-        if fresh_algo is not None:
-            fresh_algo = fresh_algo.text
 
-        data_id = self._get_child(pdu, [
+        data_id = self._get_int(pdu, [
             'SECURE-COMMUNICATION-PROPS',
             'DATA-ID' ])
-        if data_id is not None:
-            data_id = parse_number_string(data_id.text)
 
-        auth_tx_len = self._get_child(pdu, [
+        auth_tx_len = self._get_int(pdu, [
             '&AUTHENTICATION-PROPS',
             'AUTH-INFO-TX-LENGTH' ])
-        if auth_tx_len is not None:
-            auth_tx_len = parse_number_string(auth_tx_len.text)
 
-        fresh_len = self._get_child(pdu, [
+        fresh_len = self._get_int(pdu, [
             '&FRESHNESS-PROPS',
             'FRESHNESS-VALUE-LENGTH' ])
-        if fresh_len is not None:
-            fresh_len = parse_number_string(fresh_len.text)
 
-        fresh_tx_len = self._get_child(pdu, [
+        fresh_tx_len = self._get_int(pdu, [
             '&FRESHNESS-PROPS',
             'FRESHNESS-VALUE-TX-LENGTH' ])
-        if fresh_tx_len is not None:
-            fresh_tx_len = parse_number_string(fresh_tx_len.text)
 
         # add "pseudo signals" for the truncated freshness value and
         # the truncated authenticator
@@ -955,28 +965,32 @@ class SystemLoader:
                 auth_tx_bit_length=auth_tx_len)
 
 
-    def _load_pdu(self, pdu, frame_name, next_selector_idx):
+    def _load_pdu(
+        self,
+        pdu: ElementTree.Element,
+        frame_name: str,
+        next_selector_idx: int,
+    ) -> _PduInfo:
         is_secured = pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU'
         is_container = pdu.tag == f'{{{self.xml_namespace}}}CONTAINER-I-PDU'
         is_multiplexed = pdu.tag == f'{{{self.xml_namespace}}}MULTIPLEXED-I-PDU'
 
         if is_container:
-            max_length = self._get_child(pdu, 'LENGTH')
-            max_length = parse_number_string(max_length.text)
+            max_length = self._require_int(pdu, 'LENGTH')
 
-            header_type = self._get_child(pdu, 'HEADER-TYPE')
+            header_type = self._require_child(pdu, 'HEADER-TYPE')
 
             if header_type.text != 'SHORT-HEADER':
                 LOGGER.warning(f'Only short headers are currently supported '
                                f'for container frames. Frame "{frame_name}" '
                                f'Uses "{header_type.text}"!')
-                return \
-                    next_selector_idx, \
-                    max_length, \
-                    [], \
-                    None, \
-                    [], \
-                    None
+                return _PduInfo(
+                    next_selector_idx=next_selector_idx,
+                    length=max_length,
+                    signals=[],
+                    cycle_time=None,
+                    child_paths=[],
+                )
 
             contained_pdus = \
                 self._get_arxml_children(pdu,
@@ -985,56 +999,46 @@ class SystemLoader:
                                              '*&CONTAINED-PDU-TRIGGERING',
                                              '&I-PDU'
                                          ])
-            child_pdu_paths = []
-            contained_messages = []
+            child_pdu_paths: list[str] = []
+            contained_messages: list[Message] = []
             for contained_pdu in contained_pdus:
-                name = \
-                    self._get_child(contained_pdu, 'SHORT-NAME')
-                name = name.text
+                name = self._require_text(
+                    contained_pdu, 'SHORT-NAME'
+                )
 
-                length = \
-                    self._get_child(contained_pdu, 'LENGTH')
-                length = parse_number_string(length.text)
+                length = self._require_int(
+                    contained_pdu, 'LENGTH'
+                )
 
-                header_id = \
-                    self._get_child(contained_pdu,
-                                                 [
-                                                     'CONTAINED-I-PDU-PROPS',
-                                                     'HEADER-ID-SHORT-HEADER'
-                                                 ])
-                header_id = parse_number_string(header_id.text)
+                header_id = self._require_int(
+                    contained_pdu,
+                    [
+                        'CONTAINED-I-PDU-PROPS',
+                        'HEADER-ID-SHORT-HEADER'
+                    ]
+                )
 
                 comments = self._load_comments(contained_pdu)
 
                 # the bit pattern used to fill in unused bits to avoid
                 # undefined behaviour/information leaks
-                unused_bit_pattern = \
-                    self._get_child(contained_pdu,
-                                                 'UNUSED-BIT-PATTERN')
-                unused_bit_pattern = \
-                    0xff if unused_bit_pattern is None \
-                    else parse_number_string(unused_bit_pattern.text)
+                unused_bit_pattern = self._get_int(
+                    contained_pdu, 'UNUSED-BIT-PATTERN'
+                )
+                if unused_bit_pattern is None:
+                    unused_bit_pattern = 0xff
 
-                next_selector_idx, \
-                    payload_length, \
-                    signals, \
-                    cycle_time, \
-                    contained_pdu_paths, \
-                    contained_inner_messages = \
-                        self._load_pdu(contained_pdu,
-                                       frame_name,
-                                       next_selector_idx)
-
-                assert contained_inner_messages is None, \
+                child = self._load_pdu(contained_pdu, frame_name, next_selector_idx)
+                next_selector_idx = child.next_selector_idx
+                assert child.contained_messages is None, \
                     "Nested containers are not supported!"
 
-                contained_pdu_path = self._node_to_arxml_path[contained_pdu]
-                contained_pdu_paths.append(contained_pdu_path)
-                child_pdu_paths.extend(contained_pdu_paths)
+                child.child_paths.append(self._node_to_arxml_path[contained_pdu])
+                child_pdu_paths.extend(child.child_paths)
 
                 # create the autosar specifics of the contained_message
                 contained_autosar_specifics = AutosarMessageSpecifics()
-                contained_autosar_specifics._pdu_paths = contained_pdu_paths
+                contained_autosar_specifics._pdu_paths = child.child_paths
                 is_secured = \
                     (contained_pdu.tag ==
                      f'{{{self.xml_namespace}}}SECURED-I-PDU')
@@ -1047,7 +1051,7 @@ class SystemLoader:
                 if is_secured:
                     self._load_secured_properties(name,
                                                   contained_pdu,
-                                                  signals,
+                                                  child.signals,
                                                   contained_autosar_specifics)
 
                 contained_message = \
@@ -1058,8 +1062,8 @@ class SystemLoader:
                             frame_id=1,
                             name=name,
                             length=length,
-                            cycle_time=cycle_time,
-                            signals=signals,
+                            cycle_time=child.cycle_time,
+                            signals=child.signals,
                             unused_bit_pattern=unused_bit_pattern,
                             comment=comments,
                             autosar_specifics=contained_autosar_specifics,
@@ -1067,47 +1071,28 @@ class SystemLoader:
 
                 contained_messages.append(contained_message)
 
-            return next_selector_idx, \
-                max_length, \
-                [], \
-                None, \
-                child_pdu_paths, \
-                contained_messages
+            return _PduInfo(
+                next_selector_idx=next_selector_idx,
+                length=max_length,
+                signals=[],
+                cycle_time=None,
+                child_paths=child_pdu_paths,
+                contained_messages=contained_messages,
+            )
 
         elif is_secured:
             # secured PDUs reference a payload PDU and some
             # authentication and freshness properties. Currently, we
             # ignore everything except for the payload.
-            payload_pdu = \
-                self._get_child(pdu, [ '&PAYLOAD', '&I-PDU' ])
-            assert payload_pdu is not None, \
-                "Secured PDUs must specify a payload PDU!"
-
-            next_selector_idx, \
-                payload_length, \
-                signals, \
-                cycle_time, \
-                child_pdu_paths, \
-                contained_messages = \
-                    self._load_pdu(payload_pdu, frame_name, next_selector_idx)
-
-            payload_pdu_path = self._node_to_arxml_path[payload_pdu]
-            child_pdu_paths.append(payload_pdu_path)
-
-            return next_selector_idx, \
-                payload_length, \
-                signals, \
-                cycle_time, \
-                child_pdu_paths, \
-                contained_messages
+            payload_pdu = self._require_child(pdu, ['&PAYLOAD', '&I-PDU'])
+            payload = self._load_pdu(payload_pdu, frame_name, next_selector_idx)
+            payload.child_paths.append(self._node_to_arxml_path[payload_pdu])
+            return payload
 
         # load all data associated with this PDU.
-        signals = []
         child_pdu_paths = []
 
-        byte_length = self._get_child(pdu, 'LENGTH')
-        if byte_length is not None:
-            byte_length = parse_number_string(byte_length.text)
+        byte_length = self._get_int(pdu, 'LENGTH')
 
         if self.autosar_version_newer(4):
             time_period_location = [
@@ -1139,36 +1124,43 @@ class SystemLoader:
 
         if is_multiplexed:
             # multiplexed signals
-            next_selector_idx, pdu_signals, cycle_time, child_pdu_paths = \
-                self._load_multiplexed_pdu(pdu, frame_name, next_selector_idx)
-            signals.extend(pdu_signals)
+            mux = self._load_multiplexed_pdu(pdu, frame_name, next_selector_idx)
+            mux.length = byte_length
+            mux.signals = signals + mux.signals
+            return mux
 
-        return \
-            next_selector_idx, \
-            byte_length, \
-            signals, \
-            cycle_time, \
-            child_pdu_paths, \
-            None
+        return _PduInfo(
+            next_selector_idx=next_selector_idx,
+            length=byte_length,
+            signals=signals,
+            cycle_time=cycle_time,
+            child_paths=child_pdu_paths,
+        )
 
-    def _load_multiplexed_pdu(self, pdu, frame_name, next_selector_idx):
-        child_pdu_paths = []
+    def _load_multiplexed_pdu(
+        self,
+        pdu: ElementTree.Element,
+        frame_name: str,
+        next_selector_idx: int,
+    ) -> _PduInfo:
+        child_pdu_paths: list[str] = []
 
-        selector_pos = \
-            self._get_child(pdu, 'SELECTOR-FIELD-START-POSITION')
-        selector_pos = parse_number_string(selector_pos.text)
+        selector_pos = self._require_int(
+            pdu, 'SELECTOR-FIELD-START-POSITION'
+        )
 
-        selector_len = \
-            self._get_child(pdu, 'SELECTOR-FIELD-LENGTH')
-        selector_len = parse_number_string(selector_len.text)
+        selector_len = self._require_int(
+            pdu, 'SELECTOR-FIELD-LENGTH'
+        )
 
-        selector_byte_order = \
+        selector_byte_order_elem = \
             self._get_child(pdu, 'SELECTOR-FIELD-BYTE-ORDER')
-        if selector_byte_order is not None:
-            if selector_byte_order.text == 'MOST-SIGNIFICANT-BYTE-FIRST':
+        selector_byte_order: ByteOrder
+        if selector_byte_order_elem is not None:
+            if selector_byte_order_elem.text == 'MOST-SIGNIFICANT-BYTE-FIRST':
                 selector_byte_order = 'big_endian'
             else:
-                assert selector_byte_order.text == 'MOST-SIGNIFICANT-BYTE-LAST'
+                assert selector_byte_order_elem.text == 'MOST-SIGNIFICANT-BYTE-LAST'
                 selector_byte_order = 'little_endian'
         else:
             selector_byte_order = 'little_endian'
@@ -1199,31 +1191,28 @@ class SystemLoader:
                 '*DYNAMIC-PART-ALTERNATIVE',
             ]
 
-        selector_signal_choices = OrderedDict()
+        selector_signal_choices: Choices = OrderedDict()
 
         # the cycle time of the message
-        cycle_time = None
+        cycle_time: int | None = None
 
         for dynalt in self._get_arxml_children(pdu, dynpart_spec):
-            dynalt_selector_value = \
-                self._get_child(dynalt, 'SELECTOR-FIELD-CODE')
-            dynalt_selector_value = parse_number_string(dynalt_selector_value.text)
-            dynalt_pdu = self._get_child(dynalt, '&I-PDU')
-            dynalt_pdu_ref = self._get_child(dynalt, 'I-PDU-REF')
+            dynalt_selector_value = self._require_int(
+                dynalt, 'SELECTOR-FIELD-CODE'
+            )
+            dynalt_pdu = self._require_child(dynalt, '&I-PDU')
+            dynalt_pdu_ref_elem = self._require_child(dynalt, 'I-PDU-REF')
             dynalt_pdu_ref = \
                 self._get_absolute_arxml_path(dynalt,
-                                              dynalt_pdu_ref.text,
-                                              dynalt_pdu_ref.attrib.get('BASE'))
+                                              _element_text(dynalt_pdu_ref_elem),
+                                              dynalt_pdu_ref_elem.attrib.get('BASE'))
             child_pdu_paths.append(dynalt_pdu_ref)
 
-            next_selector_idx, \
-                _, \
-                dynalt_signals, \
-                dynalt_cycle_time, \
-                dynalt_child_pdu_paths, \
-                _ \
-                = self._load_pdu(dynalt_pdu, frame_name, next_selector_idx)
-            child_pdu_paths.extend(dynalt_child_pdu_paths)
+            alternative = self._load_pdu(dynalt_pdu, frame_name, next_selector_idx)
+            next_selector_idx = alternative.next_selector_idx
+            dynalt_signals = alternative.signals
+            dynalt_cycle_time = alternative.cycle_time
+            child_pdu_paths.extend(alternative.child_paths)
 
             # cantools does not a concept for the cycle time of
             # individual PDUs, but only one for whole messages. We
@@ -1235,10 +1224,10 @@ class SystemLoader:
                 else:
                     cycle_time = dynalt_cycle_time
 
-            is_initial = \
+            is_initial_elem = \
                 self._get_child(dynalt, 'INITIAL-DYNAMIC-PART')
             is_initial = \
-                bool(is_initial is not None and is_initial.text == 'true')
+                bool(is_initial_elem is not None and is_initial_elem.text == 'true')
             if is_initial:
                 assert selector_signal.raw_initial is None
                 selector_signal.raw_initial = dynalt_selector_value
@@ -1312,7 +1301,7 @@ class SystemLoader:
                                                        static_pdu_refs_spec):
             static_pdu_path = \
                 self._get_absolute_arxml_path(pdu,
-                                              static_pdu_ref.text,
+                                              _element_text(static_pdu_ref),
                                               static_pdu_ref.attrib.get('BASE'))
             child_pdu_paths.append(static_pdu_path)
 
@@ -1320,22 +1309,24 @@ class SystemLoader:
                 base_elem=pdu,
                 arxml_path=static_pdu_path,
                 dest_tag_name=static_pdu_ref.attrib.get('DEST'))
+            if static_pdu is None:
+                raise ParseError(f"Dangling static PDU reference '{static_pdu_path}'.")
 
-            next_selector_idx, \
-                _, \
-                static_signals, \
-                _, \
-                static_child_pdu_paths, \
-                _, \
-                = self._load_pdu(static_pdu, frame_name, next_selector_idx)
+            static = self._load_pdu(static_pdu, frame_name, next_selector_idx)
+            next_selector_idx = static.next_selector_idx
+            child_pdu_paths.extend(static.child_paths)
+            signals.extend(static.signals)
 
-            child_pdu_paths.extend(static_child_pdu_paths)
-            signals.extend(static_signals)
+        return _PduInfo(
+            next_selector_idx=next_selector_idx,
+            length=None,
+            signals=signals,
+            cycle_time=cycle_time,
+            child_paths=child_pdu_paths,
+        )
 
-        return next_selector_idx, signals, cycle_time, child_pdu_paths
-
-    def _load_pdu_signals(self, pdu):
-        signals = []
+    def _load_pdu_signals(self, pdu: ElementTree.Element) -> list[Signal]:
+        signals: list[Signal] = []
 
         if self.autosar_version_newer(4):
             # in AR4, "normal" PDUs use I-SIGNAL-TO-PDU-MAPPINGS whilst network
@@ -1377,27 +1368,26 @@ class SystemLoader:
 
         return signals
 
-    def _load_message_name(self, can_frame_triggering):
-        return self._require_text(can_frame_triggering,
-                                                     'SHORT-NAME')
+    def _load_message_name(self, can_frame_triggering: ElementTree.Element) -> str:
+        return self._require_text(can_frame_triggering, 'SHORT-NAME')
 
-    def _load_message_frame_id(self, can_frame_triggering):
-        return self._require_int(can_frame_triggering,
-                                                    'IDENTIFIER')
+    def _load_message_frame_id(self, can_frame_triggering: ElementTree.Element) -> int:
+        return self._require_int(can_frame_triggering, 'IDENTIFIER')
 
-    def _load_message_length(self, can_frame):
+    def _load_message_length(self, can_frame: ElementTree.Element) -> int:
         return self._require_int(can_frame, 'FRAME-LENGTH')
 
-    def _load_message_is_extended_frame(self, can_frame_triggering):
+    def _load_message_is_extended_frame(
+        self, can_frame_triggering: ElementTree.Element
+    ) -> bool:
         can_addressing_mode = \
-            self._get_child(can_frame_triggering,
-                                         'CAN-ADDRESSING-MODE')
+            self._get_child(can_frame_triggering, 'CAN-ADDRESSING-MODE')
 
         return False if can_addressing_mode is None \
                      else can_addressing_mode.text == 'EXTENDED'
 
-    def _load_comments(self, node):
-        result = {}
+    def _load_comments(self, node: ElementTree.Element) -> Comments | None:
+        result: Comments = {}
 
         for l_2 in self._get_arxml_children(node, ['DESC', '*L-2']):
             if l_2.text is None:
@@ -1415,15 +1405,14 @@ class SystemLoader:
 
         return result
 
-    def _load_e2e_data_id_from_signal_group(self,
-                                            pdu,
-                                            autosar_specifics):
-
-        pdu_length = self._get_child(pdu, 'LENGTH')
-        pdu_length = parse_number_string(pdu_length.text)
+    def _load_e2e_data_id_from_signal_group(
+        self,
+        pdu: ElementTree.Element,
+        autosar_specifics: AutosarMessageSpecifics,
+    ) -> None:
 
         # the signal group associated with this message
-        signal_group = \
+        signal_groups = \
             self._get_arxml_children(pdu,
                                      [
                                          'I-SIGNAL-TO-PDU-MAPPINGS',
@@ -1431,13 +1420,13 @@ class SystemLoader:
                                          '&I-SIGNAL-GROUP',
                                      ])
 
-        if len(signal_group) == 0:
+        if len(signal_groups) == 0:
             return
-        elif len(signal_group) > 1:
+        elif len(signal_groups) > 1:
             #raise ValueError(f'Multiple signal groups specified for '
             #                 f'pdu "{pdu_name}"')
             pass
-        signal_group = signal_group[-1]
+        signal_group = signal_groups[-1]
 
         trans_props = self._get_child(signal_group, [
                 'TRANSFORMATION-I-SIGNAL-PROPSS',
@@ -1462,14 +1451,14 @@ class SystemLoader:
         did_elems = self._get_arxml_children(trans_props, [
                 'DATA-IDS',
                 '*DATA-ID'])
-        data_ids = []
+        data_ids: list[int] = []
         for did_elem in did_elems:
             data_ids.append(parse_number_string(did_elem.text))
 
         e2e_props = AutosarEnd2EndProperties()
         e2e_props.category = category
         e2e_props.data_ids = data_ids
-        e2e_props.payload_length = pdu_length
+        e2e_props.payload_length = self._require_int(pdu, 'LENGTH')
         autosar_specifics.e2e = e2e_props
 
     def _load_signal(

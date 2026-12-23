@@ -200,8 +200,6 @@ class SystemLoader:
         return True
 
     def load(self) -> InternalDatabase:
-        messages = []
-
         if self.autosar_version_newer(4):
             root_packages = self._root.find("./ns:AR-PACKAGES",
                                             self._xml_namespaces)
@@ -211,19 +209,28 @@ class SystemLoader:
             root_packages = self._root.find("./ns:TOP-LEVEL-PACKAGES",
                                             self._xml_namespaces)
 
-        buses = self._load_buses(root_packages)
-        nodes = self._load_nodes(root_packages)
-        messages = self._load_messages(root_packages)
+        if root_packages is not None:
+            buses = self._load_buses(root_packages)
+            nodes = self._load_nodes(root_packages)
+            messages = self._load_messages(root_packages)
 
-        # the senders and receivers can only be loaded once all
-        # messages are known...
-        self._load_senders_and_receivers(root_packages, messages)
+            # the senders and receivers can only be loaded once all
+            # messages are known...
+            self._load_senders_and_receivers(root_packages, messages)
 
-        # although there must only be one system globally, it can be
-        # located within any package and the parameters which it
-        # specifies affect a bunch of messages at once. we thus have
-        # to load it separately...
-        comment = self._load_system(root_packages, messages)
+            # although there must only be one system globally, it can be
+            # located within any package and the parameters which it
+            # specifies affect a bunch of messages at once. we thus have
+            # to load it separately...
+            comment = self._load_system(root_packages, messages)
+
+            # the data IDs (for end-to-end protection)
+            self._load_e2e_properties(root_packages, messages)
+        else:
+            buses = []
+            nodes = []
+            messages = []
+            comment = None
 
         arxml_version = \
             f'{self.autosar_version_major}.' \
@@ -233,9 +240,6 @@ class SystemLoader:
         autosar_specifics = \
             AutosarDatabaseSpecifics(arxml_version=arxml_version)
 
-        # the data IDs (for end-to-end protection)
-        self._load_e2e_properties(root_packages, messages)
-
         return InternalDatabase(buses=buses,
                                 nodes=nodes,
                                 messages=messages,
@@ -243,7 +247,7 @@ class SystemLoader:
                                 comment=comment,
                                 autosar_specifics=autosar_specifics)
 
-    def _load_buses(self, package_list):
+    def _load_buses(self, package_list: ElementTree.Element) -> list[Bus]:
         """Recursively extract all buses of all CAN clusters of a list of
         AUTOSAR packages.
 
@@ -251,7 +255,7 @@ class SystemLoader:
                 packages and their sub-packages
         """
 
-        buses = []
+        buses: list[Bus] = []
 
         for package in package_list:
             can_clusters = \
@@ -266,9 +270,7 @@ class SystemLoader:
                 autosar_specifics = AutosarBusSpecifics()
 
                 if self.autosar_version_newer(4):
-                    name = \
-                        self._get_child(can_cluster,
-                                                     'SHORT-NAME').text
+                    name = self._require_text(can_cluster, 'SHORT-NAME')
                     comments = self._load_comments(can_cluster)
                     variants = \
                         self._get_arxml_children(can_cluster,
@@ -277,7 +279,7 @@ class SystemLoader:
                                                      '*CAN-CLUSTER-CONDITIONAL',
                                                  ])
 
-                    if variants is None or len(variants) == 0:
+                    if len(variants) == 0:
                         # WTH?
                         continue
                     elif len(variants) > 1:
@@ -287,16 +289,13 @@ class SystemLoader:
                     variant = variants[0]
 
                     # base signaling rate
-                    baudrate = self._get_child(variant, 'BAUDRATE')
-                    if baudrate is not None:
-                        baudrate = parse_number_string(baudrate.text)
+                    baudrate = self._get_int(variant, 'BAUDRATE')
 
                     # baudrate for the payload of CAN-FD frames. (None if
                     # this bus does not use CAN-FD.)
-                    fd_baudrate = \
-                        self._get_child(variant, 'CAN-FD-BAUDRATE')
-                    if fd_baudrate is not None:
-                        fd_baudrate = parse_number_string(fd_baudrate.text)
+                    fd_baudrate = self._get_int(
+                        variant, 'CAN-FD-BAUDRATE'
+                    )
 
                     buses.append(Bus(name=name,
                                      comment=comments,
@@ -304,16 +303,11 @@ class SystemLoader:
                                      baudrate=baudrate,
                                      fd_baudrate=fd_baudrate))
                 else: # AUTOSAR 3
-                    name = \
-                        self._get_child(can_cluster,
-                                                     'SHORT-NAME').text
+                    name = self._require_text(can_cluster, 'SHORT-NAME')
                     comments = self._load_comments(can_cluster)
 
                     # base signaling rate
-                    baudrate = self._get_child(can_cluster,
-                                                            'SPEED')
-                    if baudrate is not None:
-                        baudrate = parse_number_string(baudrate.text)
+                    baudrate = self._get_int(can_cluster, 'SPEED')
 
                     # AUTOSAR 3 does not seem to support CAN-FD
                     fd_baudrate = None
@@ -338,10 +332,11 @@ class SystemLoader:
         return buses
 
     # deal with the senders of messages and the receivers of signals
-    def _load_senders_and_receivers(self, package_list, messages):
-        if package_list is None:
-            return
-
+    def _load_senders_and_receivers(
+        self,
+        package_list: ElementTree.Element,
+        messages: list[Message],
+    ) -> None:
         for package in self._get_arxml_children(package_list, '*AR-PACKAGE'):
             for ecu_instance in self._get_arxml_children(package,
                                                          [
@@ -354,19 +349,27 @@ class SystemLoader:
 
             # handle sub-packages
             if self.autosar_version_newer(4):
-                sub_package_list = self._get_child(package,
-                                                                'AR-PACKAGES')
+                sub_package_list = self._get_child(package, 'AR-PACKAGES')
             else: # AUTOSAR 3
-                sub_package_list = self._get_child(package,
-                                                                'SUB-PACKAGES')
+                sub_package_list = self._get_child(package, 'SUB-PACKAGES')
 
-            self._load_senders_and_receivers(sub_package_list, messages)
+            if sub_package_list is not None:
+                self._load_senders_and_receivers(sub_package_list, messages)
 
     # given a list of Message objects and an reference to a PDU by its absolute ARXML path,
     # return the subset of messages of the list which feature the specified PDU.
-    def __get_messages_of_pdu(self, msg_list, pdu_path):
-        pdu_messages = \
-            [ x for x in msg_list if pdu_path in x.autosar.pdu_paths ]
+    def __get_messages_of_pdu(
+        self,
+        msg_list: list[Message],
+        pdu_path: str | None,
+    ) -> list[Message]:
+        if pdu_path is None:
+            return []
+
+        pdu_messages = [
+            x for x in msg_list
+            if x.autosar is not None and pdu_path in x.autosar.pdu_paths
+        ]
 
         # add all messages featured by container frames
         for message in msg_list:
@@ -376,8 +379,8 @@ class SystemLoader:
             pdu_messages.extend(
                 [
                     x for x in message.contained_messages
-                          if pdu_path in x.autosar.pdu_paths
-                 ])
+                    if x.autosar is not None and pdu_path in x.autosar.pdu_paths
+                ])
 
         if len(pdu_messages) < 1:
             # hm: the data set seems to be inconsistent
@@ -386,12 +389,14 @@ class SystemLoader:
 
         return pdu_messages
 
-    def _load_senders_receivers_of_ecu(self, ecu_instance, messages):
+    def _load_senders_receivers_of_ecu(
+        self,
+        ecu_instance: ElementTree.Element,
+        messages: list[Message],
+    ) -> None:
         # get the name of the ECU. Note that in cantools, ECUs
         # are called 'nodes' for all intents and purposes...
-        ecu_name = \
-            self._get_child(ecu_instance,
-                                         'SHORT-NAME').text.strip()
+        ecu_name = self._require_text(ecu_instance, 'SHORT-NAME').strip()
 
 
         ####
@@ -410,10 +415,9 @@ class SystemLoader:
 
         for pdu_group in self._get_arxml_children(ecu_instance,
                                                   pdu_groups_spec):
-            comm_dir = \
-                self._get_child(pdu_group,
-                                             'COMMUNICATION-DIRECTION')
-            comm_dir = comm_dir.text
+            comm_dir = self._get_text(
+                pdu_group, 'COMMUNICATION-DIRECTION'
+            )
 
             if self.autosar_version_newer(4):
                 pdu_spec = [
@@ -442,7 +446,11 @@ class SystemLoader:
                         if ecu_name not in pdu_message.senders:
                             pdu_message.senders.append(ecu_name)
 
-    def _load_senders_receivers_of_nm_pdus(self, package, messages):
+    def _load_senders_receivers_of_nm_pdus(
+        self,
+        package: ElementTree.Element,
+        messages: list[Message],
+    ) -> None:
         ####
         # senders and receivers of network management messages
         ####
@@ -465,13 +473,14 @@ class SystemLoader:
                 '*CAN-NM-NODE'
             ]
             for nm_node in self._get_arxml_children(nm_cluster, nm_node_spec):
-                controller_ref = self._get_child(nm_node,
-                                                              'CONTROLLER-REF')
+                controller_ref_elem = self._get_child(
+                    nm_node, 'CONTROLLER-REF'
+                )
 
-                if controller_ref is None:
+                if controller_ref_elem is None:
                     continue
 
-                controller_ref = _element_text(controller_ref)
+                controller_ref = _element_text(controller_ref_elem)
 
                 # strip away the last element of the reference's path
                 # to get the ECU instance corresponding to the network
@@ -487,7 +496,7 @@ class SystemLoader:
                 if ecu is None:
                     continue
 
-                ecu_name = self._get_child(ecu, 'SHORT-NAME').text
+                ecu_name = self._require_text(ecu, 'SHORT-NAME')
 
                 # deal with receive PDUs
                 for rx_pdu in self._get_arxml_children(nm_node,
@@ -518,7 +527,11 @@ class SystemLoader:
                         if ecu_name not in pdu_message.senders:
                             pdu_message.senders.append(ecu_name)
 
-    def _load_system(self, package_list, messages):
+    def _load_system(
+        self,
+        package_list: ElementTree.Element,
+        messages: list[Message],
+    ) -> Comments | None:
         """Internalize the information specified by the system.
 
         Note that, even though there might at most be a single system
@@ -529,10 +542,10 @@ class SystemLoader:
 
         for package in package_list:
             system = self._get_child(package,
-                                                  [
-                                                      'ELEMENTS',
-                                                      'SYSTEM'
-                                                  ])
+                                     [
+                                         'ELEMENTS',
+                                         'SYSTEM'
+                                     ])
 
             if system is None:
                 # handle sub-packages
@@ -552,13 +565,12 @@ class SystemLoader:
                 continue
 
             # set the byte order of all container messages
-            container_header_byte_order = \
-                self._get_child(system,
-                                            'CONTAINER-I-PDU-HEADER-BYTE-ORDER')
+            container_header_byte_order_elem = \
+                self._get_child(system, 'CONTAINER-I-PDU-HEADER-BYTE-ORDER')
 
-            if container_header_byte_order is not None:
-                container_header_byte_order = container_header_byte_order.text
-                if container_header_byte_order == 'MOST-SIGNIFICANT-BYTE-LAST':
+            container_header_byte_order: ByteOrder
+            if container_header_byte_order_elem is not None:
+                if container_header_byte_order_elem.text == 'MOST-SIGNIFICANT-BYTE-LAST':
                     container_header_byte_order = 'little_endian'
                 else:
                     container_header_byte_order = 'big_endian'
@@ -574,7 +586,7 @@ class SystemLoader:
 
         return None
 
-    def _load_nodes(self, package_list):
+    def _load_nodes(self, package_list: ElementTree.Element) -> list[Node]:
         """Recursively extract all nodes (ECU-instances in AUTOSAR-speak) of
         all CAN clusters of a list of AUTOSAR packages.
 
@@ -582,7 +594,7 @@ class SystemLoader:
                 packages and their sub-packages
         """
 
-        nodes = []
+        nodes: list[Node] = []
 
         for package in package_list:
             for ecu in self._get_arxml_children(package,
@@ -590,7 +602,7 @@ class SystemLoader:
                                                     'ELEMENTS',
                                                     '*ECU-INSTANCE',
                                                 ]):
-                name = self._get_child(ecu, "SHORT-NAME").text
+                name = self._require_text(ecu, "SHORT-NAME")
                 comments = self._load_comments(ecu)
                 autosar_specifics = AutosarNodeSpecifics()
 
@@ -613,7 +625,11 @@ class SystemLoader:
 
         return nodes
 
-    def _load_e2e_properties(self, package_list, messages):
+    def _load_e2e_properties(
+        self,
+        package_list: ElementTree.Element,
+        messages: list[Message],
+    ) -> None:
         """Internalize AUTOSAR end-to-end protection properties required for
         implementing end-to-end protection (CRCs) of messages.
 
@@ -632,17 +648,15 @@ class SystemLoader:
                                          ])
 
             for e2e_protection in e2e_protections:
-                profile = self._get_child(e2e_protection,
-                                                       'END-TO-END-PROFILE')
+                profile = self._get_child(e2e_protection, 'END-TO-END-PROFILE')
                 if profile is None:
                     continue
 
                 e2e_props = AutosarEnd2EndProperties()
 
-                category = self._get_child(profile, 'CATEGORY')
-                if category is not None:
-                    category = category.text
-                e2e_props.category = category
+                e2e_props.category = self._get_text(
+                    profile, 'CATEGORY'
+                )
 
                 data_id_elems = \
                     self._get_arxml_children(profile,
@@ -650,7 +664,7 @@ class SystemLoader:
                                                  'DATA-IDS',
                                                  '*DATA-ID'
                                              ])
-                data_ids = []
+                data_ids: list[int] = []
                 for data_id_elem in data_id_elems:
                     data_ids.append(parse_number_string(data_id_elem.text))
                 e2e_props.data_ids = data_ids
@@ -667,13 +681,16 @@ class SystemLoader:
                         self.__get_messages_of_pdu(messages, pdu_path)
 
                     for message in pdu_messages:
-                        if message.is_container:
+                        if message.is_container or message.autosar is None:
                             # containers are never end-to-end protected,
                             # only the contained messages are
                             continue
 
                         pdu_e2e = deepcopy(e2e_props)
-                        if message.autosar.is_secured:
+                        if (
+                            message.autosar.secoc is not None
+                            and message.autosar.secoc.payload_length is not None
+                        ):
                             pdu_e2e.payload_length = \
                                 message.autosar.secoc.payload_length
                         else:
@@ -693,7 +710,9 @@ class SystemLoader:
             if sub_package_list is not None:
                 self._load_e2e_properties(sub_package_list, messages)
 
-    def _load_messages(self, package_list):
+    def _load_messages(
+        self, package_list: ElementTree.Element
+    ) -> list[Message]:
         """Recursively extract all messages of all CAN clusters of a list of
         AUTOSAR packages.
 
@@ -701,7 +720,7 @@ class SystemLoader:
                 packages and their sub-packages
         """
 
-        messages = []
+        messages: list[Message] = []
 
         # load all messages of all packages in an list of XML package elements
         for package in package_list.iterfind('./ns:AR-PACKAGE',
@@ -723,12 +742,14 @@ class SystemLoader:
 
         return messages
 
-    def _load_package_messages(self, package_elem):
+    def _load_package_messages(
+        self, package_elem: ElementTree.Element
+    ) -> list[Message]:
         """This code extracts the information about CAN clusters of an
         individual AR package
         """
 
-        messages = []
+        messages: list[Message] = []
 
         can_clusters = self._get_arxml_children(package_elem,
                                                 [
@@ -736,13 +757,12 @@ class SystemLoader:
                                                     '*&CAN-CLUSTER',
                                                 ])
         for can_cluster in can_clusters:
-            bus_name = self._get_child(can_cluster,
-                                                    'SHORT-NAME').text
+            bus_name = self._require_text(can_cluster, 'SHORT-NAME')
             if self.autosar_version_newer(4):
                 frame_triggerings_spec = \
                     [
                         'CAN-CLUSTER-VARIANTS',
-                        '*&CAN-CLUSTER-CONDITIONAL',
+                        '*CAN-CLUSTER-CONDITIONAL',
                         'PHYSICAL-CHANNELS',
                         '*&CAN-PHYSICAL-CHANNEL',
                         'FRAME-TRIGGERINGS',

@@ -7105,6 +7105,18 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(selectors, ['OneToContainThemAll_selector1',
                                      'OneToContainThemAll_selector2'])
 
+    def test_arxml_without_packages(self):
+        db = arxml.load_string('<AUTOSAR xmlns="http://autosar.org/schema/r4.0"/>')
+        self.assertEqual((db.buses, db.nodes, db.messages), ([], [], []))
+
+    def test_arxml_pdu_group_without_direction(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        tag = '<COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>'
+        reference = arxml.load_string(xml)
+        db = arxml.load_string(xml.replace(tag, ''))
+        self.assertTrue(any(m.senders for m in reference.messages if not m.autosar.is_nm))
+        self.assertFalse(any(m.senders for m in db.messages if not m.autosar.is_nm))
+
     def test_arxml_package_requires_name(self):
         for name in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
             xml = (f'<AUTOSAR xmlns="http://autosar.org/schema/r4.0">'
@@ -7148,6 +7160,11 @@ BO_ 287 Message01: 1 Vector__XXX
             for text in ('', '  '):
                 with self.subTest(path=path, text=text), self.assertRaises(ParseError):
                     arxml.load_string(xml.replace(f'>{path}</', f'>{text}</', 1))
+
+    def test_arxml_blank_optional_integer(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'BAUDRATE'):
+            arxml.load_string(xml.replace('<BAUDRATE>500000', '<BAUDRATE>  '))
 
     def test_arxml_missing_frame_or_signal_length(self):
         xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')

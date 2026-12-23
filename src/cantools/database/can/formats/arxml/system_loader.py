@@ -3,7 +3,10 @@ import logging
 import re
 from collections import OrderedDict
 from copy import deepcopy
+from dataclasses import dataclass
 from xml.etree import ElementTree
+
+from cantools.typechecking import ByteOrder, Choices, Comments
 
 from ....conversion import BaseConversion, IdentityConversion
 from ....errors import ParseError
@@ -26,6 +29,28 @@ LOGGER = logging.getLogger(__name__)
 
 _BaseElements = ElementTree.Element | list[ElementTree.Element] | None
 
+
+@dataclass(slots=True, kw_only=True)
+class _SystemSignalInfo:
+    """Conversion and metadata extracted from an ARXML SYSTEM-SIGNAL.
+
+    Attributes:
+        minimum: Physical minimum value, or ``None`` if unspecified.
+        maximum: Physical maximum value, or ``None`` if unspecified.
+        factor: Linear scaling factor.
+        offset: Linear scaling offset.
+        choices: Value-to-name mapping from a text table, or ``None``.
+        unit: Physical unit symbol, or ``None``.
+        comments: Signal comments keyed by language, or ``None``.
+    """
+
+    minimum: float | None = None
+    maximum: float | None = None
+    factor: float = 1.0
+    offset: float = 0.0
+    choices: Choices | None = None
+    unit: str | None = None
+    comments: Comments | None = None
 
 
 def _element_text(elem: ElementTree.Element) -> str:
@@ -1447,7 +1472,9 @@ class SystemLoader:
         e2e_props.payload_length = pdu_length
         autosar_specifics.e2e = e2e_props
 
-    def _load_signal(self, i_signal_to_i_pdu_mapping):
+    def _load_signal(
+        self, i_signal_to_i_pdu_mapping: ElementTree.Element
+    ) -> Signal | None:
         """Load given signal and return a signal object.
 
         """
@@ -1469,15 +1496,8 @@ class SystemLoader:
             return None
 
         # Default values.
-        raw_initial = None
-        minimum = None
-        maximum = None
-        factor = 1.0
-        offset = 0.0
-        unit = None
-        choices = None
-        comments = None
-        receivers = []
+        raw_initial: int | None = None
+        receivers: list[str] = []
 
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
@@ -1485,15 +1505,14 @@ class SystemLoader:
         start_position = \
             self._load_signal_start_position(i_signal_to_i_pdu_mapping)
         length = self._load_signal_length(i_signal, system_signal)
+        if length is None:
+            raise ParseError(f"Signal '{name}' does not specify a length.")
         byte_order = self._load_signal_byte_order(i_signal_to_i_pdu_mapping)
 
         # Type.
         is_signed, is_float = self._load_signal_type(i_signal)
 
-        if system_signal is not None:
-            # Minimum, maximum, factor, offset and choices.
-            minimum, maximum, factor, offset, choices, unit, comments = \
-                self._load_system_signal(system_signal, is_float)
+        metadata = self._load_system_signal(system_signal)
 
         # loading initial values is way too complicated, so it is the
         # job of a separate method
@@ -1508,9 +1527,9 @@ class SystemLoader:
         raw_invalid = self._load_arxml_invalid_int_value(i_signal, system_signal)
 
         conversion = BaseConversion.factory(
-            scale=factor,
-            offset=offset,
-            choices=choices,
+            scale=metadata.factor,
+            offset=metadata.offset,
+            choices=metadata.choices,
             is_float=is_float,
         )
 
@@ -1524,22 +1543,26 @@ class SystemLoader:
             conversion=conversion,
             raw_initial=raw_initial,
             raw_invalid=raw_invalid,
-            minimum=minimum,
-            maximum=maximum,
-            unit=unit,
-            comment=comments,
+            minimum=metadata.minimum,
+            maximum=metadata.maximum,
+            unit=metadata.unit,
+            comment=metadata.comments,
         )
         return signal
 
-    def _load_signal_name(self, i_signal):
-        return self._get_child(i_signal, 'SHORT-NAME').text
+    def _load_signal_name(self, i_signal: ElementTree.Element) -> str:
+        return self._require_text(i_signal, 'SHORT-NAME')
 
-    def _load_signal_start_position(self, i_signal_to_i_pdu_mapping):
-        pos = self._get_child(i_signal_to_i_pdu_mapping,
-                                           'START-POSITION').text
-        return parse_number_string(pos)
+    def _load_signal_start_position(
+        self, i_signal_to_i_pdu_mapping: ElementTree.Element
+    ) -> int:
+        return self._require_int(i_signal_to_i_pdu_mapping, 'START-POSITION')
 
-    def _load_signal_length(self, i_signal, system_signal):
+    def _load_signal_length(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+    ) -> int | None:
         i_signal_length = self._get_child(i_signal, 'LENGTH')
 
         if i_signal_length is not None:
@@ -1557,7 +1580,11 @@ class SystemLoader:
 
         return None # error?!
 
-    def _load_arxml_init_value_string(self, i_signal, system_signal):
+    def _load_arxml_init_value_string(
+        self,
+        i_signal: ElementTree.Element | None,
+        system_signal: ElementTree.Element | None,
+    ) -> str | None:
         """"Load the initial value of a signal
 
         Supported mechanisms are references to constants and direct
@@ -1579,7 +1606,11 @@ class SystemLoader:
 
             return self._load_arxml_init_value_string_helper(system_signal)
 
-    def _load_arxml_invalid_int_value(self, i_signal, system_signal):
+    def _load_arxml_invalid_int_value(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+    ) -> int | None:
         """Load a signal's internal value which indicates that it is not valid
 
         i.e., this returns the value which is transferred over the bus
@@ -1591,14 +1622,14 @@ class SystemLoader:
         if self.autosar_version_newer(4):
             invalid_val = \
                 self._get_child(i_signal,
-                                             [
-                                                 'NETWORK-REPRESENTATION-PROPS',
-                                                 'SW-DATA-DEF-PROPS-VARIANTS',
-                                                 'SW-DATA-DEF-PROPS-CONDITIONAL',
-                                                 'INVALID-VALUE',
-                                                 'NUMERICAL-VALUE-SPECIFICATION',
-                                                 'VALUE',
-                                             ])
+                                [
+                                    'NETWORK-REPRESENTATION-PROPS',
+                                    'SW-DATA-DEF-PROPS-VARIANTS',
+                                    'SW-DATA-DEF-PROPS-CONDITIONAL',
+                                    'INVALID-VALUE',
+                                    'NUMERICAL-VALUE-SPECIFICATION',
+                                    'VALUE',
+                                ])
 
             if invalid_val is None:
                 return None
@@ -1606,36 +1637,41 @@ class SystemLoader:
             return parse_number_string(invalid_val.text)
 
         else:
+            if system_signal is None:
+                return None
+
             invalid_val = \
                 self._get_child(system_signal,
-                                             [
-                                                 '&DATA-TYPE',
-                                                 'SW-DATA-DEF-PROPS',
-                                                 'INVALID-VALUE'
-                                             ])
+                                [
+                                    '&DATA-TYPE',
+                                    'SW-DATA-DEF-PROPS',
+                                    'INVALID-VALUE'
+                                ])
 
             if invalid_val is None:
                 return None
 
             literal = self._get_child(invalid_val,
-                                                   [
-                                                       'INTEGER-LITERAL',
-                                                       'VALUE',
-                                                   ])
+                                      [
+                                          'INTEGER-LITERAL',
+                                          'VALUE',
+                                      ])
             if literal is not None:
                 return parse_number_string(literal.text)
 
             literal = self._get_child(invalid_val,
-                                                   [
-                                                       'BOOLEAN-LITERAL',
-                                                       'VALUE',
-                                                   ])
-            if literal is not None:
+                                      [
+                                          'BOOLEAN-LITERAL',
+                                          'VALUE',
+                                      ])
+            if literal is not None and literal.text is not None:
                 return literal.text.lower().strip() == 'true'
 
             return None
 
-    def _load_arxml_init_value_string_helper(self, signal_elem):
+    def _load_arxml_init_value_string_helper(
+        self, signal_elem: ElementTree.Element
+    ) -> str | None:
         """"Helper function for loading thge initial value of a signal
 
         This function avoids code duplication between loading the
@@ -1645,11 +1681,11 @@ class SystemLoader:
         if self.autosar_version_newer(4):
             value_elem = \
                 self._get_child(signal_elem,
-                                             [
-                                                'INIT-VALUE',
-                                                'NUMERICAL-VALUE-SPECIFICATION',
-                                                'VALUE'
-                                             ])
+                                [
+                                   'INIT-VALUE',
+                                   'NUMERICAL-VALUE-SPECIFICATION',
+                                   'VALUE'
+                                ])
 
             if value_elem is not None:
                 # initial value is specified directly.
@@ -1657,14 +1693,14 @@ class SystemLoader:
 
             value_elem = \
                 self._get_child(signal_elem,
-                                             [
-                                                'INIT-VALUE',
-                                                'CONSTANT-REFERENCE',
-                                                '&CONSTANT',
-                                                'VALUE-SPEC',
-                                                'NUMERICAL-VALUE-SPECIFICATION',
-                                                'VALUE'
-                                             ])
+                                [
+                                   'INIT-VALUE',
+                                   'CONSTANT-REFERENCE',
+                                   '&CONSTANT',
+                                   'VALUE-SPEC',
+                                   'NUMERICAL-VALUE-SPECIFICATION',
+                                   'VALUE'
+                                ])
 
             if value_elem is not None:
                 # initial value is specified via a reference to a constant.
@@ -1700,10 +1736,11 @@ class SystemLoader:
                 literal_spec.find(f'./ns:VALUE', self._xml_namespaces)
             return None if literal_value is None else literal_value.text
 
-    def _load_signal_byte_order(self, i_signal_to_i_pdu_mapping):
+    def _load_signal_byte_order(
+        self, i_signal_to_i_pdu_mapping: ElementTree.Element
+    ) -> ByteOrder:
         packing_byte_order = \
-            self._get_child(i_signal_to_i_pdu_mapping,
-                                         'PACKING-BYTE-ORDER')
+            self._get_child(i_signal_to_i_pdu_mapping, 'PACKING-BYTE-ORDER')
 
         if packing_byte_order is not None \
            and packing_byte_order.text in ('MOST-SIGNIFICANT-BYTE-FIRST', 'OPAQUE'):
@@ -1711,23 +1748,27 @@ class SystemLoader:
         else:
             return 'little_endian'
 
-    def _load_system_signal_unit(self, system_signal, compu_method):
+    def _load_system_signal_unit(
+        self,
+        system_signal: ElementTree.Element,
+        compu_method: ElementTree.Element | None,
+    ) -> str | None:
         res = self._get_child(system_signal,
-                                           [
-                                               'PHYSICAL-PROPS',
-                                               'SW-DATA-DEF-PROPS-VARIANTS',
-                                               '&SW-DATA-DEF-PROPS-CONDITIONAL',
-                                               '&UNIT',
-                                               'DISPLAY-NAME'
-                                           ])
+                              [
+                                  'PHYSICAL-PROPS',
+                                  'SW-DATA-DEF-PROPS-VARIANTS',
+                                  '&SW-DATA-DEF-PROPS-CONDITIONAL',
+                                  '&UNIT',
+                                  'DISPLAY-NAME'
+                              ])
 
         if res is None and compu_method is not None:
             # try to go via the compu_method
             res = self._get_child(compu_method,
-                                               [
-                                                   '&UNIT',
-                                                   'DISPLAY-NAME'
-                                               ])
+                                  [
+                                      '&UNIT',
+                                      'DISPLAY-NAME'
+                                  ])
 
         ignorelist = ( 'NoUnit', )
 
@@ -1735,33 +1776,38 @@ class SystemLoader:
             return None
         return res.text
 
-    def _load_texttable(self, compu_method):
-        choices = {}
+    def _load_choice(
+        self,
+        scale: ElementTree.Element,
+        vt: ElementTree.Element,
+        *,
+        mixed: bool,
+    ) -> NamedSignalValue | None:
+        lower, upper = self._load_scale_limits(scale)
+        if mixed:
+            # A single limit denotes a point in a mixed scale.
+            if lower is None:
+                lower = upper
+            elif upper is None:
+                upper = lower
 
-        for compu_scale in self._get_arxml_children(compu_method,
-                                                    [
-                                                      '&COMPU-INTERNAL-TO-PHYS',
-                                                      'COMPU-SCALES',
-                                                      '*&COMPU-SCALE'
-                                                    ]):
-            vt = \
-                self._get_child(compu_scale, ['&COMPU-CONST', 'VT'])
+        if lower is None or lower != upper:
+            message = f'Invalid value specified for enumeration "{vt.text}": [{lower}, {upper}]'
+            if not mixed:
+                raise ParseError(message)
+            LOGGER.warning(message)
+            return None
+        if not isinstance(lower, int):
+            LOGGER.warning('Ignoring non-integer enumeration value %s ("%s")', lower, vt.text)
+            return None
+        if not vt.text or not vt.text.strip():
+            LOGGER.warning('Ignoring enumeration value %s with empty label', lower)
+            return None
+        return NamedSignalValue(lower, vt.text, self._load_comments(scale))
 
-            # the current scale is an enumeration value
-            lower_limit, upper_limit = self._load_scale_limits(compu_scale)
-
-            if lower_limit is None or lower_limit != upper_limit:
-                raise ParseError(f'Invalid value specified for enumeration '
-                                 f'{vt}: [{lower_limit}, {upper_limit}]')
-
-            value = lower_limit
-            name = vt.text
-            comments = self._load_comments(compu_scale)
-            choices[value] = NamedSignalValue(value, name, comments)
-
-        return choices
-
-    def _load_linear_scale(self, compu_scale):
+    def _load_linear_scale(
+        self, compu_scale: ElementTree.Element
+    ) -> tuple[float | None, float | None, float, float]:
         # load the scaling factor an offset
         compu_rational_coeffs = \
             self._get_child(compu_scale, '&COMPU-RATIONAL-COEFFS')
@@ -1819,44 +1865,30 @@ class SystemLoader:
 
         return minimum, maximum, factor, offset
 
-    def _load_linear(self, compu_method, is_float):
-        minimum = None
-        maximum = None
-        factor = 1.0
-        offset = 0.0
-
-        for compu_scale in self._get_arxml_children(compu_method,
-                                                    [
-                                                        'COMPU-INTERNAL-TO-PHYS',
-                                                        'COMPU-SCALES',
-                                                        '&COMPU-SCALE'
-                                                    ]):
-            if minimum is not None or maximum is not None:
-                LOGGER.warning(f'Signal scaling featuring multiple segments '
-                               f'is currently unsupported. Expect spurious '
-                               f'results!')
-
-            minimum, maximum, factor, offset = \
-                self._load_linear_scale(compu_scale)
-
-        return minimum, maximum, factor, offset
-
-    def _load_scale_limits(self, compu_scale):
-        lower_limit = \
+    def _load_scale_limits(
+        self, compu_scale: ElementTree.Element
+    ) -> tuple[int | float | None, int | float | None]:
+        lower_limit_elem = \
             self._get_child(compu_scale, 'LOWER-LIMIT')
-        upper_limit = \
+        upper_limit_elem = \
             self._get_child(compu_scale, 'UPPER-LIMIT')
 
-        if lower_limit is not None:
-            lower_limit = self._parse_scale_limit(lower_limit.text)
+        lower_limit = (
+            self._parse_scale_limit(lower_limit_elem.text)
+            if lower_limit_elem is not None
+            else None
+        )
 
-        if upper_limit is not None:
-            upper_limit = self._parse_scale_limit(upper_limit.text)
+        upper_limit = (
+            self._parse_scale_limit(upper_limit_elem.text)
+            if upper_limit_elem is not None
+            else None
+        )
 
         return lower_limit, upper_limit
 
     @staticmethod
-    def _parse_scale_limit(text: str) -> int | float:
+    def _parse_scale_limit(text: str | None) -> int | float:
         # keep "0.0" an integer: text table limits are raw enum values
         limit = parse_number_string(text, allow_float=True)
 
@@ -1865,136 +1897,66 @@ class SystemLoader:
 
         return limit
 
-    def _load_scale_linear_and_texttable(self, compu_method, is_float):
-        minimum = None
-        maximum = None
-        factor = 1.0
-        offset = 0.0
-        choices = {}
-
-        for compu_scale in self._get_arxml_children(compu_method,
-                                                    [
-                                                      '&COMPU-INTERNAL-TO-PHYS',
-                                                      'COMPU-SCALES',
-                                                      '*&COMPU-SCALE'
-                                                    ]):
-
-            vt = \
-               self._get_child(compu_scale, ['&COMPU-CONST', 'VT'])
-
-            if vt is not None:
-                # the current scale is an enumeration value
-                lower_limit, upper_limit = self._load_scale_limits(compu_scale)
-                # both limits missing or inconsistent: invalid enumeration value
-                if lower_limit is None and upper_limit is None:
-                    LOGGER.warning(f'Invalid value specified for enumeration {vt}: '
-                                   f'[{lower_limit}, {upper_limit}]')
-                    continue
-                # if exactly one limit is missing, assume a single point interval
-                if lower_limit is None:
-                    lower_limit = upper_limit
-                elif upper_limit is None:
-                    upper_limit = lower_limit
-                # at this point both limits are non-None; they must be equal.
-                if lower_limit != upper_limit:
-                    LOGGER.warning(f'Invalid value specified for enumeration {vt}: '
-                                   f'[{lower_limit}, {upper_limit}]')
-                    continue
-                value = lower_limit
-                name = vt.text
-                comments = self._load_comments(compu_scale)
-                choices[value] = NamedSignalValue(value, name, comments)
-
-            else:
-                if minimum is not None or maximum is not None:
-                    LOGGER.warning(f'Signal scaling featuring multiple segments '
-                                   f'is currently unsupported. Expect spurious '
-                                   f'results!')
-
-                # the current scale represents physical
-                # values. currently, we only support a single segment,
-                # i.e., no piecewise linear functions. (TODO?)
-
-                # TODO: make sure that no conflicting scaling factors
-                # and offsets are specified. For now, let's just
-                # assume that the ARXML file is well formed.
-                minimum, maximum, factor, offset = \
-                    self._load_linear_scale(compu_scale)
-
-        return minimum, maximum, factor, offset, choices
-
-    def _load_system_signal(self, system_signal, is_float):
-        minimum = None
-        maximum = None
-        factor = 1.0
-        offset = 0.0
-        choices = None
+    def _load_system_signal(self, system_signal: ElementTree.Element | None) -> _SystemSignalInfo:
+        if system_signal is None:
+            return _SystemSignalInfo()
 
         compu_method = self._get_compu_method(system_signal)
 
-        # Unit and comment.
-        unit = self._load_system_signal_unit(system_signal, compu_method)
-        comments = self._load_comments(system_signal)
+        info = _SystemSignalInfo(
+            unit=self._load_system_signal_unit(system_signal, compu_method),
+            comments=self._load_comments(system_signal),
+        )
+        if compu_method is None:
+            return info
 
-        if compu_method is not None:
-            category = self._get_child(compu_method, 'CATEGORY')
+        category = self._get_text(compu_method, 'CATEGORY')
+        if category not in ('LINEAR', 'TEXTTABLE', 'SCALE_LINEAR_AND_TEXTTABLE'):
+            if category is not None:
+                LOGGER.debug('Compu method category %s is not yet implemented.', category)
+            return info
 
-            if category is None:
-                # if no category is specified, we assume that the
-                # physical value of the signal corresponds to its
-                # binary representation.
-                return (minimum,
-                        maximum,
-                        factor,
-                        offset,
-                        choices,
-                        unit,
-                        comments)
+        mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
+        if category != 'LINEAR':
+            info.choices = OrderedDict()
+        linear_scale = None
+        for scale in self._get_arxml_children(
+            compu_method, ['&COMPU-INTERNAL-TO-PHYS', 'COMPU-SCALES', '*&COMPU-SCALE']
+        ):
+            if info.choices is not None:
+                vt = (self._get_child(scale, ['&COMPU-CONST', 'VT']) if mixed
+                      else self._require_child(scale, ['&COMPU-CONST', 'VT']))
+                if vt is not None:
+                    choice = self._load_choice(scale, vt, mixed=mixed)
+                    if choice is not None:
+                        info.choices[choice.value] = choice
+                    continue
 
-            category = category.text
+            if linear_scale is not None:
+                raise ParseError(f'Multiple linear scales are not supported for {category}.')
+            linear_scale = scale
 
-            if category == 'TEXTTABLE':
-                choices = self._load_texttable(compu_method)
-            elif category == 'LINEAR':
-                minimum, maximum, factor, offset = \
-                    self._load_linear(compu_method,  is_float)
-            elif category == 'SCALE_LINEAR_AND_TEXTTABLE':
-                (minimum,
-                 maximum,
-                 factor,
-                 offset,
-                 choices) = self._load_scale_linear_and_texttable(compu_method,
-                                                                  is_float)
-            else:
-                LOGGER.debug('Compu method category %s is not yet implemented.',
-                             category)
+        if linear_scale is not None:
+            info.minimum, info.maximum, info.factor, info.offset = self._load_linear_scale(linear_scale)
+        return info
 
-        return \
-            minimum, \
-            maximum, \
-            1.0 if factor is None else factor, \
-            0.0 if offset is None else offset, \
-            choices, \
-            unit, \
-            comments
-
-    def _load_signal_type(self, i_signal):
+    def _load_signal_type(self, i_signal: ElementTree.Element) -> tuple[bool, bool]:
         is_signed = False
         is_float = False
 
         base_type = self._get_sw_base_type(i_signal)
 
         if base_type is not None:
-            base_type_encoding = \
+            base_type_encoding_elem = \
                 self._get_child(base_type, '&BASE-TYPE-ENCODING')
 
-            if base_type_encoding is None:
-                btt = base_type.find('./ns:SHORT-NAME', self._xml_namespaces)
-                btt = btt.text
+            if base_type_encoding_elem is None:
+                btt_elem = base_type.find('./ns:SHORT-NAME', self._xml_namespaces)
+                btt = btt_elem.text if btt_elem is not None else None
                 raise ParseError(
                     f'BASE-TYPE-ENCODING in base type "{btt}" does not exist.')
 
-            base_type_encoding = base_type_encoding.text
+            base_type_encoding = base_type_encoding_elem.text
 
             if base_type_encoding in ('2C', '1C', 'SM'):
                 # types which use two-complement, one-complement or

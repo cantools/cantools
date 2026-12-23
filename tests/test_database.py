@@ -5609,6 +5609,26 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(decoded['StatusBitA'], 1)
         self.assertEqual(decoded['StatusBitB'], 0)
 
+    def test_multiplexer_choices_with_the_same_name(self):
+        db = cantools.database.load_string(
+            'VERSION ""\n'
+            'BU_: ECU\n'
+            'BO_ 100 Status: 2 ECU\n'
+            ' SG_ Page M : 0|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Speed m0 : 8|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Temp m1 : 8|8@1+ (1,0) [0|0] "" ECU\n'
+            'VAL_ 100 Page 0 "Reserved" 1 "Reserved" ;\n',
+            database_format='dbc')
+        message = db.get_message_by_name('Status')
+
+        for frame, signal_name in [(b'\x00\x2a', 'Speed'), (b'\x01\x2a', 'Temp')]:
+            for scaling in (True, False):
+                with self.subTest(frame=frame, scaling=scaling):
+                    decoded = message.decode(frame, scaling=scaling)
+                    self.assertEqual(decoded, {'Page': 'Reserved', signal_name: 42})
+                    self.assertEqual(message.gather_signals(decoded), decoded)
+                    self.assertEqual(message.encode(decoded, scaling=scaling), frame)
+
     def test_overlapping_multiplexed_signals_decode_and_encode(self):
         # Codecs are compiled per multiplexer variant, so overlapping
         # signals in a muxed frame use extra bitstruct layers too.

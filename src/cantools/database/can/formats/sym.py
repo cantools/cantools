@@ -1107,6 +1107,13 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
         if num_multiplexers > 1:
             raise ValueError(f"Message '{message.name}' has {num_multiplexers} multiplexer "
                              "signals, but only one can be written to SYM.")
+        for signal in message.signals:
+            # The types float and double have a fixed length, whatever
+            # length is written next to them.
+            if signal.is_float and signal.length not in (32, 64):
+                raise ValueError(f"Signal '{signal.name}' in message '{message.name}' is a "
+                                 f"{signal.length} bits floating point signal, which cannot "
+                                 "be written to SYM.")
 
     send_messages = []
     receive_messages = []

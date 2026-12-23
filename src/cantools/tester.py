@@ -235,7 +235,7 @@ class Message(UserDict):
             return message.signals
 
     def send_periodic_start(self):
-        if not self.enabled:
+        if not self.enabled or self._periodic_task is not None:
             return
 
         self._periodic_task = self._can_bus.send_periodic(

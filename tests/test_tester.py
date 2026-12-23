@@ -140,6 +140,27 @@ class CanToolsTesterTest(unittest.TestCase):
 
         tester.stop()
 
+    def test_start_periodic_message_twice(self):
+        """Test that a periodic message that is already being sent is not
+        started again.
+
+        """
+
+        tester, can_bus = setup_tester('Node2')
+
+        tester.start()
+        tester.enable('PeriodicMessage1')
+        tester.start()
+        self.assertEqual(can_bus._periodic_queue.qsize(), 1)
+
+        tester.stop()
+        self.assertEqual(can_bus._periodic_stop_queue.qsize(), 1)
+
+        tester.start()
+        self.assertEqual(can_bus._periodic_queue.qsize(), 2)
+
+        tester.stop()
+
     def test_expect(self):
         """Test the expect method.
 

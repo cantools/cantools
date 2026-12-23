@@ -3,7 +3,6 @@ import logging
 import re
 from collections import OrderedDict
 from copy import deepcopy
-from typing import Any
 from xml.etree import ElementTree
 
 from ....conversion import BaseConversion, IdentityConversion
@@ -25,8 +24,11 @@ from .utils import parse_number_string
 
 LOGGER = logging.getLogger(__name__)
 
+_BaseElements = ElementTree.Element | list[ElementTree.Element] | None
 
-def _require_text(elem: ElementTree.Element) -> str:
+
+
+def _element_text(elem: ElementTree.Element) -> str:
     if elem.text is None or not elem.text.strip():
         raise ParseError(f"Element '{elem.tag}' has no text content.")
     return elem.text
@@ -34,9 +36,9 @@ def _require_text(elem: ElementTree.Element) -> str:
 
 class SystemLoader:
     def __init__(self,
-                 root:Any,
-                 strict:bool,
-                 sort_signals:type_sort_signals=sort_signals_by_start_bit):
+                 root: ElementTree.Element,
+                 strict: bool,
+                 sort_signals: type_sort_signals = sort_signals_by_start_bit) -> None:
         self._root = root
         self._strict = strict
         self._sort_signals = sort_signals
@@ -106,7 +108,12 @@ class SystemLoader:
 
         self._create_arxml_reference_dicts()
 
-    def autosar_version_newer(self, major, minor=None, patch=None):
+    def autosar_version_newer(
+        self,
+        major: int,
+        minor: int | None = None,
+        patch: int | None = None,
+    ) -> bool:
         """Returns true iff the AUTOSAR version specified in the ARXML it at
         least as the version specified by the function parameters
 
@@ -212,7 +219,7 @@ class SystemLoader:
 
                 if self.autosar_version_newer(4):
                     name = \
-                        self._get_unique_arxml_child(can_cluster,
+                        self._get_child(can_cluster,
                                                      'SHORT-NAME').text
                     comments = self._load_comments(can_cluster)
                     variants = \
@@ -232,14 +239,14 @@ class SystemLoader:
                     variant = variants[0]
 
                     # base signaling rate
-                    baudrate = self._get_unique_arxml_child(variant, 'BAUDRATE')
+                    baudrate = self._get_child(variant, 'BAUDRATE')
                     if baudrate is not None:
                         baudrate = parse_number_string(baudrate.text)
 
                     # baudrate for the payload of CAN-FD frames. (None if
                     # this bus does not use CAN-FD.)
                     fd_baudrate = \
-                        self._get_unique_arxml_child(variant, 'CAN-FD-BAUDRATE')
+                        self._get_child(variant, 'CAN-FD-BAUDRATE')
                     if fd_baudrate is not None:
                         fd_baudrate = parse_number_string(fd_baudrate.text)
 
@@ -250,12 +257,12 @@ class SystemLoader:
                                      fd_baudrate=fd_baudrate))
                 else: # AUTOSAR 3
                     name = \
-                        self._get_unique_arxml_child(can_cluster,
+                        self._get_child(can_cluster,
                                                      'SHORT-NAME').text
                     comments = self._load_comments(can_cluster)
 
                     # base signaling rate
-                    baudrate = self._get_unique_arxml_child(can_cluster,
+                    baudrate = self._get_child(can_cluster,
                                                             'SPEED')
                     if baudrate is not None:
                         baudrate = parse_number_string(baudrate.text)
@@ -299,10 +306,10 @@ class SystemLoader:
 
             # handle sub-packages
             if self.autosar_version_newer(4):
-                sub_package_list = self._get_unique_arxml_child(package,
+                sub_package_list = self._get_child(package,
                                                                 'AR-PACKAGES')
             else: # AUTOSAR 3
-                sub_package_list = self._get_unique_arxml_child(package,
+                sub_package_list = self._get_child(package,
                                                                 'SUB-PACKAGES')
 
             self._load_senders_and_receivers(sub_package_list, messages)
@@ -335,7 +342,7 @@ class SystemLoader:
         # get the name of the ECU. Note that in cantools, ECUs
         # are called 'nodes' for all intents and purposes...
         ecu_name = \
-            self._get_unique_arxml_child(ecu_instance,
+            self._get_child(ecu_instance,
                                          'SHORT-NAME').text.strip()
 
 
@@ -356,7 +363,7 @@ class SystemLoader:
         for pdu_group in self._get_arxml_children(ecu_instance,
                                                   pdu_groups_spec):
             comm_dir = \
-                self._get_unique_arxml_child(pdu_group,
+                self._get_child(pdu_group,
                                              'COMMUNICATION-DIRECTION')
             comm_dir = comm_dir.text
 
@@ -410,13 +417,13 @@ class SystemLoader:
                 '*CAN-NM-NODE'
             ]
             for nm_node in self._get_arxml_children(nm_cluster, nm_node_spec):
-                controller_ref = self._get_unique_arxml_child(nm_node,
+                controller_ref = self._get_child(nm_node,
                                                               'CONTROLLER-REF')
 
                 if controller_ref is None:
                     continue
 
-                controller_ref = _require_text(controller_ref)
+                controller_ref = _element_text(controller_ref)
 
                 # strip away the last element of the reference's path
                 # to get the ECU instance corresponding to the network
@@ -432,7 +439,7 @@ class SystemLoader:
                 if ecu is None:
                     continue
 
-                ecu_name = self._get_unique_arxml_child(ecu, 'SHORT-NAME').text
+                ecu_name = self._get_child(ecu, 'SHORT-NAME').text
 
                 # deal with receive PDUs
                 for rx_pdu in self._get_arxml_children(nm_node,
@@ -473,7 +480,7 @@ class SystemLoader:
         """
 
         for package in package_list:
-            system = self._get_unique_arxml_child(package,
+            system = self._get_child(package,
                                                   [
                                                       'ELEMENTS',
                                                       'SYSTEM'
@@ -498,7 +505,7 @@ class SystemLoader:
 
             # set the byte order of all container messages
             container_header_byte_order = \
-                self._get_unique_arxml_child(system,
+                self._get_child(system,
                                             'CONTAINER-I-PDU-HEADER-BYTE-ORDER')
 
             if container_header_byte_order is not None:
@@ -535,7 +542,7 @@ class SystemLoader:
                                                     'ELEMENTS',
                                                     '*ECU-INSTANCE',
                                                 ]):
-                name = self._get_unique_arxml_child(ecu, "SHORT-NAME").text
+                name = self._get_child(ecu, "SHORT-NAME").text
                 comments = self._load_comments(ecu)
                 autosar_specifics = AutosarNodeSpecifics()
 
@@ -577,14 +584,14 @@ class SystemLoader:
                                          ])
 
             for e2e_protection in e2e_protections:
-                profile = self._get_unique_arxml_child(e2e_protection,
+                profile = self._get_child(e2e_protection,
                                                        'END-TO-END-PROFILE')
                 if profile is None:
                     continue
 
                 e2e_props = AutosarEnd2EndProperties()
 
-                category = self._get_unique_arxml_child(profile, 'CATEGORY')
+                category = self._get_child(profile, 'CATEGORY')
                 if category is not None:
                     category = category.text
                 e2e_props.category = category
@@ -681,7 +688,7 @@ class SystemLoader:
                                                     '*&CAN-CLUSTER',
                                                 ])
         for can_cluster in can_clusters:
-            bus_name = self._get_unique_arxml_child(can_cluster,
+            bus_name = self._get_child(can_cluster,
                                                     'SHORT-NAME').text
             if self.autosar_version_newer(4):
                 frame_triggerings_spec = \
@@ -738,10 +745,10 @@ class SystemLoader:
         comments = self._load_comments(can_frame)
 
         rx_behavior = \
-            self._get_unique_arxml_child(can_frame_triggering,
+            self._get_child(can_frame_triggering,
                                          'CAN-FRAME-RX-BEHAVIOR')
         tx_behavior = \
-            self._get_unique_arxml_child(can_frame_triggering,
+            self._get_child(can_frame_triggering,
                                          'CAN-FRAME-TX-BEHAVIOR')
         if rx_behavior is not None and tx_behavior is not None and \
            rx_behavior.text != tx_behavior.text:
@@ -804,7 +811,7 @@ class SystemLoader:
         # the bit pattern used to fill in unused bits to avoid
         # undefined behaviour/information leaks
         unused_bit_pattern = \
-            self._get_unique_arxml_child(pdu, 'UNUSED-BIT-PATTERN')
+            self._get_child(pdu, 'UNUSED-BIT-PATTERN')
         unused_bit_pattern = \
             0xff if unused_bit_pattern is None \
             else parse_number_string(unused_bit_pattern.text)
@@ -832,9 +839,9 @@ class SystemLoader:
                                  signals,
                                  autosar_specifics):
         payload_pdu = \
-            self._get_unique_arxml_child(pdu, [ '&PAYLOAD', '&I-PDU' ])
+            self._get_child(pdu, [ '&PAYLOAD', '&I-PDU' ])
 
-        payload_length = self._get_unique_arxml_child(payload_pdu, 'LENGTH')
+        payload_length = self._get_child(payload_pdu, 'LENGTH')
         payload_length = parse_number_string(payload_length.text)
 
         if autosar_specifics.e2e is None:
@@ -845,37 +852,37 @@ class SystemLoader:
                                                      autosar_specifics)
 
         # data specifying the SecOC "footer" of a secured frame
-        auth_algo = self._get_unique_arxml_child(pdu, [
+        auth_algo = self._get_child(pdu, [
             '&AUTHENTICATION-PROPS',
             'SHORT-NAME' ])
         if auth_algo is not None:
             auth_algo = auth_algo.text
 
-        fresh_algo = self._get_unique_arxml_child(pdu, [
+        fresh_algo = self._get_child(pdu, [
             '&FRESHNESS-PROPS',
             'SHORT-NAME' ])
         if fresh_algo is not None:
             fresh_algo = fresh_algo.text
 
-        data_id = self._get_unique_arxml_child(pdu, [
+        data_id = self._get_child(pdu, [
             'SECURE-COMMUNICATION-PROPS',
             'DATA-ID' ])
         if data_id is not None:
             data_id = parse_number_string(data_id.text)
 
-        auth_tx_len = self._get_unique_arxml_child(pdu, [
+        auth_tx_len = self._get_child(pdu, [
             '&AUTHENTICATION-PROPS',
             'AUTH-INFO-TX-LENGTH' ])
         if auth_tx_len is not None:
             auth_tx_len = parse_number_string(auth_tx_len.text)
 
-        fresh_len = self._get_unique_arxml_child(pdu, [
+        fresh_len = self._get_child(pdu, [
             '&FRESHNESS-PROPS',
             'FRESHNESS-VALUE-LENGTH' ])
         if fresh_len is not None:
             fresh_len = parse_number_string(fresh_len.text)
 
-        fresh_tx_len = self._get_unique_arxml_child(pdu, [
+        fresh_tx_len = self._get_child(pdu, [
             '&FRESHNESS-PROPS',
             'FRESHNESS-VALUE-TX-LENGTH' ])
         if fresh_tx_len is not None:
@@ -929,10 +936,10 @@ class SystemLoader:
         is_multiplexed = pdu.tag == f'{{{self.xml_namespace}}}MULTIPLEXED-I-PDU'
 
         if is_container:
-            max_length = self._get_unique_arxml_child(pdu, 'LENGTH')
+            max_length = self._get_child(pdu, 'LENGTH')
             max_length = parse_number_string(max_length.text)
 
-            header_type = self._get_unique_arxml_child(pdu, 'HEADER-TYPE')
+            header_type = self._get_child(pdu, 'HEADER-TYPE')
 
             if header_type.text != 'SHORT-HEADER':
                 LOGGER.warning(f'Only short headers are currently supported '
@@ -957,15 +964,15 @@ class SystemLoader:
             contained_messages = []
             for contained_pdu in contained_pdus:
                 name = \
-                    self._get_unique_arxml_child(contained_pdu, 'SHORT-NAME')
+                    self._get_child(contained_pdu, 'SHORT-NAME')
                 name = name.text
 
                 length = \
-                    self._get_unique_arxml_child(contained_pdu, 'LENGTH')
+                    self._get_child(contained_pdu, 'LENGTH')
                 length = parse_number_string(length.text)
 
                 header_id = \
-                    self._get_unique_arxml_child(contained_pdu,
+                    self._get_child(contained_pdu,
                                                  [
                                                      'CONTAINED-I-PDU-PROPS',
                                                      'HEADER-ID-SHORT-HEADER'
@@ -977,7 +984,7 @@ class SystemLoader:
                 # the bit pattern used to fill in unused bits to avoid
                 # undefined behaviour/information leaks
                 unused_bit_pattern = \
-                    self._get_unique_arxml_child(contained_pdu,
+                    self._get_child(contained_pdu,
                                                  'UNUSED-BIT-PATTERN')
                 unused_bit_pattern = \
                     0xff if unused_bit_pattern is None \
@@ -1047,7 +1054,7 @@ class SystemLoader:
             # authentication and freshness properties. Currently, we
             # ignore everything except for the payload.
             payload_pdu = \
-                self._get_unique_arxml_child(pdu, [ '&PAYLOAD', '&I-PDU' ])
+                self._get_child(pdu, [ '&PAYLOAD', '&I-PDU' ])
             assert payload_pdu is not None, \
                 "Secured PDUs must specify a payload PDU!"
 
@@ -1073,7 +1080,7 @@ class SystemLoader:
         signals = []
         child_pdu_paths = []
 
-        byte_length = self._get_unique_arxml_child(pdu, 'LENGTH')
+        byte_length = self._get_child(pdu, 'LENGTH')
         if byte_length is not None:
             byte_length = parse_number_string(byte_length.text)
 
@@ -1096,7 +1103,7 @@ class SystemLoader:
             ]
 
         time_period = \
-            self._get_unique_arxml_child(pdu, time_period_location)
+            self._get_child(pdu, time_period_location)
 
         cycle_time = None
         if time_period is not None:
@@ -1123,15 +1130,15 @@ class SystemLoader:
         child_pdu_paths = []
 
         selector_pos = \
-            self._get_unique_arxml_child(pdu, 'SELECTOR-FIELD-START-POSITION')
+            self._get_child(pdu, 'SELECTOR-FIELD-START-POSITION')
         selector_pos = parse_number_string(selector_pos.text)
 
         selector_len = \
-            self._get_unique_arxml_child(pdu, 'SELECTOR-FIELD-LENGTH')
+            self._get_child(pdu, 'SELECTOR-FIELD-LENGTH')
         selector_len = parse_number_string(selector_len.text)
 
         selector_byte_order = \
-            self._get_unique_arxml_child(pdu, 'SELECTOR-FIELD-BYTE-ORDER')
+            self._get_child(pdu, 'SELECTOR-FIELD-BYTE-ORDER')
         if selector_byte_order is not None:
             if selector_byte_order.text == 'MOST-SIGNIFICANT-BYTE-FIRST':
                 selector_byte_order = 'big_endian'
@@ -1174,10 +1181,10 @@ class SystemLoader:
 
         for dynalt in self._get_arxml_children(pdu, dynpart_spec):
             dynalt_selector_value = \
-                self._get_unique_arxml_child(dynalt, 'SELECTOR-FIELD-CODE')
+                self._get_child(dynalt, 'SELECTOR-FIELD-CODE')
             dynalt_selector_value = parse_number_string(dynalt_selector_value.text)
-            dynalt_pdu = self._get_unique_arxml_child(dynalt, '&I-PDU')
-            dynalt_pdu_ref = self._get_unique_arxml_child(dynalt, 'I-PDU-REF')
+            dynalt_pdu = self._get_child(dynalt, '&I-PDU')
+            dynalt_pdu_ref = self._get_child(dynalt, 'I-PDU-REF')
             dynalt_pdu_ref = \
                 self._get_absolute_arxml_path(dynalt,
                                               dynalt_pdu_ref.text,
@@ -1204,7 +1211,7 @@ class SystemLoader:
                     cycle_time = dynalt_cycle_time
 
             is_initial = \
-                self._get_unique_arxml_child(dynalt, 'INITIAL-DYNAMIC-PART')
+                self._get_child(dynalt, 'INITIAL-DYNAMIC-PART')
             is_initial = \
                 bool(is_initial is not None and is_initial.text == 'true')
             if is_initial:
@@ -1346,19 +1353,19 @@ class SystemLoader:
         return signals
 
     def _load_message_name(self, can_frame_triggering):
-        return self._require_unique_arxml_child_text(can_frame_triggering,
+        return self._require_text(can_frame_triggering,
                                                      'SHORT-NAME')
 
     def _load_message_frame_id(self, can_frame_triggering):
-        return self._require_unique_arxml_child_int(can_frame_triggering,
+        return self._require_int(can_frame_triggering,
                                                     'IDENTIFIER')
 
     def _load_message_length(self, can_frame):
-        return self._require_unique_arxml_child_int(can_frame, 'FRAME-LENGTH')
+        return self._require_int(can_frame, 'FRAME-LENGTH')
 
     def _load_message_is_extended_frame(self, can_frame_triggering):
         can_addressing_mode = \
-            self._get_unique_arxml_child(can_frame_triggering,
+            self._get_child(can_frame_triggering,
                                          'CAN-ADDRESSING-MODE')
 
         return False if can_addressing_mode is None \
@@ -1387,7 +1394,7 @@ class SystemLoader:
                                             pdu,
                                             autosar_specifics):
 
-        pdu_length = self._get_unique_arxml_child(pdu, 'LENGTH')
+        pdu_length = self._get_child(pdu, 'LENGTH')
         pdu_length = parse_number_string(pdu_length.text)
 
         # the signal group associated with this message
@@ -1407,7 +1414,7 @@ class SystemLoader:
             pass
         signal_group = signal_group[-1]
 
-        trans_props = self._get_unique_arxml_child(signal_group, [
+        trans_props = self._get_child(signal_group, [
                 'TRANSFORMATION-I-SIGNAL-PROPSS',
                 'END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS',
                 'END-TO-END-TRANSFORMATION-I-SIGNAL-PROPS-VARIANTS',
@@ -1417,7 +1424,7 @@ class SystemLoader:
         if trans_props is None:
             return
 
-        profile_name_elem = self._get_unique_arxml_child(trans_props, [
+        profile_name_elem = self._get_child(trans_props, [
             '&TRANSFORMER',
             'TRANSFORMATION-DESCRIPTIONS',
             'END-TO-END-TRANSFORMATION-DESCRIPTION',
@@ -1455,7 +1462,7 @@ class SystemLoader:
         # Get the system signal XML node. This may also be a system signal
         # group, in which case we have to ignore it if the XSD is to be believed.
         # ARXML is great!
-        system_signal = self._get_unique_arxml_child(i_signal, '&SYSTEM-SIGNAL')
+        system_signal = self._get_child(i_signal, '&SYSTEM-SIGNAL')
 
         if system_signal is not None \
            and system_signal.tag != f'{{{self.xml_namespace}}}SYSTEM-SIGNAL':
@@ -1525,15 +1532,15 @@ class SystemLoader:
         return signal
 
     def _load_signal_name(self, i_signal):
-        return self._get_unique_arxml_child(i_signal, 'SHORT-NAME').text
+        return self._get_child(i_signal, 'SHORT-NAME').text
 
     def _load_signal_start_position(self, i_signal_to_i_pdu_mapping):
-        pos = self._get_unique_arxml_child(i_signal_to_i_pdu_mapping,
+        pos = self._get_child(i_signal_to_i_pdu_mapping,
                                            'START-POSITION').text
         return parse_number_string(pos)
 
     def _load_signal_length(self, i_signal, system_signal):
-        i_signal_length = self._get_unique_arxml_child(i_signal, 'LENGTH')
+        i_signal_length = self._get_child(i_signal, 'LENGTH')
 
         if i_signal_length is not None:
             return parse_number_string(i_signal_length.text)
@@ -1542,7 +1549,7 @@ class SystemLoader:
             # AUTOSAR3 supports specifying the signal length via the
             # system signal. (AR4 does not.)
             system_signal_length = \
-                self._get_unique_arxml_child(system_signal, 'LENGTH')
+                self._get_child(system_signal, 'LENGTH')
 
             if system_signal_length is not None:
                 # get the length from the system signal.
@@ -1583,7 +1590,7 @@ class SystemLoader:
 
         if self.autosar_version_newer(4):
             invalid_val = \
-                self._get_unique_arxml_child(i_signal,
+                self._get_child(i_signal,
                                              [
                                                  'NETWORK-REPRESENTATION-PROPS',
                                                  'SW-DATA-DEF-PROPS-VARIANTS',
@@ -1600,7 +1607,7 @@ class SystemLoader:
 
         else:
             invalid_val = \
-                self._get_unique_arxml_child(system_signal,
+                self._get_child(system_signal,
                                              [
                                                  '&DATA-TYPE',
                                                  'SW-DATA-DEF-PROPS',
@@ -1610,7 +1617,7 @@ class SystemLoader:
             if invalid_val is None:
                 return None
 
-            literal = self._get_unique_arxml_child(invalid_val,
+            literal = self._get_child(invalid_val,
                                                    [
                                                        'INTEGER-LITERAL',
                                                        'VALUE',
@@ -1618,7 +1625,7 @@ class SystemLoader:
             if literal is not None:
                 return parse_number_string(literal.text)
 
-            literal = self._get_unique_arxml_child(invalid_val,
+            literal = self._get_child(invalid_val,
                                                    [
                                                        'BOOLEAN-LITERAL',
                                                        'VALUE',
@@ -1637,7 +1644,7 @@ class SystemLoader:
         """
         if self.autosar_version_newer(4):
             value_elem = \
-                self._get_unique_arxml_child(signal_elem,
+                self._get_child(signal_elem,
                                              [
                                                 'INIT-VALUE',
                                                 'NUMERICAL-VALUE-SPECIFICATION',
@@ -1649,7 +1656,7 @@ class SystemLoader:
                 return value_elem.text
 
             value_elem = \
-                self._get_unique_arxml_child(signal_elem,
+                self._get_child(signal_elem,
                                              [
                                                 'INIT-VALUE',
                                                 'CONSTANT-REFERENCE',
@@ -1695,7 +1702,7 @@ class SystemLoader:
 
     def _load_signal_byte_order(self, i_signal_to_i_pdu_mapping):
         packing_byte_order = \
-            self._get_unique_arxml_child(i_signal_to_i_pdu_mapping,
+            self._get_child(i_signal_to_i_pdu_mapping,
                                          'PACKING-BYTE-ORDER')
 
         if packing_byte_order is not None \
@@ -1705,7 +1712,7 @@ class SystemLoader:
             return 'little_endian'
 
     def _load_system_signal_unit(self, system_signal, compu_method):
-        res = self._get_unique_arxml_child(system_signal,
+        res = self._get_child(system_signal,
                                            [
                                                'PHYSICAL-PROPS',
                                                'SW-DATA-DEF-PROPS-VARIANTS',
@@ -1716,7 +1723,7 @@ class SystemLoader:
 
         if res is None and compu_method is not None:
             # try to go via the compu_method
-            res = self._get_unique_arxml_child(compu_method,
+            res = self._get_child(compu_method,
                                                [
                                                    '&UNIT',
                                                    'DISPLAY-NAME'
@@ -1738,7 +1745,7 @@ class SystemLoader:
                                                       '*&COMPU-SCALE'
                                                     ]):
             vt = \
-                self._get_unique_arxml_child(compu_scale, ['&COMPU-CONST', 'VT'])
+                self._get_child(compu_scale, ['&COMPU-CONST', 'VT'])
 
             # the current scale is an enumeration value
             lower_limit, upper_limit = self._load_scale_limits(compu_scale)
@@ -1757,7 +1764,7 @@ class SystemLoader:
     def _load_linear_scale(self, compu_scale):
         # load the scaling factor an offset
         compu_rational_coeffs = \
-            self._get_unique_arxml_child(compu_scale, '&COMPU-RATIONAL-COEFFS')
+            self._get_child(compu_scale, '&COMPU-RATIONAL-COEFFS')
 
         if compu_rational_coeffs is None:
             factor = 1.0
@@ -1836,9 +1843,9 @@ class SystemLoader:
 
     def _load_scale_limits(self, compu_scale):
         lower_limit = \
-            self._get_unique_arxml_child(compu_scale, 'LOWER-LIMIT')
+            self._get_child(compu_scale, 'LOWER-LIMIT')
         upper_limit = \
-            self._get_unique_arxml_child(compu_scale, 'UPPER-LIMIT')
+            self._get_child(compu_scale, 'UPPER-LIMIT')
 
         if lower_limit is not None:
             lower_limit = self._parse_scale_limit(lower_limit.text)
@@ -1873,7 +1880,7 @@ class SystemLoader:
                                                     ]):
 
             vt = \
-               self._get_unique_arxml_child(compu_scale, ['&COMPU-CONST', 'VT'])
+               self._get_child(compu_scale, ['&COMPU-CONST', 'VT'])
 
             if vt is not None:
                 # the current scale is an enumeration value
@@ -1930,7 +1937,7 @@ class SystemLoader:
         comments = self._load_comments(system_signal)
 
         if compu_method is not None:
-            category = self._get_unique_arxml_child(compu_method, 'CATEGORY')
+            category = self._get_child(compu_method, 'CATEGORY')
 
             if category is None:
                 # if no category is specified, we assume that the
@@ -1979,7 +1986,7 @@ class SystemLoader:
 
         if base_type is not None:
             base_type_encoding = \
-                self._get_unique_arxml_child(base_type, '&BASE-TYPE-ENCODING')
+                self._get_child(base_type, '&BASE-TYPE-ENCODING')
 
             if base_type_encoding is None:
                 btt = base_type.find('./ns:SHORT-NAME', self._xml_namespaces)
@@ -2004,10 +2011,12 @@ class SystemLoader:
 
         return is_signed, is_float
 
-    def _get_absolute_arxml_path(self,
-                                 base_elem,
-                                 arxml_path,
-                                 refbase_name=None):
+    def _get_absolute_arxml_path(
+        self,
+        base_elem: ElementTree.Element,
+        arxml_path: str | None,
+        refbase_name: str | None = None,
+    ) -> str:
         """Return the absolute ARXML path of a reference
 
         Relative ARXML paths are converted into absolute ones.
@@ -2069,11 +2078,13 @@ class SystemLoader:
 
         return f'{refbase_path}/{arxml_path}'
 
-    def _follow_arxml_reference(self,
-                                base_elem,
-                                arxml_path,
-                                dest_tag_name=None,
-                                refbase_name=None):
+    def _follow_arxml_reference(
+        self,
+        base_elem: ElementTree.Element,
+        arxml_path: str | None,
+        dest_tag_name: str | None = None,
+        refbase_name: str | None = None,
+    ) -> ElementTree.Element | None:
         """Resolve an ARXML reference
 
         It returns the ElementTree node which corresponds to the given
@@ -2100,14 +2111,18 @@ class SystemLoader:
         return result
 
 
-    def _create_arxml_reference_dicts(self):
-        self._node_to_arxml_path = {}
-        self._arxml_path_to_node = {}
-        self._package_default_refbase_path = {}
+    def _create_arxml_reference_dicts(self) -> None:
+        self._node_to_arxml_path: dict[ElementTree.Element, str] = {}
+        self._arxml_path_to_node: dict[str, ElementTree.Element] = {}
+        self._package_default_refbase_path: dict[str, str] = {}
         # given a package name, produce a refbase label to ARXML path dictionary
-        self._package_refbase_paths = {}
+        self._package_refbase_paths: dict[str, dict[str, str]] = {}
 
-        def add_sub_references(elem, elem_path, cur_package_path=""):
+        def add_sub_references(
+            elem: ElementTree.Element,
+            elem_path: str,
+            cur_package_path: str = "",
+        ) -> None:
             """Recursively add all ARXML references contained within an XML
             element to the dictionaries to handle ARXML references"""
 
@@ -2141,9 +2156,9 @@ class SystemLoader:
 
             # handle reference bases (for relative references)
             if elem.tag == f'{{{self.xml_namespace}}}REFERENCE-BASE':
-                refbase_name = self._require_unique_arxml_child_text(
+                refbase_name = self._require_text(
                     elem, 'SHORT-LABEL').strip()
-                refbase_path = self._require_unique_arxml_child_text(
+                refbase_path = self._require_text(
                     elem, 'PACKAGE-REF').strip()
 
                 is_default_elem = elem.find('./ns:IS-DEFAULT', self._xml_namespaces)
@@ -2193,21 +2208,20 @@ class SystemLoader:
         self._arxml_path_to_node = {}
         add_sub_references(self._root, '')
 
-    def _get_arxml_children(self, base_elems, children_location):
+    def _get_arxml_children(
+        self,
+        base_elems: _BaseElements,
+        children_location: str | list[str],
+    ) -> list[ElementTree.Element]:
         """Locate a set of ElementTree child nodes at a given location.
 
         This is a method that retrieves a list of ElementTree nodes
         that match a given ARXML location. An ARXML location is a list
         of strings that specify the nesting order of the XML tag
-        names; potential references for entries are preceeded by an
-        '&': If a sub-element exhibits the specified name, it is used
-        directly and if there is a sub-node called
-        '{child_tag_name}-REF', it is assumed to contain an ARXML
-        reference. This reference is then resolved and the remaining
-        location specification is relative to the result of that
-        resolution. If a location atom is preceeded by '*', then
-        multiple sub-elements are possible. The '&' and '*' qualifiers
-        may be combined.
+        names. Each step accepts both direct children and references
+        named '{child_tag_name}-REF'. The optional '&' prefix documents
+        expected references but is not required for compatibility with
+        older paths. The '*' prefix allows multiple matches per parent.
 
         Example:
 
@@ -2241,7 +2255,7 @@ class SystemLoader:
 
         # make sure that the base elements are iterable. for
         # convenience we also allow it to be an individiual node.
-        if type(base_elems).__name__ == 'Element':
+        if isinstance(base_elems, ElementTree.Element):
             base_elems = [base_elems]
 
         for child_tag_name in children_location:
@@ -2251,20 +2265,14 @@ class SystemLoader:
 
             # handle the set and reference specifiers of the current
             # sub-location
-            allow_references = '&' in child_tag_name[:2]
             is_nodeset = '*' in child_tag_name[:2]
-
-            if allow_references:
-                child_tag_name = child_tag_name[1:]
-
-            if is_nodeset:
-                child_tag_name = child_tag_name[1:]
+            child_tag_name = child_tag_name.lstrip('*&')
 
             # traverse the specified path one level deeper
-            result = []
+            result: list[ElementTree.Element] = []
 
             for base_elem in base_elems:
-                local_result = []
+                local_result: list[ElementTree.Element] = []
 
                 for child_elem in base_elem:
                     ctt = f'{{{self.xml_namespace}}}{child_tag_name}'
@@ -2298,8 +2306,10 @@ class SystemLoader:
 
         return base_elems
 
-    def _get_unique_arxml_child(
-        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    def _get_child(
+        self,
+        base_elem: _BaseElements,
+        child_location: str | list[str],
     ) -> ElementTree.Element | None:
         """This method does the same as get_arxml_children, but it assumes
         that the location yields at most a single node.
@@ -2319,54 +2329,80 @@ class SystemLoader:
             raise ParseError(f'{child_location} does not resolve into a '
                              f'unique node')
 
-    def _require_unique_arxml_child(
-        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    def _require_child(
+        self,
+        base_elem: _BaseElements,
+        child_location: str | list[str],
     ) -> ElementTree.Element:
-        child = self._get_unique_arxml_child(base_elem, child_location)
+        child = self._get_child(base_elem, child_location)
         if child is None:
             raise ParseError(f'Missing required ARXML child {child_location}.')
         return child
 
-    def _require_unique_arxml_child_text(
-        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    def _get_text(
+        self,
+        base_elem: _BaseElements,
+        child_location: str | list[str],
+    ) -> str | None:
+        child = self._get_child(base_elem, child_location)
+        return child.text if child is not None else None
+
+    def _require_text(
+        self,
+        base_elem: _BaseElements,
+        child_location: str | list[str],
     ) -> str:
-        return _require_text(
-            self._require_unique_arxml_child(base_elem, child_location)
+        return _element_text(
+            self._require_child(base_elem, child_location)
         )
 
-    def _require_unique_arxml_child_int(
-        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    def _get_int(
+        self,
+        base_elem: _BaseElements,
+        child_location: str | list[str],
+    ) -> int | None:
+        child = self._get_child(base_elem, child_location)
+        return parse_number_string(_element_text(child)) if child is not None else None
+
+    def _require_int(
+        self,
+        base_elem: _BaseElements,
+        child_location: str | list[str],
     ) -> int:
         return parse_number_string(
-            self._require_unique_arxml_child_text(base_elem, child_location)
+            self._require_text(base_elem, child_location)
         )
 
-    def _get_can_frame(self, can_frame_triggering):
-        return self._get_unique_arxml_child(can_frame_triggering, '&FRAME')
+    def _get_can_frame(
+        self, can_frame_triggering: ElementTree.Element
+    ) -> ElementTree.Element | None:
+        return self._get_child(can_frame_triggering, '&FRAME')
 
-    def _get_i_signal(self, i_signal_to_i_pdu_mapping):
+    def _get_i_signal(
+        self, i_signal_to_i_pdu_mapping: ElementTree.Element
+    ) -> ElementTree.Element | None:
         if self.autosar_version_newer(4):
-            return self._get_unique_arxml_child(i_signal_to_i_pdu_mapping,
-                                                '&I-SIGNAL')
+            return self._get_child(i_signal_to_i_pdu_mapping, '&I-SIGNAL')
         else:
-            return self._get_unique_arxml_child(i_signal_to_i_pdu_mapping,
-                                                '&SIGNAL')
+            return self._get_child(i_signal_to_i_pdu_mapping, '&SIGNAL')
 
-    def _get_pdu(self, can_frame):
-        return self._get_unique_arxml_child(can_frame,
-                                            [
-                                                'PDU-TO-FRAME-MAPPINGS',
-                                                '&PDU-TO-FRAME-MAPPING',
-                                                '&PDU'
-                                            ])
+    def _get_pdu(
+        self, can_frame: ElementTree.Element
+    ) -> ElementTree.Element | None:
+        return self._get_child(can_frame,
+                               [
+                                   'PDU-TO-FRAME-MAPPINGS',
+                                   '&PDU-TO-FRAME-MAPPING',
+                                   '&PDU'
+                               ])
 
-    def _get_pdu_path(self, can_frame):
-        pdu_ref = self._get_unique_arxml_child(can_frame,
-                                               [
-                                                   'PDU-TO-FRAME-MAPPINGS',
-                                                   '&PDU-TO-FRAME-MAPPING',
-                                                   'PDU-REF'
-                                               ])
+    def _get_pdu_path(self, can_frame: ElementTree.Element) -> str | None:
+        pdu_ref = self._get_child(can_frame,
+                                  [
+                                      'PDU-TO-FRAME-MAPPINGS',
+                                      '&PDU-TO-FRAME-MAPPING',
+                                      'PDU-REF'
+                                  ])
         if pdu_ref is not None:
             return self._get_absolute_arxml_path(pdu_ref,
                                                  pdu_ref.text,
@@ -2374,28 +2410,33 @@ class SystemLoader:
 
         return None
 
-    def _get_compu_method(self, system_signal):
+    def _get_compu_method(
+        self, system_signal: ElementTree.Element
+    ) -> ElementTree.Element | None:
         if self.autosar_version_newer(4):
-            return self._get_unique_arxml_child(system_signal,
-                                                [
-                                               '&PHYSICAL-PROPS',
-                                               'SW-DATA-DEF-PROPS-VARIANTS',
-                                               '&SW-DATA-DEF-PROPS-CONDITIONAL',
-                                               '&COMPU-METHOD'
-                                                ])
+            return self._get_child(system_signal,
+                                   [
+                                  '&PHYSICAL-PROPS',
+                                  'SW-DATA-DEF-PROPS-VARIANTS',
+                                  '&SW-DATA-DEF-PROPS-CONDITIONAL',
+                                  '&COMPU-METHOD'
+                                   ])
         else:
-            return self._get_unique_arxml_child(system_signal,
-                                                [
-                                                    '&DATA-TYPE',
-                                                    'SW-DATA-DEF-PROPS',
-                                                    '&COMPU-METHOD'
-                                                ])
+            return self._get_child(system_signal,
+                                   [
+                                       '&DATA-TYPE',
+                                       'SW-DATA-DEF-PROPS',
+                                       '&COMPU-METHOD'
+                                   ])
 
-    def _get_sw_base_type(self, i_signal):
-        return self._get_unique_arxml_child(i_signal,
-                                            [
-                                               '&NETWORK-REPRESENTATION-PROPS',
-                                               'SW-DATA-DEF-PROPS-VARIANTS',
-                                               '&SW-DATA-DEF-PROPS-CONDITIONAL',
-                                               '&BASE-TYPE'
-                                            ])
+    def _get_sw_base_type(
+        self, i_signal: ElementTree.Element
+    ) -> ElementTree.Element | None:
+        return self._get_child(i_signal,
+                               [
+                                  '&NETWORK-REPRESENTATION-PROPS',
+                                  'SW-DATA-DEF-PROPS-VARIANTS',
+                                  '&SW-DATA-DEF-PROPS-CONDITIONAL',
+                                  '&BASE-TYPE'
+                               ])
+

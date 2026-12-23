@@ -7206,7 +7206,7 @@ BO_ 287 Message01: 1 Vector__XXX
 
         # test non-unique location while assuming that it is unique
         with self.assertRaises(ParseError) as cm:
-            loader._get_unique_arxml_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
+            loader._get_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         self.assertEqual(str(cm.exception), "['AR-PACKAGES', '*AR-PACKAGE'] does not resolve into a unique node")
 
     def test_no_compu_method_category_arxml(self):

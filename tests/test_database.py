@@ -8291,6 +8291,24 @@ BO_ 287 Message01: 1 Vector__XXX
         msg = arxml.SystemLoader(root, strict=True).load().messages[0]
         self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
 
+    def test_arxml_signal_group_port(self):
+        xml = self._arxml_with_ports()
+        ref = '<I-SIGNAL-REF DEST="I-SIGNAL">/Communication/Signals/IMessage_1</I-SIGNAL-REF>'
+        before, after = xml.rsplit(ref, 1)
+        xml = before + (
+            '<I-SIGNAL-GROUP-REF DEST="I-SIGNAL-GROUP">/Communication/Signals/Pair</I-SIGNAL-GROUP-REF>'
+        ) + after
+        xml = xml.replace(
+            '<I-SIGNAL UUID=',
+            '<I-SIGNAL-GROUP><SHORT-NAME>Pair</SHORT-NAME><I-SIGNAL-REFS>'
+            f'{ref}<I-SIGNAL-REF DEST="I-SIGNAL">/Communication/Signals/IMessage_2</I-SIGNAL-REF>'
+            '</I-SIGNAL-REFS></I-SIGNAL-GROUP><I-SIGNAL UUID=',
+            1,
+        )
+        msg = cantools.database.load_string(xml, 'arxml').messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+        self.assertEqual(msg.get_signal_by_name('IMessage_2').receivers, ['IDCM_A'])
+
     def test_ecu_extract_fd_can_and_sint64(self):
         xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
         xml = xml.replace('<VALUE>STANDARD_CAN</VALUE>', '<VALUE>EXTENDED_FD_CAN</VALUE>', 1)

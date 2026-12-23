@@ -850,6 +850,9 @@ class SystemLoader:
             signals = self._optional_refs(
                 triggering, 'ns:I-SIGNAL-REF' if is_ar4 else 'ns:SIGNAL-REF'
             )
+            if is_ar4:
+                for group in self._optional_refs(triggering, 'ns:I-SIGNAL-GROUP-REF'):
+                    signals.extend(self._optional_refs(group, 'ns:I-SIGNAL-REFS/ns:I-SIGNAL-REF'))
             for port in self._optional_refs(
                 triggering, 'ns:I-SIGNAL-PORT-REFS/ns:I-SIGNAL-PORT-REF'
             ):

@@ -1942,7 +1942,7 @@ def _generate_definitions(database_name: str,
 
                 signal_definitions.append(signal_definition)
 
-            if cg_signal.signal.initial:
+            if cg_signal.signal.raw_initial:
                 signals_init_body += INIT_SIGNAL_BODY_TEMPLATE_FMT.format(signal_initial=cg_signal.signal.raw_initial,
                                                                           signal_name=cg_signal.member_name)
 

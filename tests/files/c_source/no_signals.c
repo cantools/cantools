@@ -96,3 +96,12 @@ int no_signals_message2_unpack(
 
     return (0);
 }
+
+int no_signals_message2_init(struct no_signals_message2_t *msg_p)
+{
+    if (msg_p == NULL) return -1;
+
+    memset(msg_p, 0, sizeof(struct no_signals_message2_t));
+
+    return 0;
+}

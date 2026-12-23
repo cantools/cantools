@@ -4,6 +4,7 @@ import re
 from collections import OrderedDict
 from copy import deepcopy
 from typing import Any
+from xml.etree import ElementTree
 
 from ....conversion import BaseConversion, IdentityConversion
 from ....errors import ParseError
@@ -23,6 +24,13 @@ from .secoc_properties import AutosarSecOCProperties
 from .utils import parse_number_string
 
 LOGGER = logging.getLogger(__name__)
+
+
+def _require_text(elem: ElementTree.Element) -> str:
+    if elem.text is None or not elem.text.strip():
+        raise ParseError(f"Element '{elem.tag}' has no text content.")
+    return elem.text
+
 
 class SystemLoader:
     def __init__(self,
@@ -223,13 +231,6 @@ class SystemLoader:
 
                     variant = variants[0]
 
-                    # version of the CAN standard
-                    proto_version = \
-                        self._get_unique_arxml_child(variant,
-                                                     'PROTOCOL-VERSION')
-                    if proto_version is not None:
-                        proto_version = proto_version.text
-
                     # base signaling rate
                     baudrate = self._get_unique_arxml_child(variant, 'BAUDRATE')
                     if baudrate is not None:
@@ -252,13 +253,6 @@ class SystemLoader:
                         self._get_unique_arxml_child(can_cluster,
                                                      'SHORT-NAME').text
                     comments = self._load_comments(can_cluster)
-
-                    # version of the CAN standard
-                    proto_version = \
-                        self._get_unique_arxml_child(can_cluster,
-                                                     'PROTOCOL-VERSION')
-                    if proto_version is not None:
-                        proto_version = proto_version.text
 
                     # base signaling rate
                     baudrate = self._get_unique_arxml_child(can_cluster,
@@ -422,7 +416,7 @@ class SystemLoader:
                 if controller_ref is None:
                     continue
 
-                controller_ref = controller_ref.text
+                controller_ref = _require_text(controller_ref)
 
                 # strip away the last element of the reference's path
                 # to get the ECU instance corresponding to the network
@@ -1352,18 +1346,15 @@ class SystemLoader:
         return signals
 
     def _load_message_name(self, can_frame_triggering):
-        return self._get_unique_arxml_child(can_frame_triggering,
-                                            'SHORT-NAME').text
+        return self._require_unique_arxml_child_text(can_frame_triggering,
+                                                     'SHORT-NAME')
 
     def _load_message_frame_id(self, can_frame_triggering):
-        return parse_number_string(
-            self._get_unique_arxml_child(can_frame_triggering,
-                                         'IDENTIFIER').text)
+        return self._require_unique_arxml_child_int(can_frame_triggering,
+                                                    'IDENTIFIER')
 
     def _load_message_length(self, can_frame):
-        return parse_number_string(
-            self._get_unique_arxml_child(can_frame,
-                                         'FRAME-LENGTH').text)
+        return self._require_unique_arxml_child_int(can_frame, 'FRAME-LENGTH')
 
     def _load_message_is_extended_frame(self, can_frame_triggering):
         can_addressing_mode = \
@@ -1481,13 +1472,6 @@ class SystemLoader:
         comments = None
         receivers = []
 
-        if self.autosar_version_newer(4):
-            i_signal_spec = '&I-SIGNAL'
-        else:
-            i_signal_spec = '&SIGNAL'
-
-        i_signal = self._get_unique_arxml_child(i_signal_to_i_pdu_mapping,
-                                                i_signal_spec)
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
 
@@ -1541,15 +1525,6 @@ class SystemLoader:
         return signal
 
     def _load_signal_name(self, i_signal):
-        system_signal_name_elem = \
-            self._get_unique_arxml_child(i_signal,
-                                         [
-                                             '&SYSTEM-SIGNAL',
-                                             'SHORT-NAME'
-                                         ])
-        if system_signal_name_elem is not None and len(system_signal_name_elem):
-            return system_signal_name_elem.text
-
         return self._get_unique_arxml_child(i_signal, 'SHORT-NAME').text
 
     def _load_signal_start_position(self, i_signal_to_i_pdu_mapping):
@@ -2038,6 +2013,9 @@ class SystemLoader:
         Relative ARXML paths are converted into absolute ones.
         """
 
+        if not arxml_path or not arxml_path.strip():
+            raise ParseError(f"Encountered empty reference in '{base_elem.tag}'.")
+
         if arxml_path.startswith('/'):
             # path is already absolute
             return arxml_path
@@ -2136,10 +2114,12 @@ class SystemLoader:
             # check if a short name has been attached to the current
             # element. If yes update the ARXML path for this element
             # and its children
-            short_name = elem.find(f'ns:SHORT-NAME', self._xml_namespaces)
+            short_name_elem = elem.find('ns:SHORT-NAME', self._xml_namespaces)
+            short_name = \
+                short_name_elem.text if short_name_elem is not None else None
 
-            if short_name is not None:
-                short_name = short_name.text
+            # elements without a usable name cannot be referenced
+            if short_name is not None and short_name.strip():
                 elem_path = f'{elem_path}/{short_name}'
 
                 if elem_path in self._arxml_path_to_node:
@@ -2147,6 +2127,9 @@ class SystemLoader:
                                      f"path '{elem_path}'")
 
                 self._arxml_path_to_node[elem_path] = elem
+            elif elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
+                raise ParseError(f"AR-PACKAGE without SHORT-NAME under "
+                                 f"'{elem_path}'.")
 
             # register the ARXML path name of the current element
             self._node_to_arxml_path[elem] = elem_path
@@ -2154,19 +2137,21 @@ class SystemLoader:
             # if the current element is a package, update the ARXML
             # package path
             if elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
-                cur_package_path = f'{cur_package_path}/{short_name}'
+                cur_package_path = elem_path
 
             # handle reference bases (for relative references)
             if elem.tag == f'{{{self.xml_namespace}}}REFERENCE-BASE':
-                refbase_name = elem.find('./ns:SHORT-LABEL',
-                                         self._xml_namespaces).text.strip()
-                refbase_path = elem.find('./ns:PACKAGE-REF',
-                                         self._xml_namespaces).text.strip()
+                refbase_name = self._require_unique_arxml_child_text(
+                    elem, 'SHORT-LABEL').strip()
+                refbase_path = self._require_unique_arxml_child_text(
+                    elem, 'PACKAGE-REF').strip()
 
-                is_default = elem.find('./ns:IS-DEFAULT', self._xml_namespaces)
-
-                if is_default is not None:
-                    is_default = (is_default.text.strip().lower() == "true")
+                is_default_elem = elem.find('./ns:IS-DEFAULT', self._xml_namespaces)
+                is_default = (
+                    is_default_elem is not None
+                    and is_default_elem.text is not None
+                    and is_default_elem.text.strip().lower() == "true"
+                )
 
                 current_default_refbase_path = \
                     self._package_default_refbase_path.get(cur_package_path)
@@ -2179,10 +2164,12 @@ class SystemLoader:
                     self._package_default_refbase_path[cur_package_path] = \
                         refbase_path
 
-                is_global = elem.find('./ns:IS-GLOBAL', self._xml_namespaces)
-
-                if is_global is not None:
-                    is_global = (is_global.text.strip().lower() == "true")
+                is_global_elem = elem.find('./ns:IS-GLOBAL', self._xml_namespaces)
+                is_global = (
+                    is_global_elem is not None
+                    and is_global_elem.text is not None
+                    and is_global_elem.text.strip().lower() == "true"
+                )
 
                 if is_global:
                     raise NotImplementedError(f'Non-canonical relative references are '
@@ -2311,7 +2298,9 @@ class SystemLoader:
 
         return base_elems
 
-    def _get_unique_arxml_child(self, base_elem, child_location):
+    def _get_unique_arxml_child(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> ElementTree.Element | None:
         """This method does the same as get_arxml_children, but it assumes
         that the location yields at most a single node.
 
@@ -2320,7 +2309,7 @@ class SystemLoader:
         object can be used directly if the corresponding node is
         assumed to be present.
         """
-        tmp = self._get_arxml_children(base_elem, child_location)
+        tmp: list[ElementTree.Element] = self._get_arxml_children(base_elem, child_location)
 
         if len(tmp) == 0:
             return None
@@ -2329,6 +2318,28 @@ class SystemLoader:
         else:
             raise ParseError(f'{child_location} does not resolve into a '
                              f'unique node')
+
+    def _require_unique_arxml_child(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> ElementTree.Element:
+        child = self._get_unique_arxml_child(base_elem, child_location)
+        if child is None:
+            raise ParseError(f'Missing required ARXML child {child_location}.')
+        return child
+
+    def _require_unique_arxml_child_text(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> str:
+        return _require_text(
+            self._require_unique_arxml_child(base_elem, child_location)
+        )
+
+    def _require_unique_arxml_child_int(
+        self, base_elem: ElementTree.Element, child_location: str | list[str]
+    ) -> int:
+        return parse_number_string(
+            self._require_unique_arxml_child_text(base_elem, child_location)
+        )
 
     def _get_can_frame(self, can_frame_triggering):
         return self._get_unique_arxml_child(can_frame_triggering, '&FRAME')
@@ -2357,11 +2368,11 @@ class SystemLoader:
                                                    'PDU-REF'
                                                ])
         if pdu_ref is not None:
-            pdu_ref = self._get_absolute_arxml_path(pdu_ref,
-                                                    pdu_ref.text,
-                                                    pdu_ref.attrib.get('BASE'))
+            return self._get_absolute_arxml_path(pdu_ref,
+                                                 pdu_ref.text,
+                                                 pdu_ref.attrib.get('BASE'))
 
-        return pdu_ref
+        return None
 
     def _get_compu_method(self, system_signal):
         if self.autosar_version_newer(4):

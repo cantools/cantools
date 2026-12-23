@@ -7105,6 +7105,50 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(selectors, ['OneToContainThemAll_selector1',
                                      'OneToContainThemAll_selector2'])
 
+    def test_arxml_package_requires_name(self):
+        for name in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
+            xml = (f'<AUTOSAR xmlns="http://autosar.org/schema/r4.0">'
+                   f'<AR-PACKAGES><AR-PACKAGE>{name}</AR-PACKAGE></AR-PACKAGES></AUTOSAR>')
+            with self.subTest(name=name), self.assertRaisesRegex(ParseError, 'SHORT-NAME'):
+                arxml.load_string(xml)
+
+    def test_arxml_ignores_unnamed_element(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        reference = arxml.load_string(xml)
+        siblings = '<SDG><SHORT-NAME/></SDG>' * 2
+        db = arxml.load_string(xml.replace('<ELEMENTS>', '<ELEMENTS>' + siblings, 1))
+        self.assertEqual([m.name for m in db.messages], [m.name for m in reference.messages])
+
+    def test_arxml_missing_required_frame_length(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'Missing required ARXML child FRAME-LENGTH'):
+            arxml.load_string(xml.replace('<FRAME-LENGTH>6</FRAME-LENGTH>', ''))
+
+    def test_arxml_blank_frame_numbers(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        for tag, value in (('IDENTIFIER', '5'), ('FRAME-LENGTH', '6')):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ParseError, tag):
+                arxml.load_string(xml.replace(f'<{tag}>{value}</{tag}>', f'<{tag}>  </{tag}>'))
+
+    def test_arxml_invalid_reference_base(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        for tag, value in (('SHORT-LABEL', 'ConstantBase'), ('PACKAGE-REF', '/Constants')):
+            for replacement in ('', f'<{tag}/>', f'<{tag}>  </{tag}>'):
+                with self.subTest(tag=tag, replacement=replacement), self.assertRaisesRegex(
+                        ParseError, tag):
+                    arxml.load_string(re.sub(f'<{tag}[^>]*>{value}</{tag}>', replacement, xml, count=1))
+
+    def test_arxml_empty_references(self):
+        for version, path in (
+                ('4.2', '/CanFrame/Message1'),
+                ('4.2', '/ISignalIPdu/multiplexed_message_static'),
+                ('4.2', '/ECU/DJ/Observe'),
+                ('3.2.3', '/Constants/BooleanFalse/literal')):
+            xml = Path(f'tests/files/arxml/system-{version}.arxml').read_text(encoding='utf-8')
+            for text in ('', '  '):
+                with self.subTest(path=path, text=text), self.assertRaises(ParseError):
+                    arxml.load_string(xml.replace(f'>{path}</', f'>{text}</', 1))
+
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(
@@ -7444,6 +7488,29 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertIn("'OPAQUE'", logs.output[0])
         self.assertEqual([(s.name, s.byte_order) for m in db.messages for s in m.signals],
                          [(s.name, s.byte_order) for m in reference.messages for s in m.signals])
+
+    def test_ecu_extract_missing_message_name(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        for replacement in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(
+                    UnsupportedDatabaseFormatError, 'Missing required element .*SHORT-NAME'):
+                cantools.database.load_string(
+                    xml.replace('<SHORT-NAME>Message1</SHORT-NAME>', replacement, 1), 'arxml')
+
+    def test_ecu_extract_blank_signal_reference(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'VALUE-REF'):
+            arxml.load_string(xml.replace('/MyEcu/Com/ComConfig/Signal1<', '  <', 1))
+
+    def test_ecu_extract_empty_parameter_value(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        unused = ('<ECUC-TEXTUAL-PARAM-VALUE>'
+                  '<DEFINITION-REF>/Com/Unused</DEFINITION-REF>'
+                  '<VALUE/></ECUC-TEXTUAL-PARAM-VALUE>')
+        db = arxml.load_string(xml.replace('<PARAMETER-VALUES>', '<PARAMETER-VALUES>' + unused, 1))
+        self.assertEqual([m.name for m in db.messages], ['Message1', 'Message2', 'Message3'])
+        with self.assertRaisesRegex(ParseError, 'ns:VALUE'):
+            arxml.load_string(xml.replace('<VALUE>SEND</VALUE>', '<VALUE/>', 1))
 
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()

@@ -127,5 +127,32 @@ class CSourceNameCollisionTest(unittest.TestCase):
                             for message in messages), messages)
 
 
+class CSourceEmptyMessageTest(unittest.TestCase):
+    """A message with length 0 gets the same functions as any other."""
+
+    def test_functions_of_an_empty_message_follow_the_node(self):
+        """Every declared function is defined, and no other one."""
+
+        database = _database_with([Message(frame_id=1,
+                                           name='EMPTY',
+                                           length=0,
+                                           senders=['ECU1'],
+                                           signals=[])])
+
+        for node_name, expected in ((None, ['pack', 'unpack', 'init']),
+                                    ('ECU1', ['pack', 'init']),
+                                    ('ECU2', [])):
+            header, source, *_ = c_source.generate(database,
+                                                   'db',
+                                                   'db.h',
+                                                   'db.c',
+                                                   'db_fuzzer.c',
+                                                   node_name=node_name)
+            pattern = r'^int db_empty_(\w+)\('
+
+            self.assertEqual(re.findall(pattern, header, re.MULTILINE), expected)
+            self.assertEqual(re.findall(pattern, source, re.MULTILINE), expected)
+
+
 if __name__ == '__main__':
     unittest.main()

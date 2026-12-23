@@ -2086,5 +2086,93 @@ BATTERY_VT(
                 c_content
             )
 
+    def test_generate_c_source_use_enums(self):
+        """Test that --use-enums generates C enums and enum encode/decode functions."""
+        with tempfile.TemporaryDirectory() as _tmpdir:
+            tmpdir = Path(_tmpdir)
+
+            argv = [
+                'cantools',
+                'generate_c_source',
+                '--use-enums',
+                'tests/files/dbc/choices.dbc',
+                '-o',
+                str(tmpdir),
+            ]
+
+            with patch('sys.argv', argv):
+                cantools._main()
+
+            h_content = (tmpdir / 'choices.h').read_text()
+            c_content = (tmpdir / 'choices.c').read_text()
+
+            self.assertIn(
+                'enum choices_foo_foo_e {\n'
+                '    CHOICES_FOO_FOO_A_NEGATIVE_VALUE_E = -5,\n'
+                '    CHOICES_FOO_FOO_WITH_SPACE_E = 0,',
+                h_content,
+            )
+            self.assertIn(
+                '    CHOICES_FOO_FOO_RESERVED_6_E = 6\n};',
+                h_content,
+            )
+            self.assertIn(
+                'int8_t choices_foo_foo_encode(enum choices_foo_foo_e value);',
+                h_content,
+            )
+            self.assertIn(
+                'enum choices_foo_foo_e choices_foo_foo_decode(int8_t value);',
+                h_content,
+            )
+            self.assertIn(
+                'int8_t choices_foo_foo_encode(enum choices_foo_foo_e value)\n'
+                '{\n'
+                '    return (int8_t)(value);\n'
+                '}',
+                c_content,
+            )
+            self.assertIn(
+                'enum choices_foo_foo_e choices_foo_foo_decode(int8_t value)\n'
+                '{\n'
+                '    return ((enum choices_foo_foo_e)value);\n'
+                '}',
+                c_content,
+            )
+            self.assertNotIn('cantools_signed_from_double', c_content)
+
+    def test_generate_c_source_use_enums_no_floating_point_numbers(self):
+        """Test that --use-enums keeps enum encode/decode with --no-floating-point-numbers."""
+        with tempfile.TemporaryDirectory() as _tmpdir:
+            tmpdir = Path(_tmpdir)
+
+            argv = [
+                'cantools',
+                'generate_c_source',
+                '--use-enums',
+                '--no-floating-point-numbers',
+                'tests/files/dbc/motohawk.dbc',
+                '-o',
+                str(tmpdir),
+            ]
+
+            with patch('sys.argv', argv):
+                cantools._main()
+
+            h_content = (tmpdir / 'motohawk.h').read_text()
+            c_content = (tmpdir / 'motohawk.c').read_text()
+
+            self.assertIn('enum motohawk_example_message_enable_e {', h_content)
+            self.assertIn(
+                'uint8_t motohawk_example_message_enable_encode(enum motohawk_example_message_enable_e value);',
+                h_content,
+            )
+            self.assertIn(
+                'enum motohawk_example_message_enable_e motohawk_example_message_enable_decode(uint8_t value);',
+                h_content,
+            )
+            self.assertNotIn('motohawk_example_message_temperature_encode', h_content)
+            self.assertNotIn('cantools_unsigned_from_double', c_content)
+            self.assertIn('uint8_t motohawk_example_message_enable_encode(enum motohawk_example_message_enable_e value)', c_content)
+
 if __name__ == '__main__':
     unittest.main()

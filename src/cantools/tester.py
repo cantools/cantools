@@ -290,8 +290,8 @@ class Message(UserDict):
         return initial_sig_values
 
     def _default_signal_value(self, signal):
-        """Get 0 if the signal can take it, otherwise its lowest value, in
-        the encoder's units.
+        """Get 0 if the signal can take it, otherwise its lowest value, or its
+        highest one if there is no lowest, in the encoder's units.
 
         """
 
@@ -319,7 +319,12 @@ class Message(UserDict):
 
         if minimum - tolerance <= zero <= maximum + tolerance:
             return 0
-        elif self.scaling:
+
+        if math.isinf(minimum):
+            # A floating point signal which only has a (negative) maximum.
+            minimum = maximum
+
+        if self.scaling:
             return minimum
 
         raw = conversion.scaled_to_raw(minimum)

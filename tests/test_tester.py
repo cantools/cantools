@@ -496,9 +496,12 @@ class InitialValuesTest(unittest.TestCase):
             self.assertEqual(message['s'], expected, name)
 
     def test_missing_float_initial(self):
-        for minimum, scaled, raw in [(None, 0, 0), (-1.5, 0, 0), (3, 3, 1)]:
+        for minimum, maximum, scaled, raw in [
+            (None, 100, 0, 0), (-1.5, 100, 0, 0), (3, 100, 3, 1), (-20, -10, -20, -10.5),
+            # without a minimum, the lowest value is minus infinity
+            (None, -10, -10, -5.5)]:
             signal = Signal(
-                's', 0, 32, minimum=minimum, maximum=100,
+                's', 0, 32, minimum=minimum, maximum=maximum,
                 conversion=BaseConversion.factory(scale=2, offset=1, is_float=True))
             self.assertEqual(self.make_message(signal, scaling=True)[0]['s'], scaled)
             self.assertEqual(self.make_message(signal, scaling=False)[0]['s'], raw)

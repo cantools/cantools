@@ -235,14 +235,8 @@ class Message(UserDict):
             return message.signals
 
     def send_periodic_start(self):
-        if not self.enabled:
+        if not self.enabled or self._periodic_task is not None:
             return
-
-        try:
-            self.send_periodic_stop()
-        except can.CanError:
-            # The task may already have been stopped on the bus.
-            pass
 
         self._periodic_task = self._can_bus.send_periodic(
             self._can_message,

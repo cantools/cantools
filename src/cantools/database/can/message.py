@@ -753,10 +753,14 @@ class Message:
                         scaling: bool) -> int:
         mux = decoded[signal_name]
 
-        if isinstance(mux, (str, NamedSignalValue)):
+        if isinstance(mux, NamedSignalValue):
+            # Several raw values can have the same name, so do not look
+            # the value up by its name.
+            mux = mux.value
+        elif isinstance(mux, str):
             signal = self.get_signal_by_name(signal_name)
             try:
-                mux = signal.conversion.choice_to_number(str(mux))
+                mux = signal.conversion.choice_to_number(mux)
             except KeyError:
                 raise EncodeError() from None
         elif not isinstance(mux, (int, float)):

@@ -1,0 +1,13 @@
+VERSION "a \"b\""
+NS_ :
+BS_:
+BU_: Node
+
+BA_DEF_ BO_ "E" ENUM "a \"b\"","c";
+BA_DEF_ "S" STRING ;
+BA_DEF_REL_ BU_SG_REL_ "RE" ENUM "a \"b\"","c";
+BA_DEF_REL_ BU_SG_REL_ "RS" STRING ;
+BA_DEF_DEF_ "E" "a \"b\"";
+BA_DEF_DEF_ "S" "a \"b\"";
+BA_DEF_DEF_REL_ "RE" "a \"b\"";
+BA_DEF_DEF_REL_ "RS" "a \"b\"";

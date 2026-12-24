@@ -394,6 +394,15 @@ def cdd_offset_to_dbc_start_bit(cdd_offset: int, bit_length: int, byte_order: By
         return cdd_offset
 
 
+def _rename_choice(choice: str | NamedSignalValue, name: str) -> str | NamedSignalValue:
+    # Signals can share their choices, so return a new object instead of
+    # renaming the given one.
+    if isinstance(choice, NamedSignalValue):
+        return NamedSignalValue(choice.value, name, choice.comments)
+
+    return name
+
+
 def prune_signal_choices(signal: "Signal") -> None:
     '''Shorten the names of the signal choices of a single signal
 
@@ -431,11 +440,7 @@ def prune_signal_choices(signal: "Signal") -> None:
         if m:
             val = m.group(1)
 
-        if isinstance(choice, str):
-            signal.choices[key] = val
-        else:
-            # assert isinstance(choice, NamedSignalValue)
-            choice.name = val
+        signal.choices = OrderedDict({key: _rename_choice(choice, val)})
         return
 
     # if there are multiple choices, remove the longest common prefix
@@ -477,12 +482,9 @@ def prune_signal_choices(signal: "Signal") -> None:
             break
 
     # remove the prefix from the choice names
-    for key, choice in signal.choices.items():
-        if isinstance(choice, str):
-            signal.choices[key] = choice[n:]
-        else:
-            # assert isinstance(choice, NamedSignalValue)
-            choice.name = choice.name[n:]
+    signal.choices = OrderedDict(
+        (key, _rename_choice(choice, str(choice)[n:]))
+        for key, choice in signal.choices.items())
 
 
 def prune_database_choices(database: "Database") -> None:

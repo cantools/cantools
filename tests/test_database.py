@@ -8242,6 +8242,38 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(sig.choices[1], 'DRIVER_HEARTBEAT_cmd_SYNC')
         self.assertEqual(sig.choices[2], 'DRIVER_HEARTBEAT_cmd_REBOOT')
 
+    def test_encode_pruned_choices(self):
+        db = cantools.database.load_file('tests/files/dbc/socialledge.dbc',
+                                         prune_choices=True)
+        msg = db.get_message_by_name('DRIVER_HEARTBEAT')
+
+        self.assertEqual(msg.decode(b'\x01'), {'DRIVER_HEARTBEAT_cmd': 'SYNC'})
+        self.assertEqual(msg.encode({'DRIVER_HEARTBEAT_cmd': 'SYNC'}), b'\x01')
+
+    def test_prune_shared_choices(self):
+        # Signals of a SYM file that use the same enum share its choices.
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            'Title="Test"\n'
+            '{ENUMS}\n'
+            'Enum=Status(1="Msg_Sig_U32_Not_Available")\n'
+            '{SIGNALS}\n'
+            'Sig=Signal1 unsigned 8 /e:Status\n'
+            'Sig=Signal2 unsigned 8 /e:Status\n'
+            '{SEND}\n'
+            '[Message1]\n'
+            'ID=001h\n'
+            'Len=2\n'
+            'Sig=Signal1 0\n'
+            'Sig=Signal2 8\n',
+            database_format='sym',
+            prune_choices=True)
+        msg = db.get_message_by_name('Message1')
+        values = {'Signal1': 'Not_Available', 'Signal2': 'Not_Available'}
+
+        self.assertEqual(msg.decode(b'\x01\x01'), values)
+        self.assertEqual(msg.encode(values), b'\x01\x01')
+
     @unittest.mock.patch.dict(os.environ, {'CANTOOLS_CACHE_DIR': 'tests/cache_dir'})
     def test_cache_env_var(self):
         cache_dir_path = Path(__file__).parent / "cache_dir"

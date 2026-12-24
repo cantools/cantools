@@ -7187,6 +7187,18 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(selectors, ['OneToContainThemAll_selector1',
                                      'OneToContainThemAll_selector2'])
 
+    def test_arxml_without_packages(self):
+        db = arxml.load_string('<AUTOSAR xmlns="http://autosar.org/schema/r4.0"/>')
+        self.assertEqual((db.buses, db.nodes, db.messages), ([], [], []))
+
+    def test_arxml_pdu_group_without_direction(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        tag = '<COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>'
+        reference = arxml.load_string(xml)
+        db = arxml.load_string(xml.replace(tag, ''))
+        self.assertTrue(any(m.senders for m in reference.messages if not m.autosar.is_nm))
+        self.assertFalse(any(m.senders for m in db.messages if not m.autosar.is_nm))
+
     def test_arxml_package_requires_name(self):
         for name in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
             xml = (f'<AUTOSAR xmlns="http://autosar.org/schema/r4.0">'
@@ -7230,6 +7242,31 @@ BO_ 287 Message01: 1 Vector__XXX
             for text in ('', '  '):
                 with self.subTest(path=path, text=text), self.assertRaises(ParseError):
                     arxml.load_string(xml.replace(f'>{path}</', f'>{text}</', 1))
+
+    def test_arxml_blank_optional_integer(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'BAUDRATE'):
+            arxml.load_string(xml.replace('<BAUDRATE>500000', '<BAUDRATE>  '))
+
+    def test_arxml_missing_frame_or_signal_length(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'no associated FRAME'):
+            arxml.load_string(xml.replace('<FRAME-REF DEST="CAN-FRAME">/CanFrame/Message1</FRAME-REF>', ''))
+        with self.assertRaisesRegex(ParseError, "Signal 'signal1' does not specify a length"):
+            arxml.load_string(xml.replace('<LENGTH>3</LENGTH>', ''))
+
+    def test_arxml_invalid_pdu_references(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'Missing required ARXML child .*PAYLOAD'):
+            arxml.load_string(re.sub(r'<PAYLOAD-REF [^>]*>[^<]*</PAYLOAD-REF>', '', xml))
+        with self.assertRaisesRegex(ParseError, 'Dangling static PDU reference'):
+            arxml.load_string(xml.replace('/ISignalIPdu/multiplexed_message_static</I-PDU-REF>',
+                                          '/ISignalIPdu/missing</I-PDU-REF>'))
+
+    def test_arxml_pdu_without_length(self):
+        xml = Path('tests/files/arxml/system-float-limits-missing-compu-scale-4.2.arxml').read_text(encoding='utf-8')
+        db = arxml.load_string(xml.replace('<LENGTH>2</LENGTH>', '', 1))
+        self.assertEqual(db.messages[0].length, 2)
 
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
@@ -7288,7 +7325,7 @@ BO_ 287 Message01: 1 Vector__XXX
 
         # test non-unique location while assuming that it is unique
         with self.assertRaises(ParseError) as cm:
-            loader._get_unique_arxml_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
+            loader._get_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         self.assertEqual(str(cm.exception), "['AR-PACKAGES', '*AR-PACKAGE'] does not resolve into a unique node")
 
     def test_no_compu_method_category_arxml(self):
@@ -7464,6 +7501,48 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(
             str(cm.exception),
             'ARXML: "Expected 1 denominator value for linear scaling, but got 0."')
+
+    def test_arxml_rejects_multiple_linear_scales(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<COMPU-SCALES>', '<COMPU-SCALES><COMPU-SCALE/>')
+        for category in ('LINEAR', 'SCALE_LINEAR_AND_TEXTTABLE'):
+            with self.subTest(category=category), self.assertRaisesRegex(
+                    ParseError, f'Multiple linear scales are not supported for {category}'):
+                arxml.load_string(xml.replace('>LINEAR<', f'>{category}<'))
+
+    def test_arxml_texttable_ignores_fractional_value(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<LOWER-LIMIT>3</LOWER-LIMIT>', '<LOWER-LIMIT>3.5</LOWER-LIMIT>', 1)
+        xml = xml.replace('<UPPER-LIMIT>3</UPPER-LIMIT>', '<UPPER-LIMIT>3.5</UPPER-LIMIT>', 1)
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = arxml.load_string(xml)
+        self.assertTrue(any('INVALID_SELECTION' in line for line in logs.output))
+        selector = next(s for m in db.messages for s in m.signals
+                        if s.name == 'MultiplexedMessage_selector1')
+        self.assertEqual(dict(selector.choices), {0: 'SELECT_HELLO', 1: 'SELECT_WORLD'})
+
+    def test_arxml_texttable_ignores_blank_labels(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<VT>one</VT>', '<VT/>').replace('<VT>zero</VT>', '<VT>  </VT>')
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = arxml.load_string(xml)
+        self.assertTrue(any('empty label' in line for line in logs.output))
+        signals = {s.name: s for m in db.messages for s in m.signals}
+        self.assertEqual(dict(signals['signal4'].choices), {2: 'two'})
+        self.assertEqual(signals['signal6'].raw_to_scaled(0), 0)
+        self.assertEqual(signals['signal6'].raw_to_scaled(1), 0.1)
+
+    def test_arxml_mixed_scale_ignores_fractional_choice(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        prefix, category, mixed = xml.partition('<CATEGORY>SCALE_LINEAR_AND_TEXTTABLE</CATEGORY>')
+        mixed = mixed.replace('>0</LOWER-LIMIT>', '>0.5</LOWER-LIMIT>', 1)
+        mixed = mixed.replace('>0</UPPER-LIMIT>', '>0.5</UPPER-LIMIT>', 1)
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = arxml.load_string(prefix + category + mixed)
+        self.assertTrue(any('non-integer enumeration value 0.5' in line for line in logs.output))
+        signal = next(s for m in db.messages for s in m.signals if s.name == 'signal6')
+        self.assertFalse(signal.choices)
+        self.assertEqual(signal.raw_to_scaled(1), 0.1)
 
     def test_system_missing_rational_arxml(self):
         db = cantools.database.load_file(

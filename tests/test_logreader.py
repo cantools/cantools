@@ -218,6 +218,30 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(outp.timestamp.microseconds, 52211)
         self.assertEqual(outp.timestamp_format, cantools.logreader.TimestampFormat.RELATIVE)
 
+    def test_candump_extra_message_info(self):
+        # candump -x prints the direction, BRS and ESI before the frame id
+        for timestamp, timestamp_format in [
+            ('', cantools.logreader.TimestampFormat.MISSING),
+            ('(000.000000)  ', cantools.logreader.TimestampFormat.RELATIVE),
+            ('(1613656104.501098)  ', cantools.logreader.TimestampFormat.ABSOLUTE),
+            ('(2020-12-19 12:04:45.485261)  ', cantools.logreader.TimestampFormat.ABSOLUTE),
+        ]:
+            for info in ['RX - -', 'TX - -', 'RX B -', 'TX - E', 'RX B E']:
+                with self.subTest(timestamp=timestamp, info=info):
+                    outp = cantools.logreader.Parser().parse(f' {timestamp}vcan0  {info}  1F0   [2]  1B C1')
+                    self.assertEqual(outp.channel, 'vcan0')
+                    self.assertEqual(outp.frame_id, 0x1F0)
+                    self.assertFalse(outp.is_extended_frame)
+                    self.assertEqual(outp.data, b'\x1B\xC1')
+                    self.assertEqual(outp.timestamp_format, timestamp_format)
+
+        parser = cantools.logreader.Parser()
+        outp = parser.parse(" vcan0  RX - -  0000ABCD   [4]  remote request")
+        self.assertEqual(outp.frame_id, 0xABCD)
+        self.assertTrue(outp.is_extended_frame)
+        self.assertTrue(outp.is_remote_frame)
+        self.assertIsNone(parser.parse(" vcan0  RX - -  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME"))
+
     def test_candump_log(self):
         parser = cantools.logreader.Parser()
 

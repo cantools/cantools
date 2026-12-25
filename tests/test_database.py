@@ -7962,6 +7962,75 @@ BO_ 287 Message01: 1 Vector__XXX
             'signal_1_12345678901234567890124 6000;',
             dumped)
 
+    def test_dbc_long_multiplexer_name(self):
+        """Test that the multiplexed signals of a multiplexer with a long
+        name are decoded.
+
+        """
+
+        short_name = 'Multiplexer_123456789_123456789_'
+        long_name = short_name + '123456789'
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ {short_name} M : 0|8@1+ (1,0) [0|255] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+BA_DEF_ SG_ "SystemSignalLongSymbol" STRING ;
+BA_DEF_DEF_ "SystemSignalLongSymbol" "";
+BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
+'''
+        mux_values = (f'SG_MUL_VAL_ 100 A {short_name} 1-1, 3-4;\n'
+                      f'SG_MUL_VAL_ 100 B {short_name} 2-2;\n')
+
+        # without and with extended multiplexing
+        for extended, ids in [(False, [1]), (True, [1, 3, 4])]:
+            db = cantools.database.load_string(
+                dbc + (mux_values if extended else ''),
+                database_format='dbc')
+            dumped = db.as_dbc_string()
+            self.assertEqual(
+                f'SG_MUL_VAL_ 100 A {short_name} 1-1, 3-4;' in dumped,
+                extended)
+
+            for database in [db, cantools.database.load_string(dumped)]:
+                message = database.messages[0]
+                self.assertEqual(
+                    message.get_signal_by_name('A').multiplexer_signal,
+                    long_name)
+
+                for mux_id in ids:
+                    data = bytes([mux_id, 7]) + bytes(6)
+                    decoded = message.decode(data)
+                    self.assertEqual(decoded, {long_name: mux_id, 'A': 7})
+                    self.assertEqual(message.encode(decoded), data)
+
+    def test_dbc_long_nested_multiplexer_name(self):
+        """Test that SG_MUL_VAL_ refers to shortened multiplexer names."""
+
+        db = cantools.database.load_file('tests/files/dbc/multiplex_2.dbc')
+        message = db.get_message_by_name('Extended')
+        data = b'\x00\x00\x00\x00\x01\x00\x00\x00'
+        expected = message.decode(data)
+        self.assertEqual(message.get_signal_by_name('S2').multiplexer_signal, 'S1')
+
+        long_name = 'S1' + 40 * '_'
+        for signal in message.signals:
+            if signal.name == 'S1':
+                signal.name = long_name
+            if signal.multiplexer_signal == 'S1':
+                signal.multiplexer_signal = long_name
+        db.refresh()
+        expected[long_name] = expected.pop('S1')
+
+        dumped = db.as_dbc_string()
+        self.assertIn(f' S2 {long_name[:32]} 0-0;', dumped)
+
+        message = cantools.database.load_string(dumped).get_message_by_name('Extended')
+        self.assertEqual(message.decode(data), expected)
+
     def test_database_version(self):
         # default value if db created from scratch (map None to ''):
         db = cantools.database.Database()

@@ -527,6 +527,13 @@ def make_signal_names_unique(database: InternalDatabase, shorten_long_names: boo
                 get_long_signal_name_attribute_definition(database))
             signal.name = short_name
 
+        if shorten_long_names:
+            for signal in message.signals:
+                if signal.multiplexer_signal is not None:
+                    signal.multiplexer_signal = converter.long_to_short.get(
+                        signal.multiplexer_signal,
+                        signal.multiplexer_signal)
+
         if shorten_long_names and message.signal_groups:
             for signal_group in message.signal_groups:
                 signal_group.signal_names = [converter.long_to_short[long_name]

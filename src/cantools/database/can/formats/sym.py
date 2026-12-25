@@ -1099,6 +1099,54 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
             message_str += f'Sig="{sym_signals.name(signal)}" {_convert_start(signal.start, signal.byte_order)}\n'
     return message_str
 
+def _signal_definition(signal: Signal) -> tuple:
+    return (_get_signal_name(signal),
+            signal.start,
+            _dump_signal_type(signal),
+            _dump_signal_attributes(signal, ''),
+            tuple(sorted((signal.choices or {}).items(), key=lambda item: item[0])),
+            signal.is_multiplexer,
+            signal.multiplexer_signal,
+            tuple(signal.multiplexer_ids or []))
+
+def _same_message_definition(message: Message, other: Message) -> bool:
+    """True if writing only ``message`` with a frame id range covering
+    ``other`` would not change what loading the file back gives for
+    ``other``.
+
+    """
+    return (message.length == other.length
+            and message.is_extended_frame == other.is_extended_frame
+            and message.is_fd == other.is_fd
+            and message.cycle_time == other.cycle_time
+            and message.comment == other.comment
+            and message.senders == other.senders
+            and sorted(map(_signal_definition, message.signals))
+            == sorted(map(_signal_definition, other.signals)))
+
+def _dump_one_message(message: Message, sym_signals: _SymSignals,
+                      min_frame_id: int, max_frame_id: int | None) -> list[str]:
+    message_dumps = []
+    if message.is_multiplexed():
+        non_multiplexed_signals = []
+        # Store all non-multiplexed signals first
+        for signal_tree_signal in message.signal_tree:
+            if not isinstance(signal_tree_signal, collections.abc.Mapping):
+                non_multiplexed_signals.append(signal_tree_signal)
+
+        for signal_tree_signal in message.signal_tree:
+            if isinstance(signal_tree_signal, collections.abc.Mapping):
+                signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
+                is_first_message = True
+                for multiplexer_id, signals_for_multiplexer in multiplexed_signals.items():
+                    message_dumps.append(_dump_message(message, [message.get_signal_by_name(s) for s in signals_for_multiplexer] + [message.get_signal_by_name(s) for s in non_multiplexed_signals], sym_signals,
+                                                       min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, message.get_signal_by_name(signal_name)))
+                    is_first_message = False
+    else:
+        message_dumps.append(_dump_message(message, message.signals, sym_signals, min_frame_id, max_frame_id))
+
+    return message_dumps
+
 def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
     # The loader reads one Mux= signal per message, so independent or
     # nested multiplexers would load back as a different message.
@@ -1118,10 +1166,8 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
     send_messages = []
     receive_messages = []
     send_receive_messages = []
-    message_name: str
     messages_with_name: Iterator[Message]
-    for message_name, messages_with_name in groupby(sorted(database.messages, key=lambda m: m.name), key=lambda m: m.name):
-        message_dumps = []
+    for _message_name, messages_with_name in groupby(sorted(database.messages, key=lambda m: m.name), key=lambda m: m.name):
         # Cantools represents SYM CAN ID range with multiple messages - need to dedup multiple cantools messages
         # into a single message with a CAN ID range
         messages_with_name_list = list(messages_with_name)
@@ -1135,27 +1181,27 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
             min_frame_id = message.frame_id
             max_frame_id = max(messages_with_name_list, key=lambda m: m.frame_id).frame_id
             frame_id_range = max_frame_id - min_frame_id + 1
-            if frame_id_range != num_messages_with_name:
-                raise ValueError(f'Expected {frame_id_range} messages with name {message_name} - given {num_messages_with_name}')
+            if (frame_id_range != num_messages_with_name
+                    or not all(_same_message_definition(message, other)
+                               for other in messages_with_name_list)):
+                # An id range loads back as copies of the first message,
+                # so messages that share a name but not a definition (or
+                # whose ids are not consecutive) are written one by one
+                # instead of silently losing the differing ones.
+                for separate in sorted(messages_with_name_list,
+                                       key=lambda m: m.frame_id):
+                    separate_dumps = _dump_one_message(separate, sym_signals,
+                                                       separate.frame_id, None)
+                    if separate.senders == [SEND_MESSAGE_SENDER]:
+                        send_messages.extend(separate_dumps)
+                    elif separate.senders == [RECEIVE_MESSAGE_SENDER]:
+                        receive_messages.extend(separate_dumps)
+                    else:
+                        send_receive_messages.extend(separate_dumps)
+                continue
 
-        if message.is_multiplexed():
-            non_multiplexed_signals = []
-            # Store all non-multiplexed signals first
-            for signal_tree_signal in message.signal_tree:
-                if not isinstance(signal_tree_signal, collections.abc.Mapping):
-                    non_multiplexed_signals.append(signal_tree_signal)
-
-            for signal_tree_signal in message.signal_tree:
-                if isinstance(signal_tree_signal, collections.abc.Mapping):
-                    signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
-                    is_first_message = True
-                    for multiplexer_id, signals_for_multiplexer in multiplexed_signals.items():
-                        message_dumps.append(_dump_message(message, [message.get_signal_by_name(s) for s in signals_for_multiplexer] + [message.get_signal_by_name(s) for s in non_multiplexed_signals], sym_signals,
-                                                           min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, message.get_signal_by_name(signal_name)))
-                        is_first_message = False
-        else:
-            message_dumps.append(_dump_message(message, message.signals, sym_signals, min_frame_id, max_frame_id))
-
+        message_dumps = _dump_one_message(message, sym_signals,
+                                          min_frame_id, max_frame_id)
         if message.senders == [SEND_MESSAGE_SENDER]:
             send_messages.extend(message_dumps)
         elif message.senders == [RECEIVE_MESSAGE_SENDER]:

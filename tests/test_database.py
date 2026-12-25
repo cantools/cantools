@@ -2621,6 +2621,41 @@ BO_ 100 Msg: 2 Node
                     self.assertEqual(message.decode(b'\x01\x06'),
                                      {'Mux0': 1, 'B': 6})
 
+    def test_as_sym_string_same_name_different_messages(self):
+        # Messages sharing a name are written as one frame id range,
+        # which loads back as copies of the first message. That must
+        # only happen when they really are copies; differing messages
+        # keep their own definition instead of being silently replaced
+        # by the first one.
+        def message(frame_id, signal_name, length=1, cycle_time=None):
+            return Message(frame_id=frame_id, name='Same', length=length,
+                           signals=[Signal(name=signal_name, start=0,
+                                           length=8)],
+                           cycle_time=cycle_time)
+
+        for messages in [
+                [message(0x10, 'A'), message(0x11, 'B')],
+                [message(0x10, 'A'), message(0x11, 'A', length=2)],
+                [message(0x10, 'A', cycle_time=100),
+                 message(0x11, 'A', cycle_time=200)],
+                [message(0x10, 'A'), message(0x12, 'A')],
+        ]:
+            db = cantools.database.Database(messages=messages)
+            reloaded = cantools.database.load_string(db.as_sym_string(),
+                                                     'sym')
+            self.assertEqual(
+                [(m.frame_id, m.length, m.cycle_time,
+                  [signal.name for signal in m.signals])
+                 for m in reloaded.messages],
+                [(m.frame_id, m.length, m.cycle_time,
+                  [signal.name for signal in m.signals])
+                 for m in messages])
+
+        # Identical messages with consecutive ids still use a range.
+        db = cantools.database.Database(
+            messages=[message(0x10, 'A'), message(0x11, 'A')])
+        self.assertIn('ID=010h-011h', db.as_sym_string())
+
     def test_as_sym_string_same_signal_name_in_several_messages(self):
         # {SIGNALS} holds one definition per name. Signals that share a
         # name but not a definition must keep their own, not the first one.

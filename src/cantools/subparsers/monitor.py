@@ -400,10 +400,9 @@ class Monitor(can.Listener):
         # handle the contained messages just as normal messages but
         # prefix their names with the name of the container followed
         # by '::'
-        for cmsg, cdata in decoded:
-            if isinstance(cmsg, int):
-                tmp = dbmsg.get_contained_message_by_header_id(cmsg)
-                cmsg_name = f'0x{cmsg:x}' if tmp is None else tmp.name
+        for cmsg_name, (cmsg, cdata) in zip(contained_names, decoded, strict=True):
+            # the data of unknown and undecodable messages are raw bytes
+            if isinstance(cdata, bytes):
                 full_name = f'{dbmsg.name} :: {cmsg_name}'
 
                 if len(cdata) == 0:

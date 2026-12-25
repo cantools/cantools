@@ -410,7 +410,9 @@ def _do_decode(args):
                 # Error frames carry no signals. Skip them, as logreader does.
                 line_number += 1
                 continue
-            plotter.add_msg(timestamp, frame_id, data)
+            # candump prints extended frame ids with more than three digits
+            is_extended_frame = len(mo.group('frameid')) > 3
+            plotter.add_msg(timestamp, frame_id, data, is_extended_frame)
         elif RE_DECODE.match(line):
             continue
         elif not timestamp_parser.is_ignored_line(line_number):
@@ -449,9 +451,20 @@ class Plotter:
 
     # ------- while reading data -------
 
-    def add_msg(self, timestamp, frame_id, data):
+    def get_message(self, frame_id, is_extended_frame):
+        if is_extended_frame:
+            try:
+                return self.dbase.get_message_by_frame_id(
+                    frame_id, force_extended_id=True)
+            except KeyError:
+                # also accept standard frame ids which are padded with zeros
+                pass
+
+        return self.dbase.get_message_by_frame_id(frame_id)
+
+    def add_msg(self, timestamp, frame_id, data, is_extended_frame):
         try:
-            message = self.dbase.get_message_by_frame_id(frame_id)
+            message = self.get_message(frame_id, is_extended_frame)
         except KeyError:
             if self.show_unknown_frames:
                 self.x_unknown_frames.append(timestamp)

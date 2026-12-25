@@ -2245,6 +2245,34 @@ after 6
             for i in range(len(expected_subplot_calls)):
                 self.assertListEqual(subplots[i].mock_calls, expected_subplot_calls[i], msg=f"calls don't match for subplot {i}")
 
+    def test_standard_and_extended_frame_with_same_id(self):
+        database = cantools.database.Database(messages=[
+            cantools.database.Message(0x123, 'Standard', 1, [
+                cantools.database.Signal('Value', 0, 8, unit='V'),
+            ]),
+            cantools.database.Message(0x123, 'Extended', 1, [
+                cantools.database.Signal('Value', 0, 8, unit='V'),
+            ], is_extended_frame=True),
+        ])
+        argv = ['cantools', 'plot', 'fixture.dbc']
+        input_data = """\
+ can0  123   [1]  01
+ can0  00000123   [1]  02
+"""
+
+        subplots = [SubplotMock()]
+        plt = PyplotMock()
+        plt.subplot.side_effect = subplots
+
+        with mock.patch('cantools.database.load_file', return_value=database), mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.argv', argv), plt:
+            cantools._main()
+
+        self.assertListEqual(subplots[0].mock_calls, [
+            mock.call.plot([2], [2], '', label='Extended.Value [V]'),
+            mock.call.plot([1], [1], '', label='Standard.Value [V]'),
+            mock.call.set_xlabel(self.XLABEL_LINE_NUMBER),
+        ])
+
     def test_do_not_replot(self):
         argv = ['cantools', 'plot', self.DBC_FILE, '*fl:-o', '*:o']
         input_data = """\

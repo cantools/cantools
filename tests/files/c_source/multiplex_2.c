@@ -113,32 +113,6 @@ static inline uint32_t unpack_right_shift_u32(
     return (uint32_t)((uint32_t)(value & mask) >> shift);
 }
 
-static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
-{
-    if (value < 0) {
-        return 0;
-    }
-
-    if (value >= (double)max) {
-        return max;
-    }
-
-    return (uint64_t)value;
-}
-
-static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
-{
-    if (value <= (double)min) {
-        return min;
-    }
-
-    if (value >= (double)max) {
-        return max;
-    }
-
-    return (int64_t)value;
-}
-
 int multiplex_2_shared_pack(
     uint8_t *dst_p,
     const struct multiplex_2_shared_t *src_p,
@@ -269,14 +243,14 @@ int multiplex_2_shared_init(struct multiplex_2_shared_t *msg_p)
     return 0;
 }
 
-int8_t multiplex_2_shared_s0_encode(double value)
+int8_t multiplex_2_shared_s0_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -8ll, 7ll));
+    return (int8_t)((value < -8) ? -8 : ((value > 7) ? 7 : value));
 }
 
-double multiplex_2_shared_s0_decode(int8_t value)
+int8_t multiplex_2_shared_s0_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_shared_s0_is_in_range(int8_t value)
@@ -284,21 +258,19 @@ bool multiplex_2_shared_s0_is_in_range(int8_t value)
     return ((value >= -8) && (value <= 7));
 }
 
-bool multiplex_2_shared_s0_is_in_phys_range(double value)
+bool multiplex_2_shared_s0_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8) && (value <= 7));
 }
 
-int8_t multiplex_2_shared_s1_encode(double value)
+int8_t multiplex_2_shared_s1_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -8ll, 7ll));
+    return (int8_t)((value < -8) ? -8 : ((value > 7) ? 7 : value));
 }
 
-double multiplex_2_shared_s1_decode(int8_t value)
+int8_t multiplex_2_shared_s1_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_shared_s1_is_in_range(int8_t value)
@@ -306,21 +278,19 @@ bool multiplex_2_shared_s1_is_in_range(int8_t value)
     return ((value >= -8) && (value <= 7));
 }
 
-bool multiplex_2_shared_s1_is_in_phys_range(double value)
+bool multiplex_2_shared_s1_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8) && (value <= 7));
 }
 
-int8_t multiplex_2_shared_s2_encode(double value)
+int8_t multiplex_2_shared_s2_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
+    return (int8_t)(value);
 }
 
-double multiplex_2_shared_s2_decode(int8_t value)
+int8_t multiplex_2_shared_s2_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_shared_s2_is_in_range(int8_t value)
@@ -330,7 +300,7 @@ bool multiplex_2_shared_s2_is_in_range(int8_t value)
     return (true);
 }
 
-bool multiplex_2_shared_s2_is_in_phys_range(double value)
+bool multiplex_2_shared_s2_is_in_phys_range(int8_t value)
 {
     (void)value;
 
@@ -428,14 +398,14 @@ int multiplex_2_normal_init(struct multiplex_2_normal_t *msg_p)
     return 0;
 }
 
-int8_t multiplex_2_normal_s0_encode(double value)
+int8_t multiplex_2_normal_s0_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -8ll, 7ll));
+    return (int8_t)((value < -8) ? -8 : ((value > 7) ? 7 : value));
 }
 
-double multiplex_2_normal_s0_decode(int8_t value)
+int8_t multiplex_2_normal_s0_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_normal_s0_is_in_range(int8_t value)
@@ -443,21 +413,19 @@ bool multiplex_2_normal_s0_is_in_range(int8_t value)
     return ((value >= -8) && (value <= 7));
 }
 
-bool multiplex_2_normal_s0_is_in_phys_range(double value)
+bool multiplex_2_normal_s0_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8) && (value <= 7));
 }
 
-int8_t multiplex_2_normal_s1_encode(double value)
+int8_t multiplex_2_normal_s1_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -8ll, 7ll));
+    return (int8_t)((value < -8) ? -8 : ((value > 7) ? 7 : value));
 }
 
-double multiplex_2_normal_s1_decode(int8_t value)
+int8_t multiplex_2_normal_s1_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_normal_s1_is_in_range(int8_t value)
@@ -465,21 +433,19 @@ bool multiplex_2_normal_s1_is_in_range(int8_t value)
     return ((value >= -8) && (value <= 7));
 }
 
-bool multiplex_2_normal_s1_is_in_phys_range(double value)
+bool multiplex_2_normal_s1_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8) && (value <= 7));
 }
 
-int8_t multiplex_2_normal_s2_encode(double value)
+int8_t multiplex_2_normal_s2_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
+    return (int8_t)(value);
 }
 
-double multiplex_2_normal_s2_decode(int8_t value)
+int8_t multiplex_2_normal_s2_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_normal_s2_is_in_range(int8_t value)
@@ -489,7 +455,7 @@ bool multiplex_2_normal_s2_is_in_range(int8_t value)
     return (true);
 }
 
-bool multiplex_2_normal_s2_is_in_phys_range(double value)
+bool multiplex_2_normal_s2_is_in_phys_range(int8_t value)
 {
     (void)value;
 
@@ -702,14 +668,14 @@ int multiplex_2_extended_init(struct multiplex_2_extended_t *msg_p)
     return 0;
 }
 
-int8_t multiplex_2_extended_s0_encode(double value)
+int8_t multiplex_2_extended_s0_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -8ll, 7ll));
+    return (int8_t)((value < -8) ? -8 : ((value > 7) ? 7 : value));
 }
 
-double multiplex_2_extended_s0_decode(int8_t value)
+int8_t multiplex_2_extended_s0_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s0_is_in_range(int8_t value)
@@ -717,21 +683,19 @@ bool multiplex_2_extended_s0_is_in_range(int8_t value)
     return ((value >= -8) && (value <= 7));
 }
 
-bool multiplex_2_extended_s0_is_in_phys_range(double value)
+bool multiplex_2_extended_s0_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8) && (value <= 7));
 }
 
-int32_t multiplex_2_extended_s5_encode(double value)
+int32_t multiplex_2_extended_s5_encode(int32_t value)
 {
-    return (int32_t)(cantools_signed_from_double(value, -134217728ll, 134217727ll));
+    return (int32_t)((value < -134217728) ? -134217728 : ((value > 134217727) ? 134217727 : value));
 }
 
-double multiplex_2_extended_s5_decode(int32_t value)
+int32_t multiplex_2_extended_s5_decode(int32_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s5_is_in_range(int32_t value)
@@ -739,21 +703,19 @@ bool multiplex_2_extended_s5_is_in_range(int32_t value)
     return ((value >= -134217728) && (value <= 134217727));
 }
 
-bool multiplex_2_extended_s5_is_in_phys_range(double value)
+bool multiplex_2_extended_s5_is_in_phys_range(int32_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -134217728) && (value <= 134217727));
 }
 
-int8_t multiplex_2_extended_s1_encode(double value)
+int8_t multiplex_2_extended_s1_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -8ll, 7ll));
+    return (int8_t)((value < -8) ? -8 : ((value > 7) ? 7 : value));
 }
 
-double multiplex_2_extended_s1_decode(int8_t value)
+int8_t multiplex_2_extended_s1_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s1_is_in_range(int8_t value)
@@ -761,21 +723,19 @@ bool multiplex_2_extended_s1_is_in_range(int8_t value)
     return ((value >= -8) && (value <= 7));
 }
 
-bool multiplex_2_extended_s1_is_in_phys_range(double value)
+bool multiplex_2_extended_s1_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8) && (value <= 7));
 }
 
-int32_t multiplex_2_extended_s4_encode(double value)
+int32_t multiplex_2_extended_s4_encode(int32_t value)
 {
-    return (int32_t)(cantools_signed_from_double(value, -8388608ll, 8388607ll));
+    return (int32_t)((value < -8388608) ? -8388608 : ((value > 8388607) ? 8388607 : value));
 }
 
-double multiplex_2_extended_s4_decode(int32_t value)
+int32_t multiplex_2_extended_s4_decode(int32_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s4_is_in_range(int32_t value)
@@ -783,21 +743,19 @@ bool multiplex_2_extended_s4_is_in_range(int32_t value)
     return ((value >= -8388608) && (value <= 8388607));
 }
 
-bool multiplex_2_extended_s4_is_in_phys_range(double value)
+bool multiplex_2_extended_s4_is_in_phys_range(int32_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8388608) && (value <= 8388607));
 }
 
-int8_t multiplex_2_extended_s2_encode(double value)
+int8_t multiplex_2_extended_s2_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
+    return (int8_t)(value);
 }
 
-double multiplex_2_extended_s2_decode(int8_t value)
+int8_t multiplex_2_extended_s2_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s2_is_in_range(int8_t value)
@@ -807,21 +765,21 @@ bool multiplex_2_extended_s2_is_in_range(int8_t value)
     return (true);
 }
 
-bool multiplex_2_extended_s2_is_in_phys_range(double value)
+bool multiplex_2_extended_s2_is_in_phys_range(int8_t value)
 {
     (void)value;
 
     return (true);
 }
 
-int16_t multiplex_2_extended_s3_encode(double value)
+int16_t multiplex_2_extended_s3_encode(int16_t value)
 {
-    return (int16_t)(cantools_signed_from_double(value, -32768ll, 32767ll));
+    return (int16_t)(value);
 }
 
-double multiplex_2_extended_s3_decode(int16_t value)
+int16_t multiplex_2_extended_s3_decode(int16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s3_is_in_range(int16_t value)
@@ -831,21 +789,21 @@ bool multiplex_2_extended_s3_is_in_range(int16_t value)
     return (true);
 }
 
-bool multiplex_2_extended_s3_is_in_phys_range(double value)
+bool multiplex_2_extended_s3_is_in_phys_range(int16_t value)
 {
     (void)value;
 
     return (true);
 }
 
-int8_t multiplex_2_extended_s6_encode(double value)
+int8_t multiplex_2_extended_s6_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
+    return (int8_t)(value);
 }
 
-double multiplex_2_extended_s6_decode(int8_t value)
+int8_t multiplex_2_extended_s6_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s6_is_in_range(int8_t value)
@@ -855,21 +813,21 @@ bool multiplex_2_extended_s6_is_in_range(int8_t value)
     return (true);
 }
 
-bool multiplex_2_extended_s6_is_in_phys_range(double value)
+bool multiplex_2_extended_s6_is_in_phys_range(int8_t value)
 {
     (void)value;
 
     return (true);
 }
 
-int8_t multiplex_2_extended_s8_encode(double value)
+int8_t multiplex_2_extended_s8_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
+    return (int8_t)(value);
 }
 
-double multiplex_2_extended_s8_decode(int8_t value)
+int8_t multiplex_2_extended_s8_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s8_is_in_range(int8_t value)
@@ -879,21 +837,21 @@ bool multiplex_2_extended_s8_is_in_range(int8_t value)
     return (true);
 }
 
-bool multiplex_2_extended_s8_is_in_phys_range(double value)
+bool multiplex_2_extended_s8_is_in_phys_range(int8_t value)
 {
     (void)value;
 
     return (true);
 }
 
-int32_t multiplex_2_extended_s7_encode(double value)
+int32_t multiplex_2_extended_s7_encode(int32_t value)
 {
-    return (int32_t)(cantools_signed_from_double(value, -8388608ll, 8388607ll));
+    return (int32_t)((value < -8388608) ? -8388608 : ((value > 8388607) ? 8388607 : value));
 }
 
-double multiplex_2_extended_s7_decode(int32_t value)
+int32_t multiplex_2_extended_s7_decode(int32_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_s7_is_in_range(int32_t value)
@@ -901,11 +859,9 @@ bool multiplex_2_extended_s7_is_in_range(int32_t value)
     return ((value >= -8388608) && (value <= 8388607));
 }
 
-bool multiplex_2_extended_s7_is_in_phys_range(double value)
+bool multiplex_2_extended_s7_is_in_phys_range(int32_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8388608) && (value <= 8388607));
 }
 
 int multiplex_2_extended_types_pack(
@@ -1027,14 +983,14 @@ int multiplex_2_extended_types_init(struct multiplex_2_extended_types_t *msg_p)
     return 0;
 }
 
-uint8_t multiplex_2_extended_types_s11_encode(double value)
+uint8_t multiplex_2_extended_types_s11_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 31ull));
+    return (uint8_t)((value > 31u) ? 31u : value);
 }
 
-double multiplex_2_extended_types_s11_decode(uint8_t value)
+uint8_t multiplex_2_extended_types_s11_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_types_s11_is_in_range(uint8_t value)
@@ -1042,19 +998,19 @@ bool multiplex_2_extended_types_s11_is_in_range(uint8_t value)
     return ((value >= 2u) && (value <= 6u));
 }
 
-bool multiplex_2_extended_types_s11_is_in_phys_range(double value)
+bool multiplex_2_extended_types_s11_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 2.0) && (value <= 6.0));
+    return ((value >= 2u) && (value <= 6u));
 }
 
-int8_t multiplex_2_extended_types_s0_encode(double value)
+int8_t multiplex_2_extended_types_s0_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -8ll, 7ll));
+    return (int8_t)((value < -8) ? -8 : ((value > 7) ? 7 : value));
 }
 
-double multiplex_2_extended_types_s0_decode(int8_t value)
+int8_t multiplex_2_extended_types_s0_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool multiplex_2_extended_types_s0_is_in_range(int8_t value)
@@ -1062,11 +1018,9 @@ bool multiplex_2_extended_types_s0_is_in_range(int8_t value)
     return ((value >= -8) && (value <= 7));
 }
 
-bool multiplex_2_extended_types_s0_is_in_phys_range(double value)
+bool multiplex_2_extended_types_s0_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -8) && (value <= 7));
 }
 
 float multiplex_2_extended_types_s10_encode(double value)

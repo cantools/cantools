@@ -113,19 +113,6 @@ static inline uint64_t unpack_right_shift_u64(
     return (uint64_t)((uint64_t)(value & mask) >> shift);
 }
 
-static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
-{
-    if (value < 0) {
-        return 0;
-    }
-
-    if (value >= (double)max) {
-        return max;
-    }
-
-    return (uint64_t)value;
-}
-
 int padding_bit_order_msg0_pack(
     uint8_t *dst_p,
     const struct padding_bit_order_msg0_t *src_p,
@@ -175,14 +162,14 @@ int padding_bit_order_msg0_init(struct padding_bit_order_msg0_t *msg_p)
     return 0;
 }
 
-uint8_t padding_bit_order_msg0_b_encode(double value)
+uint8_t padding_bit_order_msg0_b_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 1ull));
+    return (uint8_t)((value > 1u) ? 1u : value);
 }
 
-double padding_bit_order_msg0_b_decode(uint8_t value)
+uint8_t padding_bit_order_msg0_b_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg0_b_is_in_range(uint8_t value)
@@ -190,19 +177,19 @@ bool padding_bit_order_msg0_b_is_in_range(uint8_t value)
     return (value <= 1u);
 }
 
-bool padding_bit_order_msg0_b_is_in_phys_range(double value)
+bool padding_bit_order_msg0_b_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 1.0));
+    return (value <= 1u);
 }
 
-uint16_t padding_bit_order_msg0_a_encode(double value)
+uint16_t padding_bit_order_msg0_a_encode(uint16_t value)
 {
-    return (uint16_t)(cantools_unsigned_from_double(value, 32767ull));
+    return (uint16_t)((value > 32767u) ? 32767u : value);
 }
 
-double padding_bit_order_msg0_a_decode(uint16_t value)
+uint16_t padding_bit_order_msg0_a_decode(uint16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg0_a_is_in_range(uint16_t value)
@@ -210,19 +197,19 @@ bool padding_bit_order_msg0_a_is_in_range(uint16_t value)
     return (value <= 32767u);
 }
 
-bool padding_bit_order_msg0_a_is_in_phys_range(double value)
+bool padding_bit_order_msg0_a_is_in_phys_range(uint16_t value)
 {
-    return ((value >= 0.0) && (value <= 32767.0));
+    return (value <= 32767u);
 }
 
-uint8_t padding_bit_order_msg0_d_encode(double value)
+uint8_t padding_bit_order_msg0_d_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 1ull));
+    return (uint8_t)((value > 1u) ? 1u : value);
 }
 
-double padding_bit_order_msg0_d_decode(uint8_t value)
+uint8_t padding_bit_order_msg0_d_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg0_d_is_in_range(uint8_t value)
@@ -230,19 +217,19 @@ bool padding_bit_order_msg0_d_is_in_range(uint8_t value)
     return (value <= 1u);
 }
 
-bool padding_bit_order_msg0_d_is_in_phys_range(double value)
+bool padding_bit_order_msg0_d_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 1.0));
+    return (value <= 1u);
 }
 
-uint16_t padding_bit_order_msg0_c_encode(double value)
+uint16_t padding_bit_order_msg0_c_encode(uint16_t value)
 {
-    return (uint16_t)(cantools_unsigned_from_double(value, 32767ull));
+    return (uint16_t)((value > 32767u) ? 32767u : value);
 }
 
-double padding_bit_order_msg0_c_decode(uint16_t value)
+uint16_t padding_bit_order_msg0_c_decode(uint16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg0_c_is_in_range(uint16_t value)
@@ -250,9 +237,9 @@ bool padding_bit_order_msg0_c_is_in_range(uint16_t value)
     return (value <= 32767u);
 }
 
-bool padding_bit_order_msg0_c_is_in_phys_range(double value)
+bool padding_bit_order_msg0_c_is_in_phys_range(uint16_t value)
 {
-    return ((value >= 0.0) && (value <= 32767.0));
+    return (value <= 32767u);
 }
 
 int padding_bit_order_msg1_pack(
@@ -304,14 +291,14 @@ int padding_bit_order_msg1_init(struct padding_bit_order_msg1_t *msg_p)
     return 0;
 }
 
-uint8_t padding_bit_order_msg1_e_encode(double value)
+uint8_t padding_bit_order_msg1_e_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 1ull));
+    return (uint8_t)((value > 1u) ? 1u : value);
 }
 
-double padding_bit_order_msg1_e_decode(uint8_t value)
+uint8_t padding_bit_order_msg1_e_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg1_e_is_in_range(uint8_t value)
@@ -319,19 +306,19 @@ bool padding_bit_order_msg1_e_is_in_range(uint8_t value)
     return (value <= 1u);
 }
 
-bool padding_bit_order_msg1_e_is_in_phys_range(double value)
+bool padding_bit_order_msg1_e_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 1.0));
+    return (value <= 1u);
 }
 
-uint16_t padding_bit_order_msg1_f_encode(double value)
+uint16_t padding_bit_order_msg1_f_encode(uint16_t value)
 {
-    return (uint16_t)(cantools_unsigned_from_double(value, 32767ull));
+    return (uint16_t)((value > 32767u) ? 32767u : value);
 }
 
-double padding_bit_order_msg1_f_decode(uint16_t value)
+uint16_t padding_bit_order_msg1_f_decode(uint16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg1_f_is_in_range(uint16_t value)
@@ -339,19 +326,19 @@ bool padding_bit_order_msg1_f_is_in_range(uint16_t value)
     return (value <= 32767u);
 }
 
-bool padding_bit_order_msg1_f_is_in_phys_range(double value)
+bool padding_bit_order_msg1_f_is_in_phys_range(uint16_t value)
 {
-    return ((value >= 0.0) && (value <= 32767.0));
+    return (value <= 32767u);
 }
 
-uint8_t padding_bit_order_msg1_g_encode(double value)
+uint8_t padding_bit_order_msg1_g_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 1ull));
+    return (uint8_t)((value > 1u) ? 1u : value);
 }
 
-double padding_bit_order_msg1_g_decode(uint8_t value)
+uint8_t padding_bit_order_msg1_g_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg1_g_is_in_range(uint8_t value)
@@ -359,19 +346,19 @@ bool padding_bit_order_msg1_g_is_in_range(uint8_t value)
     return (value <= 1u);
 }
 
-bool padding_bit_order_msg1_g_is_in_phys_range(double value)
+bool padding_bit_order_msg1_g_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 1.0));
+    return (value <= 1u);
 }
 
-uint16_t padding_bit_order_msg1_h_encode(double value)
+uint16_t padding_bit_order_msg1_h_encode(uint16_t value)
 {
-    return (uint16_t)(cantools_unsigned_from_double(value, 32767ull));
+    return (uint16_t)((value > 32767u) ? 32767u : value);
 }
 
-double padding_bit_order_msg1_h_decode(uint16_t value)
+uint16_t padding_bit_order_msg1_h_decode(uint16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg1_h_is_in_range(uint16_t value)
@@ -379,9 +366,9 @@ bool padding_bit_order_msg1_h_is_in_range(uint16_t value)
     return (value <= 32767u);
 }
 
-bool padding_bit_order_msg1_h_is_in_phys_range(double value)
+bool padding_bit_order_msg1_h_is_in_phys_range(uint16_t value)
 {
-    return ((value >= 0.0) && (value <= 32767.0));
+    return (value <= 32767u);
 }
 
 int padding_bit_order_msg2_pack(
@@ -427,14 +414,14 @@ int padding_bit_order_msg2_init(struct padding_bit_order_msg2_t *msg_p)
     return 0;
 }
 
-uint8_t padding_bit_order_msg2_i_encode(double value)
+uint8_t padding_bit_order_msg2_i_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
+    return (uint8_t)((value > 15u) ? 15u : value);
 }
 
-double padding_bit_order_msg2_i_decode(uint8_t value)
+uint8_t padding_bit_order_msg2_i_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg2_i_is_in_range(uint8_t value)
@@ -442,19 +429,19 @@ bool padding_bit_order_msg2_i_is_in_range(uint8_t value)
     return (value <= 15u);
 }
 
-bool padding_bit_order_msg2_i_is_in_phys_range(double value)
+bool padding_bit_order_msg2_i_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 15.0));
+    return (value <= 15u);
 }
 
-uint8_t padding_bit_order_msg2_j_encode(double value)
+uint8_t padding_bit_order_msg2_j_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
+    return (uint8_t)((value > 15u) ? 15u : value);
 }
 
-double padding_bit_order_msg2_j_decode(uint8_t value)
+uint8_t padding_bit_order_msg2_j_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg2_j_is_in_range(uint8_t value)
@@ -462,19 +449,19 @@ bool padding_bit_order_msg2_j_is_in_range(uint8_t value)
     return (value <= 15u);
 }
 
-bool padding_bit_order_msg2_j_is_in_phys_range(double value)
+bool padding_bit_order_msg2_j_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 15.0));
+    return (value <= 15u);
 }
 
-uint8_t padding_bit_order_msg2_k_encode(double value)
+uint8_t padding_bit_order_msg2_k_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 15ull));
+    return (uint8_t)((value > 15u) ? 15u : value);
 }
 
-double padding_bit_order_msg2_k_decode(uint8_t value)
+uint8_t padding_bit_order_msg2_k_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg2_k_is_in_range(uint8_t value)
@@ -482,9 +469,9 @@ bool padding_bit_order_msg2_k_is_in_range(uint8_t value)
     return (value <= 15u);
 }
 
-bool padding_bit_order_msg2_k_is_in_phys_range(double value)
+bool padding_bit_order_msg2_k_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 15.0));
+    return (value <= 15u);
 }
 
 int padding_bit_order_msg3_pack(
@@ -540,14 +527,14 @@ int padding_bit_order_msg3_init(struct padding_bit_order_msg3_t *msg_p)
     return 0;
 }
 
-uint64_t padding_bit_order_msg3_l_encode(double value)
+uint64_t padding_bit_order_msg3_l_encode(uint64_t value)
 {
-    return (uint64_t)(cantools_unsigned_from_double(value, 18446744073709551615ull));
+    return (uint64_t)(value);
 }
 
-double padding_bit_order_msg3_l_decode(uint64_t value)
+uint64_t padding_bit_order_msg3_l_decode(uint64_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg3_l_is_in_range(uint64_t value)
@@ -557,9 +544,11 @@ bool padding_bit_order_msg3_l_is_in_range(uint64_t value)
     return (true);
 }
 
-bool padding_bit_order_msg3_l_is_in_phys_range(double value)
+bool padding_bit_order_msg3_l_is_in_phys_range(uint64_t value)
 {
-    return ((value >= 0.0) && (value <= 1.8446744073709552e+19));
+    (void)value;
+
+    return (true);
 }
 
 int padding_bit_order_msg4_pack(
@@ -615,14 +604,14 @@ int padding_bit_order_msg4_init(struct padding_bit_order_msg4_t *msg_p)
     return 0;
 }
 
-uint64_t padding_bit_order_msg4_m_encode(double value)
+uint64_t padding_bit_order_msg4_m_encode(uint64_t value)
 {
-    return (uint64_t)(cantools_unsigned_from_double(value, 18446744073709551615ull));
+    return (uint64_t)(value);
 }
 
-double padding_bit_order_msg4_m_decode(uint64_t value)
+uint64_t padding_bit_order_msg4_m_decode(uint64_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool padding_bit_order_msg4_m_is_in_range(uint64_t value)
@@ -632,7 +621,9 @@ bool padding_bit_order_msg4_m_is_in_range(uint64_t value)
     return (true);
 }
 
-bool padding_bit_order_msg4_m_is_in_phys_range(double value)
+bool padding_bit_order_msg4_m_is_in_phys_range(uint64_t value)
 {
-    return ((value >= 0.0) && (value <= 1.8446744073709552e+19));
+    (void)value;
+
+    return (true);
 }

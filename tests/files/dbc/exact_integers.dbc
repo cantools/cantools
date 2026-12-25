@@ -1,0 +1,25 @@
+VERSION ""
+NS_ :
+BS_:
+BU_:
+
+BO_ 100 Counter: 8 Vector__XXX
+ SG_ Count : 0|64@1+ (1,0) [0|18446744073709551614] "" Vector__XXX
+
+BO_ 101 Position: 8 Vector__XXX
+ SG_ Ticks : 7|64@0- (1,0) [0|0] "" Vector__XXX
+
+BO_ 102 Distance: 8 Vector__XXX
+ SG_ Length : 0|64@1- (0.5,1) [0|0] "m" Vector__XXX
+
+BO_ 103 Sequence: 8 Vector__XXX
+ SG_ Number : 0|54@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 104 Timestamp: 8 Vector__XXX
+ SG_ Time : 0|53@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 105 Sample: 8 Vector__XXX
+ SG_ Index : 0|25@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Value : 25|24@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Delta : 49|7@1- (1,0) [0|0] "" Vector__XXX
+ SG_ Bias : 56|8@1+ (1,-10) [-10|245] "" Vector__XXX

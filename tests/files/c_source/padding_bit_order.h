@@ -263,7 +263,7 @@ int padding_bit_order_msg0_init(struct padding_bit_order_msg0_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t padding_bit_order_msg0_b_encode(double value);
+uint8_t padding_bit_order_msg0_b_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -272,7 +272,7 @@ uint8_t padding_bit_order_msg0_b_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg0_b_decode(uint8_t value);
+uint8_t padding_bit_order_msg0_b_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -286,15 +286,13 @@ bool padding_bit_order_msg0_b_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg0_b_is_in_phys_range(double value);
+bool padding_bit_order_msg0_b_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -303,7 +301,7 @@ bool padding_bit_order_msg0_b_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint16_t padding_bit_order_msg0_a_encode(double value);
+uint16_t padding_bit_order_msg0_a_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -312,7 +310,7 @@ uint16_t padding_bit_order_msg0_a_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg0_a_decode(uint16_t value);
+uint16_t padding_bit_order_msg0_a_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -326,15 +324,13 @@ bool padding_bit_order_msg0_a_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg0_a_is_in_phys_range(double value);
+bool padding_bit_order_msg0_a_is_in_phys_range(uint16_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -343,7 +339,7 @@ bool padding_bit_order_msg0_a_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t padding_bit_order_msg0_d_encode(double value);
+uint8_t padding_bit_order_msg0_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -352,7 +348,7 @@ uint8_t padding_bit_order_msg0_d_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg0_d_decode(uint8_t value);
+uint8_t padding_bit_order_msg0_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -366,15 +362,13 @@ bool padding_bit_order_msg0_d_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg0_d_is_in_phys_range(double value);
+bool padding_bit_order_msg0_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -383,7 +377,7 @@ bool padding_bit_order_msg0_d_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint16_t padding_bit_order_msg0_c_encode(double value);
+uint16_t padding_bit_order_msg0_c_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -392,7 +386,7 @@ uint16_t padding_bit_order_msg0_c_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg0_c_decode(uint16_t value);
+uint16_t padding_bit_order_msg0_c_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -406,15 +400,13 @@ bool padding_bit_order_msg0_c_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg0_c_is_in_phys_range(double value);
+bool padding_bit_order_msg0_c_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message MSG1.
@@ -460,7 +452,7 @@ int padding_bit_order_msg1_init(struct padding_bit_order_msg1_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t padding_bit_order_msg1_e_encode(double value);
+uint8_t padding_bit_order_msg1_e_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -469,7 +461,7 @@ uint8_t padding_bit_order_msg1_e_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg1_e_decode(uint8_t value);
+uint8_t padding_bit_order_msg1_e_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -483,15 +475,13 @@ bool padding_bit_order_msg1_e_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg1_e_is_in_phys_range(double value);
+bool padding_bit_order_msg1_e_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -500,7 +490,7 @@ bool padding_bit_order_msg1_e_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint16_t padding_bit_order_msg1_f_encode(double value);
+uint16_t padding_bit_order_msg1_f_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -509,7 +499,7 @@ uint16_t padding_bit_order_msg1_f_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg1_f_decode(uint16_t value);
+uint16_t padding_bit_order_msg1_f_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -523,15 +513,13 @@ bool padding_bit_order_msg1_f_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg1_f_is_in_phys_range(double value);
+bool padding_bit_order_msg1_f_is_in_phys_range(uint16_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -540,7 +528,7 @@ bool padding_bit_order_msg1_f_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t padding_bit_order_msg1_g_encode(double value);
+uint8_t padding_bit_order_msg1_g_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -549,7 +537,7 @@ uint8_t padding_bit_order_msg1_g_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg1_g_decode(uint8_t value);
+uint8_t padding_bit_order_msg1_g_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -563,15 +551,13 @@ bool padding_bit_order_msg1_g_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg1_g_is_in_phys_range(double value);
+bool padding_bit_order_msg1_g_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -580,7 +566,7 @@ bool padding_bit_order_msg1_g_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint16_t padding_bit_order_msg1_h_encode(double value);
+uint16_t padding_bit_order_msg1_h_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -589,7 +575,7 @@ uint16_t padding_bit_order_msg1_h_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg1_h_decode(uint16_t value);
+uint16_t padding_bit_order_msg1_h_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -603,15 +589,13 @@ bool padding_bit_order_msg1_h_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg1_h_is_in_phys_range(double value);
+bool padding_bit_order_msg1_h_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message MSG2.
@@ -657,7 +641,7 @@ int padding_bit_order_msg2_init(struct padding_bit_order_msg2_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t padding_bit_order_msg2_i_encode(double value);
+uint8_t padding_bit_order_msg2_i_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -666,7 +650,7 @@ uint8_t padding_bit_order_msg2_i_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg2_i_decode(uint8_t value);
+uint8_t padding_bit_order_msg2_i_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -680,15 +664,13 @@ bool padding_bit_order_msg2_i_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg2_i_is_in_phys_range(double value);
+bool padding_bit_order_msg2_i_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -697,7 +679,7 @@ bool padding_bit_order_msg2_i_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t padding_bit_order_msg2_j_encode(double value);
+uint8_t padding_bit_order_msg2_j_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -706,7 +688,7 @@ uint8_t padding_bit_order_msg2_j_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg2_j_decode(uint8_t value);
+uint8_t padding_bit_order_msg2_j_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -720,15 +702,13 @@ bool padding_bit_order_msg2_j_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg2_j_is_in_phys_range(double value);
+bool padding_bit_order_msg2_j_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -737,7 +717,7 @@ bool padding_bit_order_msg2_j_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t padding_bit_order_msg2_k_encode(double value);
+uint8_t padding_bit_order_msg2_k_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -746,7 +726,7 @@ uint8_t padding_bit_order_msg2_k_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg2_k_decode(uint8_t value);
+uint8_t padding_bit_order_msg2_k_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -760,15 +740,13 @@ bool padding_bit_order_msg2_k_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg2_k_is_in_phys_range(double value);
+bool padding_bit_order_msg2_k_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message MSG3.
@@ -814,7 +792,7 @@ int padding_bit_order_msg3_init(struct padding_bit_order_msg3_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint64_t padding_bit_order_msg3_l_encode(double value);
+uint64_t padding_bit_order_msg3_l_encode(uint64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -823,7 +801,7 @@ uint64_t padding_bit_order_msg3_l_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg3_l_decode(uint64_t value);
+uint64_t padding_bit_order_msg3_l_decode(uint64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -837,15 +815,13 @@ bool padding_bit_order_msg3_l_is_in_range(uint64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg3_l_is_in_phys_range(double value);
+bool padding_bit_order_msg3_l_is_in_phys_range(uint64_t value);
 
 /**
  * Pack message MSG4.
@@ -891,7 +867,7 @@ int padding_bit_order_msg4_init(struct padding_bit_order_msg4_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint64_t padding_bit_order_msg4_m_encode(double value);
+uint64_t padding_bit_order_msg4_m_encode(uint64_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -900,7 +876,7 @@ uint64_t padding_bit_order_msg4_m_encode(double value);
  *
  * @return Decoded signal.
  */
-double padding_bit_order_msg4_m_decode(uint64_t value);
+uint64_t padding_bit_order_msg4_m_decode(uint64_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -914,15 +890,13 @@ bool padding_bit_order_msg4_m_is_in_range(uint64_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool padding_bit_order_msg4_m_is_in_phys_range(double value);
+bool padding_bit_order_msg4_m_is_in_phys_range(uint64_t value);
 
 
 #ifdef __cplusplus

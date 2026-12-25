@@ -1525,6 +1525,37 @@ BATTERY_VT(
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 
+    def test_generate_c_source_exact_integers(self):
+        # Include both sides of the former 24- and 53-bit cutoffs.
+        signals = {
+            'sample_delta': 'int8_t',
+            'sample_value': 'uint32_t',
+            'sample_index': 'uint32_t',
+            'timestamp_time': 'uint64_t',
+            'sequence_number': 'uint64_t',
+            'position_ticks': 'int64_t',
+            'counter_count': 'uint64_t',
+        }
+        for options, legacy_type in [
+            ([], None),
+            (['--use-float'], None),
+            (['--no-exact-integers'], 'double'),
+            (['--use-float', '--no-exact-integers'], 'float'),
+        ]:
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as tmpdir:
+                argv = ['cantools', 'generate_c_source', *options, '-o', tmpdir,
+                        'tests/files/dbc/exact_integers.dbc']
+                with patch('sys.argv', argv):
+                    cantools._main()
+
+                header = (Path(tmpdir) / 'exact_integers.h').read_text()
+                for signal, raw_type in signals.items():
+                    name = f'exact_integers_{signal}'
+                    physical_type = legacy_type or raw_type
+                    self.assertIn(f'{raw_type} {name}_encode({physical_type} value);', header)
+                    self.assertIn(f'{physical_type} {name}_decode({raw_type} value);', header)
+                    self.assertIn(f'{name}_is_in_phys_range({physical_type} value);', header)
+
     def test_generate_c_source_comment_delimiters(self):
         database = cantools.database.load_file('tests/files/dbc/motohawk.dbc')
         message = database.get_message_by_name('ExampleMessage')
@@ -1618,8 +1649,8 @@ BATTERY_VT(
         self.assertIn('dst_p->size = (int8_t)size__;', source)
 
         # Function and macro names keep the plain signal name.
-        self.assertIn('uint8_t kw_frame_default_encode(double value);', header)
-        self.assertIn('int16_t kw_frame_return_encode(double value);', header)
+        self.assertIn('uint8_t kw_frame_default_encode(uint8_t value);', header)
+        self.assertIn('int16_t kw_frame_return_encode(int16_t value);', header)
         self.assertIn('#define KW_FRAME_SWITCH_NAME "Switch"', header)
 
     def test_generate_c_source_no_signal_encode_decode(self):
@@ -1939,15 +1970,15 @@ BATTERY_VT(
 
             # declaration in .h
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(double value);',
+                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(uint8_t value);',
                 h_content
             )
 
-            # signal with min and max
+            # The unsigned argument already enforces the lower bound of zero.
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(double value)\n'
+                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(uint8_t value)\n'
                 '{\n'
-                '    return ((value >= 0.0) && (value <= 100.0));\n'
+                '    return (value <= 100u);\n'
                 '}',
                 c_content
             )
@@ -1963,7 +1994,7 @@ BATTERY_VT(
 
             # signal with no bounds — must generate true and suppress unused parameter warning
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_no_bounds_is_in_phys_range(double value)\n'
+                'bool is_in_phys_range_test_message_signal_no_bounds_is_in_phys_range(uint8_t value)\n'
                 '{\n'
                 '    (void)value;\n\n'
                 '    return (true);\n'
@@ -2075,7 +2106,7 @@ BATTERY_VT(
         self.assertIn('* Range: ..-50 (150.. -)', header)
 
     def test_generate_c_source_is_in_phys_range_use_float(self):
-        """Test that is_in_phys_range() uses float literals when --use-float is specified."""
+        """Check float literals for scaled and legacy unscaled signals."""
         with tempfile.TemporaryDirectory() as _tmpdir:
             tmpdir = Path(_tmpdir)
 
@@ -2083,6 +2114,7 @@ BATTERY_VT(
                 'cantools',
                 'generate_c_source',
                 '--use-float',
+                '--no-exact-integers',
                 'tests/files/dbc/is_in_phys_range.dbc',
                 '-o',
                 str(tmpdir),

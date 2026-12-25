@@ -354,12 +354,17 @@ code are single precision (``float``) instead of double precision (``double``).
    $ python3 -m cantools generate_c_source --use-float tests/files/dbc/motohawk.dbc
    Successfully generated motohawk.h and motohawk.c.
 
-By default, the generated encode, decode and physical range functions
-preserve all bits of unscaled integers (scale 1 and offset 0). For
-signals wider than 53 bits, or 24 bits with ``--use-float``, these
-functions use the raw integer type for physical values. For example,
-a 64-bit unsigned counter passes through ``uint64_t`` without losing
-the low bits of values such as 9007199254740993.
+By default, ``encode``, ``decode`` and ``is_in_phys_range`` use the raw
+integer type for all unscaled integer signals (scale 1 and offset 0),
+even with ``--use-float``. For example, a signed 7-bit signal uses
+``int8_t`` and an unsigned 64-bit counter uses ``uint64_t``, preserving
+the low bits of values such as 9007199254740993. Floating-point signals
+and signals with a scale other than 1 or a nonzero offset keep their
+floating-point conversions.
+
+Check that the input fits the C argument type before calling these
+functions. For signals narrower than that type, ``encode`` clamps the
+value to the signal's bit width.
 
 Use ``--no-exact-integers`` (``exact_integers=False`` in Python) to
 retain the previous floating-point function signatures.

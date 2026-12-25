@@ -36,7 +36,7 @@ from ...utils import (
 from ..internal_database import InternalDatabase
 from ..message import Message
 from ..signal import Signal
-from .utils import num, parse_int
+from .utils import merge_repeated_signals, num, parse_int
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -657,7 +657,8 @@ def _load_muxed_message_signals(message_tokens,
                                                   multiplexer_signal,
                                                   multiplexer_ids)
 
-    return result
+    # The multiplexer signal is the first one and has no multiplexer ids.
+    return [result[0], *merge_repeated_signals(result[1:])]
 
 
 def _is_multiplexed(message_tokens):
@@ -1106,6 +1107,13 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
         if num_multiplexers > 1:
             raise ValueError(f"Message '{message.name}' has {num_multiplexers} multiplexer "
                              "signals, but only one can be written to SYM.")
+        for signal in message.signals:
+            # The types float and double have a fixed length, whatever
+            # length is written next to them.
+            if signal.is_float and signal.length not in (32, 64):
+                raise ValueError(f"Signal '{signal.name}' in message '{message.name}' is a "
+                                 f"{signal.length} bits floating point signal, which cannot "
+                                 "be written to SYM.")
 
     send_messages = []
     receive_messages = []

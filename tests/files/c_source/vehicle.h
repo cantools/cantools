@@ -6721,7 +6721,7 @@ int vehicle_rt_sb_ins_vel_body_axes_init(struct vehicle_rt_sb_ins_vel_body_axes_
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -6730,7 +6730,7 @@ uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -6744,15 +6744,13 @@ bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -6761,7 +6759,7 @@ bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_forwards_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -6770,7 +6768,7 @@ uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -6784,15 +6782,13 @@ bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -6801,7 +6797,7 @@ bool vehicle_rt_sb_ins_vel_body_axes_validity_ins_vel_sideways_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -6810,7 +6806,7 @@ uint8_t vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_encode(double valu
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -6824,15 +6820,13 @@ bool vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_is_in_range(uint8_t v
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_body_axes_accuracy_ins_vel_body_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -6958,7 +6952,7 @@ int vehicle_rt_dl1_mk3_speed_init(struct vehicle_rt_dl1_mk3_speed_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_speed_validity_speed_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_speed_validity_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -6967,7 +6961,7 @@ uint8_t vehicle_rt_dl1_mk3_speed_validity_speed_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_speed_validity_speed_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_speed_validity_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -6981,15 +6975,13 @@ bool vehicle_rt_dl1_mk3_speed_validity_speed_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_speed_validity_speed_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_speed_validity_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -6998,7 +6990,7 @@ bool vehicle_rt_dl1_mk3_speed_validity_speed_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_speed_accuracy_speed_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_speed_accuracy_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7007,7 +6999,7 @@ uint8_t vehicle_rt_dl1_mk3_speed_accuracy_speed_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_speed_accuracy_speed_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_speed_accuracy_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7021,15 +7013,13 @@ bool vehicle_rt_dl1_mk3_speed_accuracy_speed_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_speed_accuracy_speed_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_speed_accuracy_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7115,7 +7105,7 @@ int vehicle_rt_dl1_mk3_gps_time_init(struct vehicle_rt_dl1_mk3_gps_time_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_time_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_time_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7124,7 +7114,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_time_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_time_validity_gps_time_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_time_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7138,15 +7128,13 @@ bool vehicle_rt_dl1_mk3_gps_time_validity_gps_time_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_time_validity_gps_time_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_time_validity_gps_time_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7155,7 +7143,7 @@ bool vehicle_rt_dl1_mk3_gps_time_validity_gps_time_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_week_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_week_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7164,7 +7152,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_week_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_time_validity_gps_week_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_time_validity_gps_week_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7178,15 +7166,13 @@ bool vehicle_rt_dl1_mk3_gps_time_validity_gps_week_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_time_validity_gps_week_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_time_validity_gps_week_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7195,7 +7181,7 @@ bool vehicle_rt_dl1_mk3_gps_time_validity_gps_week_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7204,7 +7190,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7218,15 +7204,13 @@ bool vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_time_accuracy_gps_time_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7275,7 +7259,7 @@ bool vehicle_rt_dl1_mk3_gps_time_gps_time_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint16_t vehicle_rt_dl1_mk3_gps_time_gps_week_encode(double value);
+uint16_t vehicle_rt_dl1_mk3_gps_time_gps_week_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7284,7 +7268,7 @@ uint16_t vehicle_rt_dl1_mk3_gps_time_gps_week_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_time_gps_week_decode(uint16_t value);
+uint16_t vehicle_rt_dl1_mk3_gps_time_gps_week_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7298,15 +7282,13 @@ bool vehicle_rt_dl1_mk3_gps_time_gps_week_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_time_gps_week_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_time_gps_week_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message RT_DL1MK3_GPS_Pos_LLH_2.
@@ -7469,7 +7451,7 @@ int vehicle_rt_dl1_mk3_gps_pos_llh_1_init(struct vehicle_rt_dl1_mk3_gps_pos_llh_
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7478,7 +7460,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_encode(do
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7492,15 +7474,13 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_range(
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7509,7 +7489,7 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_phys_r
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7518,7 +7498,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_encode(d
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7532,15 +7512,13 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_range
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7549,7 +7527,7 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_phys_
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7558,7 +7536,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_encode(do
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7572,15 +7550,13 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_range(
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7589,7 +7565,7 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_phys_r
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7598,7 +7574,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_encode(do
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7612,15 +7588,13 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_range(
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7629,7 +7603,7 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_phys_r
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7638,7 +7612,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_encode(d
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7652,15 +7626,13 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_range
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7669,7 +7641,7 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_phys_
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7678,7 +7650,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_encode(do
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7692,15 +7664,13 @@ bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_is_in_range(
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7786,7 +7756,7 @@ int vehicle_rt_dl1_mk3_gps_speed_init(struct vehicle_rt_dl1_mk3_gps_speed_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7795,7 +7765,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_encode(double value)
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7809,15 +7779,13 @@ bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_is_in_range(uint8_t val
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7826,7 +7794,7 @@ bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_2_d_is_in_phys_range(double
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7835,7 +7803,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_encode(double value)
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7849,15 +7817,13 @@ bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_is_in_range(uint8_t val
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -7866,7 +7832,7 @@ bool vehicle_rt_dl1_mk3_gps_speed_validity_gps_speed_3_d_is_in_phys_range(double
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -7875,7 +7841,7 @@ uint8_t vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -7889,15 +7855,13 @@ bool vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_gps_speed_accuracy_gps_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -12063,7 +12027,7 @@ int vehicle_rt_sb_trig_final_condition_init(struct vehicle_rt_sb_trig_final_cond
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_final_condition_validity_final_speed_encode(double value);
+uint8_t vehicle_rt_sb_trig_final_condition_validity_final_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12072,7 +12036,7 @@ uint8_t vehicle_rt_sb_trig_final_condition_validity_final_speed_encode(double va
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_final_condition_validity_final_speed_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_final_condition_validity_final_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12086,15 +12050,13 @@ bool vehicle_rt_sb_trig_final_condition_validity_final_speed_is_in_range(uint8_t
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_final_condition_validity_final_speed_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_final_condition_validity_final_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -12180,7 +12142,7 @@ int vehicle_rt_sb_trig_initial_condition_init(struct vehicle_rt_sb_trig_initial_
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_speed_encode(double value);
+uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12189,7 +12151,7 @@ uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_speed_encode(doubl
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_initial_condition_validity_initial_speed_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12203,15 +12165,13 @@ bool vehicle_rt_sb_trig_initial_condition_validity_initial_speed_is_in_range(uin
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_initial_condition_validity_initial_speed_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_initial_condition_validity_initial_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -12220,7 +12180,7 @@ bool vehicle_rt_sb_trig_initial_condition_validity_initial_speed_is_in_phys_rang
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_heading_encode(double value);
+uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12229,7 +12189,7 @@ uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_heading_encode(dou
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_initial_condition_validity_initial_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_initial_condition_validity_initial_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12243,15 +12203,13 @@ bool vehicle_rt_sb_trig_initial_condition_validity_initial_heading_is_in_range(u
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_initial_condition_validity_initial_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_initial_condition_validity_initial_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -12340,7 +12298,7 @@ bool vehicle_rt_sb_trig_initial_condition_initial_heading_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_encode(double value);
+uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12349,7 +12307,7 @@ uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12363,15 +12321,13 @@ bool vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -12380,7 +12336,7 @@ bool vehicle_rt_sb_trig_initial_condition_mfdd_start_threshold_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_encode(double value);
+uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12389,7 +12345,7 @@ uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_encode(double va
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12403,15 +12359,13 @@ bool vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_is_in_range(uint8_t
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_initial_condition_mfdd_end_threshold_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message RT_SB_Trig_Direct_Dist.
@@ -12768,7 +12722,7 @@ int vehicle_rt_sb_trig_accel_init(struct vehicle_rt_sb_trig_accel_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_accel_validity_mfdd_encode(double value);
+uint8_t vehicle_rt_sb_trig_accel_validity_mfdd_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12777,7 +12731,7 @@ uint8_t vehicle_rt_sb_trig_accel_validity_mfdd_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_accel_validity_mfdd_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_accel_validity_mfdd_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12791,15 +12745,13 @@ bool vehicle_rt_sb_trig_accel_validity_mfdd_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_accel_validity_mfdd_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_accel_validity_mfdd_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -12808,7 +12760,7 @@ bool vehicle_rt_sb_trig_accel_validity_mfdd_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_accel_validity_average_accel_encode(double value);
+uint8_t vehicle_rt_sb_trig_accel_validity_average_accel_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12817,7 +12769,7 @@ uint8_t vehicle_rt_sb_trig_accel_validity_average_accel_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_accel_validity_average_accel_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_accel_validity_average_accel_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12831,15 +12783,13 @@ bool vehicle_rt_sb_trig_accel_validity_average_accel_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_accel_validity_average_accel_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_accel_validity_average_accel_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -12848,7 +12798,7 @@ bool vehicle_rt_sb_trig_accel_validity_average_accel_is_in_phys_range(double val
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trig_accel_validity_triggered_time_encode(double value);
+uint8_t vehicle_rt_sb_trig_accel_validity_triggered_time_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -12857,7 +12807,7 @@ uint8_t vehicle_rt_sb_trig_accel_validity_triggered_time_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trig_accel_validity_triggered_time_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trig_accel_validity_triggered_time_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -12871,15 +12821,13 @@ bool vehicle_rt_sb_trig_accel_validity_triggered_time_is_in_range(uint8_t value)
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trig_accel_validity_triggered_time_is_in_phys_range(double value);
+bool vehicle_rt_sb_trig_accel_validity_triggered_time_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -13045,7 +12993,7 @@ int vehicle_rt_dl1_mk3_measure_time_12_init(struct vehicle_rt_dl1_mk3_measure_ti
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13054,7 +13002,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13068,15 +13016,13 @@ bool vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_is_in_range(uint32_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_12_measured_time_12_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_11.
@@ -13122,7 +13068,7 @@ int vehicle_rt_dl1_mk3_measure_time_11_init(struct vehicle_rt_dl1_mk3_measure_ti
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13131,7 +13077,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13145,15 +13091,13 @@ bool vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_is_in_range(uint32_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_11_measured_time_11_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_10.
@@ -13199,7 +13143,7 @@ int vehicle_rt_dl1_mk3_measure_time_10_init(struct vehicle_rt_dl1_mk3_measure_ti
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13208,7 +13152,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13222,15 +13166,13 @@ bool vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_is_in_range(uint32_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_10_measured_time_10_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_9.
@@ -13276,7 +13218,7 @@ int vehicle_rt_dl1_mk3_measure_time_9_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13285,7 +13227,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13299,15 +13241,13 @@ bool vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_9_measured_time_9_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_8.
@@ -13353,7 +13293,7 @@ int vehicle_rt_dl1_mk3_measure_time_8_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13362,7 +13302,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13376,15 +13316,13 @@ bool vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_8_measured_time_8_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_7.
@@ -13430,7 +13368,7 @@ int vehicle_rt_dl1_mk3_measure_time_7_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13439,7 +13377,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13453,15 +13391,13 @@ bool vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_7_measured_time_7_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_6.
@@ -13507,7 +13443,7 @@ int vehicle_rt_dl1_mk3_measure_time_6_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13516,7 +13452,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13530,15 +13466,13 @@ bool vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_6_measured_time_6_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_5.
@@ -13584,7 +13518,7 @@ int vehicle_rt_dl1_mk3_measure_time_5_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13593,7 +13527,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13607,15 +13541,13 @@ bool vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_5_measured_time_5_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_4.
@@ -13661,7 +13593,7 @@ int vehicle_rt_dl1_mk3_measure_time_4_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13670,7 +13602,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13684,15 +13616,13 @@ bool vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_4_measured_time_4_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_3.
@@ -13738,7 +13668,7 @@ int vehicle_rt_dl1_mk3_measure_time_3_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13747,7 +13677,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13761,15 +13691,13 @@ bool vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_3_measured_time_3_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_2.
@@ -13815,7 +13743,7 @@ int vehicle_rt_dl1_mk3_measure_time_2_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13824,7 +13752,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13838,15 +13766,13 @@ bool vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_2_measured_time_2_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_Measure_Time_1.
@@ -13892,7 +13818,7 @@ int vehicle_rt_dl1_mk3_measure_time_1_init(struct vehicle_rt_dl1_mk3_measure_tim
  *
  * @return Encoded signal.
  */
-uint32_t vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_encode(double value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13901,7 +13827,7 @@ uint32_t vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_decode(uint32_t value);
+uint32_t vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13915,15 +13841,13 @@ bool vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_is_in_range(uint32_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_measure_time_1_measured_time_1_is_in_phys_range(uint32_t value);
 
 /**
  * Pack message RT_DL1MK3_RPM.
@@ -13969,7 +13893,7 @@ int vehicle_rt_dl1_mk3_rpm_init(struct vehicle_rt_dl1_mk3_rpm_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint16_t vehicle_rt_dl1_mk3_rpm_rpm_encode(double value);
+uint16_t vehicle_rt_dl1_mk3_rpm_rpm_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -13978,7 +13902,7 @@ uint16_t vehicle_rt_dl1_mk3_rpm_rpm_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_rpm_rpm_decode(uint16_t value);
+uint16_t vehicle_rt_dl1_mk3_rpm_rpm_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -13992,15 +13916,13 @@ bool vehicle_rt_dl1_mk3_rpm_rpm_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_rpm_rpm_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_rpm_rpm_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message RT_DL1MK3_Freq_4.
@@ -21823,7 +21745,7 @@ int vehicle_rt_dl1_mk3_accel_init(struct vehicle_rt_dl1_mk3_accel_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -21832,7 +21754,7 @@ uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -21846,15 +21768,13 @@ bool vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -21863,7 +21783,7 @@ bool vehicle_rt_dl1_mk3_accel_validity_accel_longitudinal_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_lateral_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_lateral_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -21872,7 +21792,7 @@ uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_lateral_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_accel_validity_accel_lateral_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_lateral_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -21886,15 +21806,13 @@ bool vehicle_rt_dl1_mk3_accel_validity_accel_lateral_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_accel_validity_accel_lateral_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_accel_validity_accel_lateral_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -21903,7 +21821,7 @@ bool vehicle_rt_dl1_mk3_accel_validity_accel_lateral_is_in_phys_range(double val
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_vertical_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_vertical_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -21912,7 +21830,7 @@ uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_vertical_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_accel_validity_accel_vertical_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_accel_validity_accel_vertical_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -21926,15 +21844,13 @@ bool vehicle_rt_dl1_mk3_accel_validity_accel_vertical_is_in_range(uint8_t value)
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_accel_validity_accel_vertical_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_accel_validity_accel_vertical_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -21943,7 +21859,7 @@ bool vehicle_rt_dl1_mk3_accel_validity_accel_vertical_is_in_phys_range(double va
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_dl1_mk3_accel_accuracy_accel_encode(double value);
+uint8_t vehicle_rt_dl1_mk3_accel_accuracy_accel_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -21952,7 +21868,7 @@ uint8_t vehicle_rt_dl1_mk3_accel_accuracy_accel_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_dl1_mk3_accel_accuracy_accel_decode(uint8_t value);
+uint8_t vehicle_rt_dl1_mk3_accel_accuracy_accel_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -21966,15 +21882,13 @@ bool vehicle_rt_dl1_mk3_accel_accuracy_accel_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_dl1_mk3_accel_accuracy_accel_is_in_phys_range(double value);
+bool vehicle_rt_dl1_mk3_accel_accuracy_accel_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -23864,7 +23778,7 @@ int vehicle_rt_sb_ins_slip_init(struct vehicle_rt_sb_ins_slip_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_slip_validity_ins_slip_encode(double value);
+uint8_t vehicle_rt_sb_ins_slip_validity_ins_slip_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -23873,7 +23787,7 @@ uint8_t vehicle_rt_sb_ins_slip_validity_ins_slip_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_slip_validity_ins_slip_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_slip_validity_ins_slip_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -23887,15 +23801,13 @@ bool vehicle_rt_sb_ins_slip_validity_ins_slip_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_slip_validity_ins_slip_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_slip_validity_ins_slip_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -23904,7 +23816,7 @@ bool vehicle_rt_sb_ins_slip_validity_ins_slip_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_slip_validity_ins_squat_encode(double value);
+uint8_t vehicle_rt_sb_ins_slip_validity_ins_squat_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -23913,7 +23825,7 @@ uint8_t vehicle_rt_sb_ins_slip_validity_ins_squat_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_slip_validity_ins_squat_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_slip_validity_ins_squat_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -23927,15 +23839,13 @@ bool vehicle_rt_sb_ins_slip_validity_ins_squat_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_slip_validity_ins_squat_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_slip_validity_ins_squat_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -23944,7 +23854,7 @@ bool vehicle_rt_sb_ins_slip_validity_ins_squat_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_slip_encode(double value);
+uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_slip_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -23953,7 +23863,7 @@ uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_slip_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_slip_accuracy_ins_slip_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_slip_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -23967,15 +23877,13 @@ bool vehicle_rt_sb_ins_slip_accuracy_ins_slip_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_slip_accuracy_ins_slip_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_slip_accuracy_ins_slip_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24024,7 +23932,7 @@ bool vehicle_rt_sb_ins_slip_ins_slip_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_squat_encode(double value);
+uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_squat_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24033,7 +23941,7 @@ uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_squat_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_slip_accuracy_ins_squat_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_slip_accuracy_ins_squat_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24047,15 +23955,13 @@ bool vehicle_rt_sb_ins_slip_accuracy_ins_squat_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_slip_accuracy_ins_squat_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_slip_accuracy_ins_squat_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24141,7 +24047,7 @@ int vehicle_rt_sb_ins_vel_ecef_2_init(struct vehicle_rt_sb_ins_vel_ecef_2_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24150,7 +24056,7 @@ uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24164,15 +24070,13 @@ bool vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24181,7 +24085,7 @@ bool vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24190,7 +24094,7 @@ uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24204,15 +24108,13 @@ bool vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ecef_2_validity_ins_vel_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24338,7 +24240,7 @@ int vehicle_rt_sb_ins_vel_ecef_1_init(struct vehicle_rt_sb_ins_vel_ecef_1_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24347,7 +24249,7 @@ uint8_t vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24361,15 +24263,13 @@ bool vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24378,7 +24278,7 @@ bool vehicle_rt_sb_ins_vel_ecef_1_validity_ins_vel_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24387,7 +24287,7 @@ uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24401,15 +24301,13 @@ bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24418,7 +24316,7 @@ bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24427,7 +24325,7 @@ uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24441,15 +24339,13 @@ bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24458,7 +24354,7 @@ bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24467,7 +24363,7 @@ uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24481,15 +24377,13 @@ bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ecef_1_accuracy_ins_vel_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24575,7 +24469,7 @@ int vehicle_rt_sb_ins_vel_ned_2_init(struct vehicle_rt_sb_ins_vel_ned_2_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24584,7 +24478,7 @@ uint8_t vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24598,15 +24492,13 @@ bool vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24615,7 +24507,7 @@ bool vehicle_rt_sb_ins_vel_ned_2_validity_ins_vel_ned_d_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24624,7 +24516,7 @@ uint8_t vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24638,15 +24530,13 @@ bool vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ned_2_accuracy_ins_vel_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24732,7 +24622,7 @@ int vehicle_rt_sb_ins_vel_ned_1_init(struct vehicle_rt_sb_ins_vel_ned_1_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24741,7 +24631,7 @@ uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24755,15 +24645,13 @@ bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24772,7 +24660,7 @@ bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_n_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24781,7 +24669,7 @@ uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24795,15 +24683,13 @@ bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -24812,7 +24698,7 @@ bool vehicle_rt_sb_ins_vel_ned_1_validity_ins_vel_ned_e_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_encode(double value);
+uint8_t vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -24821,7 +24707,7 @@ uint8_t vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -24835,15 +24721,13 @@ bool vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_vel_ned_1_accuracy_ins_vel_ne_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25086,7 +24970,7 @@ int vehicle_rt_sb_ins_pos_ecef_1_init(struct vehicle_rt_sb_ins_pos_ecef_1_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25095,7 +24979,7 @@ uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25109,15 +24993,13 @@ bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25126,7 +25008,7 @@ bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25135,7 +25017,7 @@ uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25149,15 +25031,13 @@ bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25166,7 +25046,7 @@ bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25175,7 +25055,7 @@ uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25189,15 +25069,13 @@ bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25206,7 +25084,7 @@ bool vehicle_rt_sb_ins_pos_ecef_1_validity_ins_pos_ecef_z_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25215,7 +25093,7 @@ uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25229,15 +25107,13 @@ bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25246,7 +25122,7 @@ bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25255,7 +25131,7 @@ uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25269,15 +25145,13 @@ bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25286,7 +25160,7 @@ bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25295,7 +25169,7 @@ uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25309,15 +25183,13 @@ bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_ecef_1_accuracy_ins_pos_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25520,7 +25392,7 @@ int vehicle_rt_sb_ins_pos_llh_1_init(struct vehicle_rt_sb_ins_pos_llh_1_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25529,7 +25401,7 @@ uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25543,15 +25415,13 @@ bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25560,7 +25430,7 @@ bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_latitude_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25569,7 +25439,7 @@ uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25583,15 +25453,13 @@ bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25600,7 +25468,7 @@ bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_longitude_is_in_phys_range
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25609,7 +25477,7 @@ uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25623,15 +25491,13 @@ bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25640,7 +25506,7 @@ bool vehicle_rt_sb_ins_pos_llh_1_validity_ins_pos_llh_altitude_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25649,7 +25515,7 @@ uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25663,15 +25529,13 @@ bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25680,7 +25544,7 @@ bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_latitude_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25689,7 +25553,7 @@ uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25703,15 +25567,13 @@ bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25720,7 +25582,7 @@ bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_longitude_is_in_phys_range
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_encode(double value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25729,7 +25591,7 @@ uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25743,15 +25605,13 @@ bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_pos_llh_1_accuracy_ins_pos_llh_altitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25837,7 +25697,7 @@ int vehicle_rt_sb_ins_heading_gradient_2_init(struct vehicle_rt_sb_ins_heading_g
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25846,7 +25706,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25860,15 +25720,13 @@ bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25877,7 +25735,7 @@ bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_heading_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25886,7 +25744,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25900,15 +25758,13 @@ bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25917,7 +25773,7 @@ bool vehicle_rt_sb_ins_heading_gradient_2_validity_ins_gradient_is_in_phys_range
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -25926,7 +25782,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -25940,15 +25796,13 @@ bool vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -25997,7 +25851,7 @@ bool vehicle_rt_sb_ins_heading_gradient_2_ins_heading_2_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26006,7 +25860,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26020,15 +25874,13 @@ bool vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_2_accuracy_ins_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26114,7 +25966,7 @@ int vehicle_rt_sb_ins_heading_gradient_init(struct vehicle_rt_sb_ins_heading_gra
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26123,7 +25975,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_encode(double va
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26137,15 +25989,13 @@ bool vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_is_in_range(uint8_t
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26154,7 +26004,7 @@ bool vehicle_rt_sb_ins_heading_gradient_validity_ins_heading_is_in_phys_range(do
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26163,7 +26013,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_encode(double v
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26177,15 +26027,13 @@ bool vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_is_in_range(uint8_
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26194,7 +26042,7 @@ bool vehicle_rt_sb_ins_heading_gradient_validity_ins_gradient_is_in_phys_range(d
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26203,7 +26051,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_encode(double va
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26217,15 +26065,13 @@ bool vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_is_in_range(uint8_t
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_accuracy_ins_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26274,7 +26120,7 @@ bool vehicle_rt_sb_ins_heading_gradient_ins_heading_is_in_phys_range(double valu
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_encode(double value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26283,7 +26129,7 @@ uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_encode(double v
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26297,15 +26143,13 @@ bool vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_is_in_range(uint8_
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_heading_gradient_accuracy_ins_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26391,7 +26235,7 @@ int vehicle_rt_sb_ins_status_init(struct vehicle_rt_sb_ins_status_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_status_ins_status_encode(double value);
+uint8_t vehicle_rt_sb_ins_status_ins_status_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26400,7 +26244,7 @@ uint8_t vehicle_rt_sb_ins_status_ins_status_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_status_ins_status_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_status_ins_status_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26414,15 +26258,13 @@ bool vehicle_rt_sb_ins_status_ins_status_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_status_ins_status_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_status_ins_status_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message RT_SB_INS_Attitude.
@@ -26468,7 +26310,7 @@ int vehicle_rt_sb_ins_attitude_init(struct vehicle_rt_sb_ins_attitude_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_attitude_validity_yaw_encode(double value);
+uint8_t vehicle_rt_sb_ins_attitude_validity_yaw_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26477,7 +26319,7 @@ uint8_t vehicle_rt_sb_ins_attitude_validity_yaw_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_attitude_validity_yaw_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_attitude_validity_yaw_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26491,15 +26333,13 @@ bool vehicle_rt_sb_ins_attitude_validity_yaw_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_attitude_validity_yaw_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_attitude_validity_yaw_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26508,7 +26348,7 @@ bool vehicle_rt_sb_ins_attitude_validity_yaw_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_attitude_validity_pitch_encode(double value);
+uint8_t vehicle_rt_sb_ins_attitude_validity_pitch_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26517,7 +26357,7 @@ uint8_t vehicle_rt_sb_ins_attitude_validity_pitch_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_attitude_validity_pitch_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_attitude_validity_pitch_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26531,15 +26371,13 @@ bool vehicle_rt_sb_ins_attitude_validity_pitch_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_attitude_validity_pitch_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_attitude_validity_pitch_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26548,7 +26386,7 @@ bool vehicle_rt_sb_ins_attitude_validity_pitch_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_attitude_validity_roll_encode(double value);
+uint8_t vehicle_rt_sb_ins_attitude_validity_roll_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26557,7 +26395,7 @@ uint8_t vehicle_rt_sb_ins_attitude_validity_roll_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_attitude_validity_roll_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_attitude_validity_roll_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26571,15 +26409,13 @@ bool vehicle_rt_sb_ins_attitude_validity_roll_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_attitude_validity_roll_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_attitude_validity_roll_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26588,7 +26424,7 @@ bool vehicle_rt_sb_ins_attitude_validity_roll_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_ins_attitude_accuracy_attitude_encode(double value);
+uint8_t vehicle_rt_sb_ins_attitude_accuracy_attitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26597,7 +26433,7 @@ uint8_t vehicle_rt_sb_ins_attitude_accuracy_attitude_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_ins_attitude_accuracy_attitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_ins_attitude_accuracy_attitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26611,15 +26447,13 @@ bool vehicle_rt_sb_ins_attitude_accuracy_attitude_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_ins_attitude_accuracy_attitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_ins_attitude_accuracy_attitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26785,7 +26619,7 @@ int vehicle_rt_sb_output_status_init(struct vehicle_rt_sb_output_status_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_validity_status_timestamp_encode(double value);
+uint8_t vehicle_rt_sb_output_status_validity_status_timestamp_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26794,7 +26628,7 @@ uint8_t vehicle_rt_sb_output_status_validity_status_timestamp_encode(double valu
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_validity_status_timestamp_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_validity_status_timestamp_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26808,15 +26642,13 @@ bool vehicle_rt_sb_output_status_validity_status_timestamp_is_in_range(uint8_t v
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_validity_status_timestamp_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_validity_status_timestamp_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26825,7 +26657,7 @@ bool vehicle_rt_sb_output_status_validity_status_timestamp_is_in_phys_range(doub
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_analogue_1_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_1_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26834,7 +26666,7 @@ uint8_t vehicle_rt_sb_output_status_status_analogue_1_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_analogue_1_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26848,15 +26680,13 @@ bool vehicle_rt_sb_output_status_status_analogue_1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_analogue_1_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_analogue_1_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26865,7 +26695,7 @@ bool vehicle_rt_sb_output_status_status_analogue_1_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_analogue_2_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_2_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26874,7 +26704,7 @@ uint8_t vehicle_rt_sb_output_status_status_analogue_2_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_analogue_2_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_2_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26888,15 +26718,13 @@ bool vehicle_rt_sb_output_status_status_analogue_2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_analogue_2_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_analogue_2_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26905,7 +26733,7 @@ bool vehicle_rt_sb_output_status_status_analogue_2_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_analogue_3_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_3_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26914,7 +26742,7 @@ uint8_t vehicle_rt_sb_output_status_status_analogue_3_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_analogue_3_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_3_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26928,15 +26756,13 @@ bool vehicle_rt_sb_output_status_status_analogue_3_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_analogue_3_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_analogue_3_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26945,7 +26771,7 @@ bool vehicle_rt_sb_output_status_status_analogue_3_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_analogue_4_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_4_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26954,7 +26780,7 @@ uint8_t vehicle_rt_sb_output_status_status_analogue_4_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_analogue_4_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_analogue_4_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -26968,15 +26794,13 @@ bool vehicle_rt_sb_output_status_status_analogue_4_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_analogue_4_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_analogue_4_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -26985,7 +26809,7 @@ bool vehicle_rt_sb_output_status_status_analogue_4_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_pulse_output_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_pulse_output_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -26994,7 +26818,7 @@ uint8_t vehicle_rt_sb_output_status_status_pulse_output_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_pulse_output_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_pulse_output_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27008,15 +26832,13 @@ bool vehicle_rt_sb_output_status_status_pulse_output_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_pulse_output_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_pulse_output_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27025,7 +26847,7 @@ bool vehicle_rt_sb_output_status_status_pulse_output_is_in_phys_range(double val
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_serial_output_1_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_serial_output_1_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27034,7 +26856,7 @@ uint8_t vehicle_rt_sb_output_status_status_serial_output_1_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_serial_output_1_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_serial_output_1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27048,15 +26870,13 @@ bool vehicle_rt_sb_output_status_status_serial_output_1_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_serial_output_1_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_serial_output_1_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27065,7 +26885,7 @@ bool vehicle_rt_sb_output_status_status_serial_output_1_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_serial_output_2_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_serial_output_2_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27074,7 +26894,7 @@ uint8_t vehicle_rt_sb_output_status_status_serial_output_2_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_serial_output_2_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_serial_output_2_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27088,15 +26908,13 @@ bool vehicle_rt_sb_output_status_status_serial_output_2_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_serial_output_2_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_serial_output_2_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27105,7 +26923,7 @@ bool vehicle_rt_sb_output_status_status_serial_output_2_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_output_status_status_trigger_encode(double value);
+uint8_t vehicle_rt_sb_output_status_status_trigger_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27114,7 +26932,7 @@ uint8_t vehicle_rt_sb_output_status_status_trigger_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_output_status_status_trigger_decode(uint8_t value);
+uint8_t vehicle_rt_sb_output_status_status_trigger_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27128,15 +26946,13 @@ bool vehicle_rt_sb_output_status_status_trigger_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_output_status_status_trigger_is_in_phys_range(double value);
+bool vehicle_rt_sb_output_status_status_trigger_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27222,7 +27038,7 @@ int vehicle_rt_sb_gps_heading_gradient_2_init(struct vehicle_rt_sb_gps_heading_g
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27231,7 +27047,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27245,15 +27061,13 @@ bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27262,7 +27076,7 @@ bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_heading_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27271,7 +27085,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27285,15 +27099,13 @@ bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27302,7 +27114,7 @@ bool vehicle_rt_sb_gps_heading_gradient_2_validity_gps_gradient_is_in_phys_range
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27311,7 +27123,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27325,15 +27137,13 @@ bool vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27382,7 +27192,7 @@ bool vehicle_rt_sb_gps_heading_gradient_2_gps_heading_2_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27391,7 +27201,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27405,15 +27215,13 @@ bool vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_2_accuracy_gps_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27499,7 +27307,7 @@ int vehicle_rt_sb_cumulative_distance_2_init(struct vehicle_rt_sb_cumulative_dis
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_encode(double value);
+uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27508,7 +27316,7 @@ uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_encode(doub
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_decode(uint8_t value);
+uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27522,15 +27330,13 @@ bool vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_is_in_range(ui
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_is_in_phys_range(double value);
+bool vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27539,7 +27345,7 @@ bool vehicle_rt_sb_cumulative_distance_2_validity_cumulative_time_is_in_phys_ran
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_encode(double value);
+uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27548,7 +27354,7 @@ uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_encode(
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_decode(uint8_t value);
+uint8_t vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27562,15 +27368,13 @@ bool vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_is_in_rang
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_is_in_phys_range(double value);
+bool vehicle_rt_sb_cumulative_distance_2_validity_cumulative_distance_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27696,7 +27500,7 @@ int vehicle_rt_sb_cumulative_distance_1_init(struct vehicle_rt_sb_cumulative_dis
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_encode(double value);
+uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27705,7 +27509,7 @@ uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_encode(doub
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_decode(uint8_t value);
+uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27719,15 +27523,13 @@ bool vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_is_in_range(ui
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_is_in_phys_range(double value);
+bool vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27736,7 +27538,7 @@ bool vehicle_rt_sb_cumulative_distance_1_validity_cumulative_time_is_in_phys_ran
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_encode(double value);
+uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27745,7 +27547,7 @@ uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_encode(
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_decode(uint8_t value);
+uint8_t vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27759,15 +27561,13 @@ bool vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_is_in_rang
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_is_in_phys_range(double value);
+bool vehicle_rt_sb_cumulative_distance_1_validity_cumulative_distance_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27893,7 +27693,7 @@ int vehicle_rt_sb_trigger_timestamp_init(struct vehicle_rt_sb_trigger_timestamp_
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_encode(double value);
+uint8_t vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27902,7 +27702,7 @@ uint8_t vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27916,15 +27716,13 @@ bool vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_is_in_phys_range(double value);
+bool vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -27933,7 +27731,7 @@ bool vehicle_rt_sb_trigger_timestamp_validity_trigger_timestamp_is_in_phys_range
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_encode(double value);
+uint8_t vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -27942,7 +27740,7 @@ uint8_t vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -27956,15 +27754,13 @@ bool vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_is_in_phys_range(double value);
+bool vehicle_rt_sb_trigger_timestamp_accuracy_trigger_timestamp_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28013,7 +27809,7 @@ bool vehicle_rt_sb_trigger_timestamp_trigger_number_is_in_phys_range(double valu
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_encode(double value);
+uint8_t vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28022,7 +27818,7 @@ uint8_t vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_encode(double val
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_decode(uint8_t value);
+uint8_t vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28036,15 +27832,13 @@ bool vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_is_in_range(uint8_t 
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_is_in_phys_range(double value);
+bool vehicle_rt_sb_trigger_timestamp_trigger_timestamp_type_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28130,7 +27924,7 @@ int vehicle_rt_imu06_gyro_rates_init(struct vehicle_rt_imu06_gyro_rates_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_encode(double value);
+uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28139,7 +27933,7 @@ uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28153,15 +27947,13 @@ bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_is_in_phys_range(double value);
+bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28170,7 +27962,7 @@ bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_yaw_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_encode(double value);
+uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28179,7 +27971,7 @@ uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28193,15 +27985,13 @@ bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_is_in_phys_range(double value);
+bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28210,7 +28000,7 @@ bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_pitch_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_encode(double value);
+uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28219,7 +28009,7 @@ uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_encode(double value)
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28233,15 +28023,13 @@ bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_is_in_range(uint8_t val
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_is_in_phys_range(double value);
+bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28250,7 +28038,7 @@ bool vehicle_rt_imu06_gyro_rates_validity_gyro_rate_roll_is_in_phys_range(double
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_encode(double value);
+uint8_t vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28259,7 +28047,7 @@ uint8_t vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28273,15 +28061,13 @@ bool vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_is_in_phys_range(double value);
+bool vehicle_rt_imu06_gyro_rates_accuracy_gyro_rates_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28447,7 +28233,7 @@ int vehicle_rt_imu06_accel_init(struct vehicle_rt_imu06_accel_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_accel_validity_accel_longitudinal_encode(double value);
+uint8_t vehicle_rt_imu06_accel_validity_accel_longitudinal_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28456,7 +28242,7 @@ uint8_t vehicle_rt_imu06_accel_validity_accel_longitudinal_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_accel_validity_accel_longitudinal_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_accel_validity_accel_longitudinal_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28470,15 +28256,13 @@ bool vehicle_rt_imu06_accel_validity_accel_longitudinal_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_accel_validity_accel_longitudinal_is_in_phys_range(double value);
+bool vehicle_rt_imu06_accel_validity_accel_longitudinal_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28487,7 +28271,7 @@ bool vehicle_rt_imu06_accel_validity_accel_longitudinal_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_accel_validity_accel_lateral_encode(double value);
+uint8_t vehicle_rt_imu06_accel_validity_accel_lateral_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28496,7 +28280,7 @@ uint8_t vehicle_rt_imu06_accel_validity_accel_lateral_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_accel_validity_accel_lateral_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_accel_validity_accel_lateral_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28510,15 +28294,13 @@ bool vehicle_rt_imu06_accel_validity_accel_lateral_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_accel_validity_accel_lateral_is_in_phys_range(double value);
+bool vehicle_rt_imu06_accel_validity_accel_lateral_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28527,7 +28309,7 @@ bool vehicle_rt_imu06_accel_validity_accel_lateral_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_accel_validity_accel_vertical_encode(double value);
+uint8_t vehicle_rt_imu06_accel_validity_accel_vertical_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28536,7 +28318,7 @@ uint8_t vehicle_rt_imu06_accel_validity_accel_vertical_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_accel_validity_accel_vertical_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_accel_validity_accel_vertical_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28550,15 +28332,13 @@ bool vehicle_rt_imu06_accel_validity_accel_vertical_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_accel_validity_accel_vertical_is_in_phys_range(double value);
+bool vehicle_rt_imu06_accel_validity_accel_vertical_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28567,7 +28347,7 @@ bool vehicle_rt_imu06_accel_validity_accel_vertical_is_in_phys_range(double valu
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_imu06_accel_accuracy_accel_encode(double value);
+uint8_t vehicle_rt_imu06_accel_accuracy_accel_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28576,7 +28356,7 @@ uint8_t vehicle_rt_imu06_accel_accuracy_accel_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_imu06_accel_accuracy_accel_decode(uint8_t value);
+uint8_t vehicle_rt_imu06_accel_accuracy_accel_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28590,15 +28370,13 @@ bool vehicle_rt_imu06_accel_accuracy_accel_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_imu06_accel_accuracy_accel_is_in_phys_range(double value);
+bool vehicle_rt_imu06_accel_accuracy_accel_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28764,7 +28542,7 @@ int vehicle_rt_sb_speed_init(struct vehicle_rt_sb_speed_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_speed_validity_speed_encode(double value);
+uint8_t vehicle_rt_sb_speed_validity_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28773,7 +28551,7 @@ uint8_t vehicle_rt_sb_speed_validity_speed_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_speed_validity_speed_decode(uint8_t value);
+uint8_t vehicle_rt_sb_speed_validity_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28787,15 +28565,13 @@ bool vehicle_rt_sb_speed_validity_speed_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_speed_validity_speed_is_in_phys_range(double value);
+bool vehicle_rt_sb_speed_validity_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28804,7 +28580,7 @@ bool vehicle_rt_sb_speed_validity_speed_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_speed_accuracy_speed_encode(double value);
+uint8_t vehicle_rt_sb_speed_accuracy_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28813,7 +28589,7 @@ uint8_t vehicle_rt_sb_speed_accuracy_speed_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_speed_accuracy_speed_decode(uint8_t value);
+uint8_t vehicle_rt_sb_speed_accuracy_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28827,15 +28603,13 @@ bool vehicle_rt_sb_speed_accuracy_speed_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_speed_accuracy_speed_is_in_phys_range(double value);
+bool vehicle_rt_sb_speed_accuracy_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28921,7 +28695,7 @@ int vehicle_rt_sb_rtk_slip_init(struct vehicle_rt_sb_rtk_slip_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_slip_encode(double value);
+uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_slip_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28930,7 +28704,7 @@ uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_slip_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_slip_validity_rtk_slip_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_slip_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28944,15 +28718,13 @@ bool vehicle_rt_sb_rtk_slip_validity_rtk_slip_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_slip_validity_rtk_slip_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_slip_validity_rtk_slip_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -28961,7 +28733,7 @@ bool vehicle_rt_sb_rtk_slip_validity_rtk_slip_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_squat_encode(double value);
+uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_squat_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -28970,7 +28742,7 @@ uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_squat_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_slip_validity_rtk_squat_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_squat_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -28984,15 +28756,13 @@ bool vehicle_rt_sb_rtk_slip_validity_rtk_squat_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_slip_validity_rtk_squat_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_slip_validity_rtk_squat_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29001,7 +28771,7 @@ bool vehicle_rt_sb_rtk_slip_validity_rtk_squat_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_baseline_encode(double value);
+uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_baseline_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29010,7 +28780,7 @@ uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_baseline_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_slip_validity_rtk_baseline_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_slip_validity_rtk_baseline_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29024,15 +28794,13 @@ bool vehicle_rt_sb_rtk_slip_validity_rtk_baseline_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_slip_validity_rtk_baseline_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_slip_validity_rtk_baseline_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29041,7 +28809,7 @@ bool vehicle_rt_sb_rtk_slip_validity_rtk_baseline_is_in_phys_range(double value)
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_encode(double value);
+uint8_t vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29050,7 +28818,7 @@ uint8_t vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29064,15 +28832,13 @@ bool vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_slip_accuracy_rtk_baseline_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29161,7 +28927,7 @@ bool vehicle_rt_sb_rtk_slip_rtk_squat_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint16_t vehicle_rt_sb_rtk_slip_rtk_baseline_encode(double value);
+uint16_t vehicle_rt_sb_rtk_slip_rtk_baseline_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29170,7 +28936,7 @@ uint16_t vehicle_rt_sb_rtk_slip_rtk_baseline_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_slip_rtk_baseline_decode(uint16_t value);
+uint16_t vehicle_rt_sb_rtk_slip_rtk_baseline_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29184,15 +28950,13 @@ bool vehicle_rt_sb_rtk_slip_rtk_baseline_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_slip_rtk_baseline_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_slip_rtk_baseline_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message RT_SB_RTK_Attitude.
@@ -29238,7 +29002,7 @@ int vehicle_rt_sb_rtk_attitude_init(struct vehicle_rt_sb_rtk_attitude_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_encode(double value);
+uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29247,7 +29011,7 @@ uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29261,15 +29025,13 @@ bool vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29278,7 +29040,7 @@ bool vehicle_rt_sb_rtk_attitude_validity_rtk_yaw_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_encode(double value);
+uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29287,7 +29049,7 @@ uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29301,15 +29063,13 @@ bool vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29318,7 +29078,7 @@ bool vehicle_rt_sb_rtk_attitude_validity_rtk_pitch_is_in_phys_range(double value
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_roll_encode(double value);
+uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_roll_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29327,7 +29087,7 @@ uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_roll_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_attitude_validity_rtk_roll_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_attitude_validity_rtk_roll_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29341,15 +29101,13 @@ bool vehicle_rt_sb_rtk_attitude_validity_rtk_roll_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_attitude_validity_rtk_roll_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_attitude_validity_rtk_roll_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29358,7 +29116,7 @@ bool vehicle_rt_sb_rtk_attitude_validity_rtk_roll_is_in_phys_range(double value)
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_encode(double value);
+uint8_t vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29367,7 +29125,7 @@ uint8_t vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29381,15 +29139,13 @@ bool vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_is_in_range(uint8_t value)
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_rtk_attitude_accuracy_rtk_attitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29555,7 +29311,7 @@ int vehicle_rt_sb_gps_mcycle_lean_init(struct vehicle_rt_sb_gps_mcycle_lean_t *m
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_encode(double value);
+uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29564,7 +29320,7 @@ uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_encode(double v
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29578,15 +29334,13 @@ bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_is_in_range(uint8_
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29595,7 +29349,7 @@ bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_lateral_accel_is_in_phys_range(d
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_encode(double value);
+uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29604,7 +29358,7 @@ uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_encode(double val
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29618,15 +29372,13 @@ bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_is_in_range(uint8_t 
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29635,7 +29387,7 @@ bool vehicle_rt_sb_gps_mcycle_lean_validity_gps_mcycle_lean_is_in_phys_range(dou
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_encode(double value);
+uint8_t vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29644,7 +29396,7 @@ uint8_t vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_encode(double v
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29658,15 +29410,13 @@ bool vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_is_in_range(uint8_
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_mcycle_lean_accuracy_gps_lateral_accel_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29792,7 +29542,7 @@ int vehicle_rt_sb_gps_status_init(struct vehicle_rt_sb_gps_status_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_gps_status_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_gps_status_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29801,7 +29551,7 @@ uint8_t vehicle_rt_sb_gps_status_gps_status_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_gps_status_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_gps_status_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29815,15 +29565,13 @@ bool vehicle_rt_sb_gps_status_gps_status_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_gps_status_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_gps_status_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29832,7 +29580,7 @@ bool vehicle_rt_sb_gps_status_gps_status_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_firmware_version_major_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_firmware_version_major_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29841,7 +29589,7 @@ uint8_t vehicle_rt_sb_gps_status_firmware_version_major_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_firmware_version_major_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_firmware_version_major_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29855,15 +29603,13 @@ bool vehicle_rt_sb_gps_status_firmware_version_major_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_firmware_version_major_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_firmware_version_major_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29872,7 +29618,7 @@ bool vehicle_rt_sb_gps_status_firmware_version_major_is_in_phys_range(double val
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_firmware_version_intermediate_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_firmware_version_intermediate_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29881,7 +29627,7 @@ uint8_t vehicle_rt_sb_gps_status_firmware_version_intermediate_encode(double val
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_firmware_version_intermediate_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_firmware_version_intermediate_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29895,15 +29641,13 @@ bool vehicle_rt_sb_gps_status_firmware_version_intermediate_is_in_range(uint8_t 
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_firmware_version_intermediate_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_firmware_version_intermediate_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29912,7 +29656,7 @@ bool vehicle_rt_sb_gps_status_firmware_version_intermediate_is_in_phys_range(dou
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_firmware_version_minor_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_firmware_version_minor_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29921,7 +29665,7 @@ uint8_t vehicle_rt_sb_gps_status_firmware_version_minor_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_firmware_version_minor_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_firmware_version_minor_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29935,15 +29679,13 @@ bool vehicle_rt_sb_gps_status_firmware_version_minor_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_firmware_version_minor_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_firmware_version_minor_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29952,7 +29694,7 @@ bool vehicle_rt_sb_gps_status_firmware_version_minor_is_in_phys_range(double val
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_gps_n_sv_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_gps_n_sv_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -29961,7 +29703,7 @@ uint8_t vehicle_rt_sb_gps_status_gps_n_sv_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_gps_n_sv_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_gps_n_sv_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -29975,15 +29717,13 @@ bool vehicle_rt_sb_gps_status_gps_n_sv_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_gps_n_sv_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_gps_n_sv_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -29992,7 +29732,7 @@ bool vehicle_rt_sb_gps_status_gps_n_sv_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_gps_n_sv_2_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_gps_n_sv_2_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30001,7 +29741,7 @@ uint8_t vehicle_rt_sb_gps_status_gps_n_sv_2_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_gps_n_sv_2_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_gps_n_sv_2_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30015,15 +29755,13 @@ bool vehicle_rt_sb_gps_status_gps_n_sv_2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_gps_n_sv_2_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_gps_n_sv_2_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30032,7 +29770,7 @@ bool vehicle_rt_sb_gps_status_gps_n_sv_2_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_gps_n_sv_rtk_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_gps_n_sv_rtk_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30041,7 +29779,7 @@ uint8_t vehicle_rt_sb_gps_status_gps_n_sv_rtk_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_gps_n_sv_rtk_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_gps_n_sv_rtk_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30055,15 +29793,13 @@ bool vehicle_rt_sb_gps_status_gps_n_sv_rtk_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_gps_n_sv_rtk_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_gps_n_sv_rtk_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30072,7 +29808,7 @@ bool vehicle_rt_sb_gps_status_gps_n_sv_rtk_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_status_rtk_status_encode(double value);
+uint8_t vehicle_rt_sb_gps_status_rtk_status_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30081,7 +29817,7 @@ uint8_t vehicle_rt_sb_gps_status_rtk_status_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_status_rtk_status_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_status_rtk_status_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30095,15 +29831,13 @@ bool vehicle_rt_sb_gps_status_rtk_status_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_status_rtk_status_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_status_rtk_status_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message RT_SB_GPS_Pos_ECEF_2.
@@ -30266,7 +30000,7 @@ int vehicle_rt_sb_gps_pos_ecef_1_init(struct vehicle_rt_sb_gps_pos_ecef_1_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30275,7 +30009,7 @@ uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30289,15 +30023,13 @@ bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30306,7 +30038,7 @@ bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30315,7 +30047,7 @@ uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30329,15 +30061,13 @@ bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30346,7 +30076,7 @@ bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30355,7 +30085,7 @@ uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30369,15 +30099,13 @@ bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30386,7 +30114,7 @@ bool vehicle_rt_sb_gps_pos_ecef_1_validity_gps_pos_ecef_z_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30395,7 +30123,7 @@ uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30409,15 +30137,13 @@ bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30426,7 +30152,7 @@ bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30435,7 +30161,7 @@ uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30449,15 +30175,13 @@ bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30466,7 +30190,7 @@ bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30475,7 +30199,7 @@ uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30489,15 +30213,13 @@ bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_ecef_1_accuracy_gps_pos_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30700,7 +30422,7 @@ int vehicle_rt_sb_gps_pos_llh_1_init(struct vehicle_rt_sb_gps_pos_llh_1_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30709,7 +30431,7 @@ uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30723,15 +30445,13 @@ bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30740,7 +30460,7 @@ bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_latitude_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30749,7 +30469,7 @@ uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30763,15 +30483,13 @@ bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30780,7 +30498,7 @@ bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_longitude_is_in_phys_range
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30789,7 +30507,7 @@ uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30803,15 +30521,13 @@ bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30820,7 +30536,7 @@ bool vehicle_rt_sb_gps_pos_llh_1_validity_gps_pos_llh_altitude_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30829,7 +30545,7 @@ uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30843,15 +30559,13 @@ bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30860,7 +30574,7 @@ bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_latitude_is_in_phys_range(
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30869,7 +30583,7 @@ uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_encode(double
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30883,15 +30597,13 @@ bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_range(uint
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -30900,7 +30612,7 @@ bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_longitude_is_in_phys_range
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_encode(double value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -30909,7 +30621,7 @@ uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_encode(double 
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -30923,15 +30635,13 @@ bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_is_in_range(uint8
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_pos_llh_1_accuracy_gps_pos_llh_altitude_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31017,7 +30727,7 @@ int vehicle_rt_sb_gps_heading_gradient_init(struct vehicle_rt_sb_gps_heading_gra
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31026,7 +30736,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_encode(double va
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31040,15 +30750,13 @@ bool vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_is_in_range(uint8_t
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31057,7 +30765,7 @@ bool vehicle_rt_sb_gps_heading_gradient_validity_gps_heading_is_in_phys_range(do
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31066,7 +30774,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_encode(double v
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31080,15 +30788,13 @@ bool vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_is_in_range(uint8_
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31097,7 +30803,7 @@ bool vehicle_rt_sb_gps_heading_gradient_validity_gps_gradient_is_in_phys_range(d
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31106,7 +30812,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_encode(double va
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31120,15 +30826,13 @@ bool vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_is_in_range(uint8_t
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_accuracy_gps_heading_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31177,7 +30881,7 @@ bool vehicle_rt_sb_gps_heading_gradient_gps_heading_is_in_phys_range(double valu
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_encode(double value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31186,7 +30890,7 @@ uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_encode(double v
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31200,15 +30904,13 @@ bool vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_is_in_range(uint8_
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_heading_gradient_accuracy_gps_gradient_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31294,7 +30996,7 @@ int vehicle_rt_sb_gps_vel_ecef_2_init(struct vehicle_rt_sb_gps_vel_ecef_2_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31303,7 +31005,7 @@ uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31317,15 +31019,13 @@ bool vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31334,7 +31034,7 @@ bool vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31343,7 +31043,7 @@ uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31357,15 +31057,13 @@ bool vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ecef_2_validity_gps_vel_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31491,7 +31189,7 @@ int vehicle_rt_sb_gps_vel_ecef_1_init(struct vehicle_rt_sb_gps_vel_ecef_1_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31500,7 +31198,7 @@ uint8_t vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31514,15 +31212,13 @@ bool vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31531,7 +31227,7 @@ bool vehicle_rt_sb_gps_vel_ecef_1_validity_gps_vel_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31540,7 +31236,7 @@ uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31554,15 +31250,13 @@ bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31571,7 +31265,7 @@ bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_x_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31580,7 +31274,7 @@ uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31594,15 +31288,13 @@ bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31611,7 +31303,7 @@ bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_y_is_in_phys_range(doubl
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31620,7 +31312,7 @@ uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_encode(double value
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31634,15 +31326,13 @@ bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_is_in_range(uint8_t va
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ecef_1_accuracy_gps_vel_ecef_z_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31728,7 +31418,7 @@ int vehicle_rt_sb_gps_vel_ned_2_init(struct vehicle_rt_sb_gps_vel_ned_2_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31737,7 +31427,7 @@ uint8_t vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31751,15 +31441,13 @@ bool vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31768,7 +31456,7 @@ bool vehicle_rt_sb_gps_vel_ned_2_validity_gps_vel_ned_d_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31777,7 +31465,7 @@ uint8_t vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31791,15 +31479,13 @@ bool vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ned_2_accuracy_gps_vel_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31885,7 +31571,7 @@ int vehicle_rt_sb_gps_vel_ned_1_init(struct vehicle_rt_sb_gps_vel_ned_1_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31894,7 +31580,7 @@ uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31908,15 +31594,13 @@ bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31925,7 +31609,7 @@ bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_n_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31934,7 +31618,7 @@ uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31948,15 +31632,13 @@ bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_is_in_range(uint8_t valu
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -31965,7 +31647,7 @@ bool vehicle_rt_sb_gps_vel_ned_1_validity_gps_vel_ned_e_is_in_phys_range(double 
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_encode(double value);
+uint8_t vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -31974,7 +31656,7 @@ uint8_t vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -31988,15 +31670,13 @@ bool vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_vel_ned_1_accuracy_gps_vel_ne_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32122,7 +31802,7 @@ int vehicle_rt_sb_gps_speed_init(struct vehicle_rt_sb_gps_speed_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_encode(double value);
+uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32131,7 +31811,7 @@ uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32145,15 +31825,13 @@ bool vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32162,7 +31840,7 @@ bool vehicle_rt_sb_gps_speed_validity_gps_speed_2_d_is_in_phys_range(double valu
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_encode(double value);
+uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32171,7 +31849,7 @@ uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32185,15 +31863,13 @@ bool vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32202,7 +31878,7 @@ bool vehicle_rt_sb_gps_speed_validity_gps_speed_3_d_is_in_phys_range(double valu
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_speed_accuracy_gps_speed_encode(double value);
+uint8_t vehicle_rt_sb_gps_speed_accuracy_gps_speed_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32211,7 +31887,7 @@ uint8_t vehicle_rt_sb_gps_speed_accuracy_gps_speed_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_speed_accuracy_gps_speed_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_speed_accuracy_gps_speed_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32225,15 +31901,13 @@ bool vehicle_rt_sb_gps_speed_accuracy_gps_speed_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_speed_accuracy_gps_speed_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_speed_accuracy_gps_speed_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32359,7 +32033,7 @@ int vehicle_rt_sb_gps_time_init(struct vehicle_rt_sb_gps_time_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_time_validity_gps_time_encode(double value);
+uint8_t vehicle_rt_sb_gps_time_validity_gps_time_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32368,7 +32042,7 @@ uint8_t vehicle_rt_sb_gps_time_validity_gps_time_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_time_validity_gps_time_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_time_validity_gps_time_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32382,15 +32056,13 @@ bool vehicle_rt_sb_gps_time_validity_gps_time_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_time_validity_gps_time_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_time_validity_gps_time_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32399,7 +32071,7 @@ bool vehicle_rt_sb_gps_time_validity_gps_time_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_time_validity_gps_week_encode(double value);
+uint8_t vehicle_rt_sb_gps_time_validity_gps_week_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32408,7 +32080,7 @@ uint8_t vehicle_rt_sb_gps_time_validity_gps_week_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_time_validity_gps_week_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_time_validity_gps_week_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32422,15 +32094,13 @@ bool vehicle_rt_sb_gps_time_validity_gps_week_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_time_validity_gps_week_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_time_validity_gps_week_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32439,7 +32109,7 @@ bool vehicle_rt_sb_gps_time_validity_gps_week_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gps_time_accuracy_gps_time_encode(double value);
+uint8_t vehicle_rt_sb_gps_time_accuracy_gps_time_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32448,7 +32118,7 @@ uint8_t vehicle_rt_sb_gps_time_accuracy_gps_time_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_time_accuracy_gps_time_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gps_time_accuracy_gps_time_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32462,15 +32132,13 @@ bool vehicle_rt_sb_gps_time_accuracy_gps_time_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_time_accuracy_gps_time_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_time_accuracy_gps_time_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32519,7 +32187,7 @@ bool vehicle_rt_sb_gps_time_gps_time_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint16_t vehicle_rt_sb_gps_time_gps_week_encode(double value);
+uint16_t vehicle_rt_sb_gps_time_gps_week_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32528,7 +32196,7 @@ uint16_t vehicle_rt_sb_gps_time_gps_week_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gps_time_gps_week_decode(uint16_t value);
+uint16_t vehicle_rt_sb_gps_time_gps_week_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32542,15 +32210,13 @@ bool vehicle_rt_sb_gps_time_gps_week_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gps_time_gps_week_is_in_phys_range(double value);
+bool vehicle_rt_sb_gps_time_gps_week_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message RT_SB_Accel.
@@ -32596,7 +32262,7 @@ int vehicle_rt_sb_accel_init(struct vehicle_rt_sb_accel_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_accel_validity_accel_longitudinal_encode(double value);
+uint8_t vehicle_rt_sb_accel_validity_accel_longitudinal_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32605,7 +32271,7 @@ uint8_t vehicle_rt_sb_accel_validity_accel_longitudinal_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_accel_validity_accel_longitudinal_decode(uint8_t value);
+uint8_t vehicle_rt_sb_accel_validity_accel_longitudinal_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32619,15 +32285,13 @@ bool vehicle_rt_sb_accel_validity_accel_longitudinal_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_accel_validity_accel_longitudinal_is_in_phys_range(double value);
+bool vehicle_rt_sb_accel_validity_accel_longitudinal_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32636,7 +32300,7 @@ bool vehicle_rt_sb_accel_validity_accel_longitudinal_is_in_phys_range(double val
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_accel_validity_accel_lateral_encode(double value);
+uint8_t vehicle_rt_sb_accel_validity_accel_lateral_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32645,7 +32309,7 @@ uint8_t vehicle_rt_sb_accel_validity_accel_lateral_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_accel_validity_accel_lateral_decode(uint8_t value);
+uint8_t vehicle_rt_sb_accel_validity_accel_lateral_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32659,15 +32323,13 @@ bool vehicle_rt_sb_accel_validity_accel_lateral_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_accel_validity_accel_lateral_is_in_phys_range(double value);
+bool vehicle_rt_sb_accel_validity_accel_lateral_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32676,7 +32338,7 @@ bool vehicle_rt_sb_accel_validity_accel_lateral_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_accel_validity_accel_vertical_encode(double value);
+uint8_t vehicle_rt_sb_accel_validity_accel_vertical_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32685,7 +32347,7 @@ uint8_t vehicle_rt_sb_accel_validity_accel_vertical_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_accel_validity_accel_vertical_decode(uint8_t value);
+uint8_t vehicle_rt_sb_accel_validity_accel_vertical_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32699,15 +32361,13 @@ bool vehicle_rt_sb_accel_validity_accel_vertical_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_accel_validity_accel_vertical_is_in_phys_range(double value);
+bool vehicle_rt_sb_accel_validity_accel_vertical_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32716,7 +32376,7 @@ bool vehicle_rt_sb_accel_validity_accel_vertical_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_accel_accuracy_accel_encode(double value);
+uint8_t vehicle_rt_sb_accel_accuracy_accel_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32725,7 +32385,7 @@ uint8_t vehicle_rt_sb_accel_accuracy_accel_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_accel_accuracy_accel_decode(uint8_t value);
+uint8_t vehicle_rt_sb_accel_accuracy_accel_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32739,15 +32399,13 @@ bool vehicle_rt_sb_accel_accuracy_accel_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_accel_accuracy_accel_is_in_phys_range(double value);
+bool vehicle_rt_sb_accel_accuracy_accel_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32913,7 +32571,7 @@ int vehicle_rt_sb_gyro_rates_init(struct vehicle_rt_sb_gyro_rates_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_encode(double value);
+uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32922,7 +32580,7 @@ uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32936,15 +32594,13 @@ bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_is_in_phys_range(double value);
+bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32953,7 +32609,7 @@ bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_yaw_is_in_phys_range(double val
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_encode(double value);
+uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -32962,7 +32618,7 @@ uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -32976,15 +32632,13 @@ bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_is_in_range(uint8_t value
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_is_in_phys_range(double value);
+bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -32993,7 +32647,7 @@ bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_pitch_is_in_phys_range(double v
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_encode(double value);
+uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -33002,7 +32656,7 @@ uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -33016,15 +32670,13 @@ bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_is_in_range(uint8_t value)
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_is_in_phys_range(double value);
+bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -33033,7 +32685,7 @@ bool vehicle_rt_sb_gyro_rates_validity_gyro_rate_roll_is_in_phys_range(double va
  *
  * @return Encoded signal.
  */
-uint8_t vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_encode(double value);
+uint8_t vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -33042,7 +32694,7 @@ uint8_t vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_encode(double value);
  *
  * @return Decoded signal.
  */
-double vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_decode(uint8_t value);
+uint8_t vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -33056,15 +32708,13 @@ bool vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_is_in_phys_range(double value);
+bool vehicle_rt_sb_gyro_rates_accuracy_gyro_rates_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.

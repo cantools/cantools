@@ -2127,7 +2127,7 @@ int abs_abs_switch_init(struct abs_abs_switch_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t abs_abs_switch_abs_switchposition_encode(double value);
+uint8_t abs_abs_switch_abs_switchposition_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2136,7 +2136,7 @@ uint8_t abs_abs_switch_abs_switchposition_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_abs_switch_abs_switchposition_decode(uint8_t value);
+uint8_t abs_abs_switch_abs_switchposition_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2150,15 +2150,13 @@ bool abs_abs_switch_abs_switchposition_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_abs_switch_abs_switchposition_is_in_phys_range(double value);
+bool abs_abs_switch_abs_switchposition_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message BREMSE_30.
@@ -2241,7 +2239,7 @@ int abs_bremse_31_init(struct abs_bremse_31_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint16_t abs_bremse_31_idle_time_encode(double value);
+uint16_t abs_bremse_31_idle_time_encode(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2250,7 +2248,7 @@ uint16_t abs_bremse_31_idle_time_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_31_idle_time_decode(uint16_t value);
+uint16_t abs_bremse_31_idle_time_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2264,15 +2262,13 @@ bool abs_bremse_31_idle_time_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_31_idle_time_is_in_phys_range(double value);
+bool abs_bremse_31_idle_time_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message BREMSE_32.
@@ -2398,7 +2394,7 @@ bool abs_bremse_32_acc_ra_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_32_wheel_quality_fl_encode(double value);
+uint8_t abs_bremse_32_wheel_quality_fl_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2407,7 +2403,7 @@ uint8_t abs_bremse_32_wheel_quality_fl_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_32_wheel_quality_fl_decode(uint8_t value);
+uint8_t abs_bremse_32_wheel_quality_fl_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2421,15 +2417,13 @@ bool abs_bremse_32_wheel_quality_fl_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_32_wheel_quality_fl_is_in_phys_range(double value);
+bool abs_bremse_32_wheel_quality_fl_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2438,7 +2432,7 @@ bool abs_bremse_32_wheel_quality_fl_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_32_wheel_quality_fr_encode(double value);
+uint8_t abs_bremse_32_wheel_quality_fr_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2447,7 +2441,7 @@ uint8_t abs_bremse_32_wheel_quality_fr_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_32_wheel_quality_fr_decode(uint8_t value);
+uint8_t abs_bremse_32_wheel_quality_fr_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2461,15 +2455,13 @@ bool abs_bremse_32_wheel_quality_fr_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_32_wheel_quality_fr_is_in_phys_range(double value);
+bool abs_bremse_32_wheel_quality_fr_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2478,7 +2470,7 @@ bool abs_bremse_32_wheel_quality_fr_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_32_wheel_quality_rl_encode(double value);
+uint8_t abs_bremse_32_wheel_quality_rl_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2487,7 +2479,7 @@ uint8_t abs_bremse_32_wheel_quality_rl_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_32_wheel_quality_rl_decode(uint8_t value);
+uint8_t abs_bremse_32_wheel_quality_rl_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2501,15 +2493,13 @@ bool abs_bremse_32_wheel_quality_rl_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_32_wheel_quality_rl_is_in_phys_range(double value);
+bool abs_bremse_32_wheel_quality_rl_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2518,7 +2508,7 @@ bool abs_bremse_32_wheel_quality_rl_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_32_wheel_quality_rr_encode(double value);
+uint8_t abs_bremse_32_wheel_quality_rr_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2527,7 +2517,7 @@ uint8_t abs_bremse_32_wheel_quality_rr_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_32_wheel_quality_rr_decode(uint8_t value);
+uint8_t abs_bremse_32_wheel_quality_rr_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2541,15 +2531,13 @@ bool abs_bremse_32_wheel_quality_rr_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_32_wheel_quality_rr_is_in_phys_range(double value);
+bool abs_bremse_32_wheel_quality_rr_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message BREMSE_51.
@@ -2675,7 +2663,7 @@ bool abs_bremse_51_ay1_abs_int_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_51_if_variant_encode(double value);
+uint8_t abs_bremse_51_if_variant_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2684,7 +2672,7 @@ uint8_t abs_bremse_51_if_variant_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_51_if_variant_decode(uint8_t value);
+uint8_t abs_bremse_51_if_variant_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2698,15 +2686,13 @@ bool abs_bremse_51_if_variant_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_51_if_variant_is_in_phys_range(double value);
+bool abs_bremse_51_if_variant_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2715,7 +2701,7 @@ bool abs_bremse_51_if_variant_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_51_if_revision_encode(double value);
+uint8_t abs_bremse_51_if_revision_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2724,7 +2710,7 @@ uint8_t abs_bremse_51_if_revision_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_51_if_revision_decode(uint8_t value);
+uint8_t abs_bremse_51_if_revision_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2738,15 +2724,13 @@ bool abs_bremse_51_if_revision_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_51_if_revision_is_in_phys_range(double value);
+bool abs_bremse_51_if_revision_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2755,7 +2739,7 @@ bool abs_bremse_51_if_revision_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_51_if_chksum_encode(double value);
+uint8_t abs_bremse_51_if_chksum_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2764,7 +2748,7 @@ uint8_t abs_bremse_51_if_chksum_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_51_if_chksum_decode(uint8_t value);
+uint8_t abs_bremse_51_if_chksum_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2778,15 +2762,13 @@ bool abs_bremse_51_if_chksum_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_51_if_chksum_is_in_phys_range(double value);
+bool abs_bremse_51_if_chksum_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message BREMSE_52.
@@ -2832,7 +2814,7 @@ int abs_bremse_52_init(struct abs_bremse_52_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_mplx_sw_info_encode(double value);
+uint8_t abs_bremse_52_mplx_sw_info_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2841,7 +2823,7 @@ uint8_t abs_bremse_52_mplx_sw_info_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_mplx_sw_info_decode(uint8_t value);
+uint8_t abs_bremse_52_mplx_sw_info_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2855,15 +2837,13 @@ bool abs_bremse_52_mplx_sw_info_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_mplx_sw_info_is_in_phys_range(double value);
+bool abs_bremse_52_mplx_sw_info_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2872,7 +2852,7 @@ bool abs_bremse_52_mplx_sw_info_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_sw_version_high_upper_encode(double value);
+uint8_t abs_bremse_52_sw_version_high_upper_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2881,7 +2861,7 @@ uint8_t abs_bremse_52_sw_version_high_upper_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_sw_version_high_upper_decode(uint8_t value);
+uint8_t abs_bremse_52_sw_version_high_upper_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2895,15 +2875,13 @@ bool abs_bremse_52_sw_version_high_upper_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_sw_version_high_upper_is_in_phys_range(double value);
+bool abs_bremse_52_sw_version_high_upper_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2912,7 +2890,7 @@ bool abs_bremse_52_sw_version_high_upper_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_bb_dig1_encode(double value);
+uint8_t abs_bremse_52_bb_dig1_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2921,7 +2899,7 @@ uint8_t abs_bremse_52_bb_dig1_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_bb_dig1_decode(uint8_t value);
+uint8_t abs_bremse_52_bb_dig1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2935,15 +2913,13 @@ bool abs_bremse_52_bb_dig1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_bb_dig1_is_in_phys_range(double value);
+bool abs_bremse_52_bb_dig1_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2952,7 +2928,7 @@ bool abs_bremse_52_bb_dig1_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_01_encode(double value);
+uint8_t abs_bremse_52_appl_id_01_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -2961,7 +2937,7 @@ uint8_t abs_bremse_52_appl_id_01_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_01_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_01_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -2975,15 +2951,13 @@ bool abs_bremse_52_appl_id_01_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_01_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_01_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -2992,7 +2966,7 @@ bool abs_bremse_52_appl_id_01_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_08_encode(double value);
+uint8_t abs_bremse_52_appl_id_08_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3001,7 +2975,7 @@ uint8_t abs_bremse_52_appl_id_08_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_08_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_08_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3015,15 +2989,13 @@ bool abs_bremse_52_appl_id_08_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_08_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_08_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3032,7 +3004,7 @@ bool abs_bremse_52_appl_id_08_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_date_01_encode(double value);
+uint8_t abs_bremse_52_appl_date_01_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3041,7 +3013,7 @@ uint8_t abs_bremse_52_appl_date_01_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_date_01_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_date_01_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3055,15 +3027,13 @@ bool abs_bremse_52_appl_date_01_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_date_01_is_in_phys_range(double value);
+bool abs_bremse_52_appl_date_01_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3072,7 +3042,7 @@ bool abs_bremse_52_appl_date_01_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_sw_can_ident_encode(double value);
+uint8_t abs_bremse_52_sw_can_ident_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3081,7 +3051,7 @@ uint8_t abs_bremse_52_sw_can_ident_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_sw_can_ident_decode(uint8_t value);
+uint8_t abs_bremse_52_sw_can_ident_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3095,15 +3065,13 @@ bool abs_bremse_52_sw_can_ident_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_sw_can_ident_is_in_phys_range(double value);
+bool abs_bremse_52_sw_can_ident_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3112,7 +3080,7 @@ bool abs_bremse_52_sw_can_ident_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_hu_date_year_encode(double value);
+uint8_t abs_bremse_52_hu_date_year_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3121,7 +3089,7 @@ uint8_t abs_bremse_52_hu_date_year_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_hu_date_year_decode(uint8_t value);
+uint8_t abs_bremse_52_hu_date_year_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3135,15 +3103,13 @@ bool abs_bremse_52_hu_date_year_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_hu_date_year_is_in_phys_range(double value);
+bool abs_bremse_52_hu_date_year_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3152,7 +3118,7 @@ bool abs_bremse_52_hu_date_year_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_sw_version_high_lower_encode(double value);
+uint8_t abs_bremse_52_sw_version_high_lower_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3161,7 +3127,7 @@ uint8_t abs_bremse_52_sw_version_high_lower_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_sw_version_high_lower_decode(uint8_t value);
+uint8_t abs_bremse_52_sw_version_high_lower_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3175,15 +3141,13 @@ bool abs_bremse_52_sw_version_high_lower_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_sw_version_high_lower_is_in_phys_range(double value);
+bool abs_bremse_52_sw_version_high_lower_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3192,7 +3156,7 @@ bool abs_bremse_52_sw_version_high_lower_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_bb_dig2_encode(double value);
+uint8_t abs_bremse_52_bb_dig2_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3201,7 +3165,7 @@ uint8_t abs_bremse_52_bb_dig2_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_bb_dig2_decode(uint8_t value);
+uint8_t abs_bremse_52_bb_dig2_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3215,15 +3179,13 @@ bool abs_bremse_52_bb_dig2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_bb_dig2_is_in_phys_range(double value);
+bool abs_bremse_52_bb_dig2_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3232,7 +3194,7 @@ bool abs_bremse_52_bb_dig2_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_02_encode(double value);
+uint8_t abs_bremse_52_appl_id_02_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3241,7 +3203,7 @@ uint8_t abs_bremse_52_appl_id_02_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_02_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_02_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3255,15 +3217,13 @@ bool abs_bremse_52_appl_id_02_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_02_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_02_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3272,7 +3232,7 @@ bool abs_bremse_52_appl_id_02_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_09_encode(double value);
+uint8_t abs_bremse_52_appl_id_09_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3281,7 +3241,7 @@ uint8_t abs_bremse_52_appl_id_09_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_09_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_09_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3295,15 +3255,13 @@ bool abs_bremse_52_appl_id_09_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_09_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_09_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3312,7 +3270,7 @@ bool abs_bremse_52_appl_id_09_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_date_02_encode(double value);
+uint8_t abs_bremse_52_appl_date_02_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3321,7 +3279,7 @@ uint8_t abs_bremse_52_appl_date_02_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_date_02_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_date_02_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3335,15 +3293,13 @@ bool abs_bremse_52_appl_date_02_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_date_02_is_in_phys_range(double value);
+bool abs_bremse_52_appl_date_02_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3352,7 +3308,7 @@ bool abs_bremse_52_appl_date_02_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_hu_date_month_encode(double value);
+uint8_t abs_bremse_52_hu_date_month_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3361,7 +3317,7 @@ uint8_t abs_bremse_52_hu_date_month_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_hu_date_month_decode(uint8_t value);
+uint8_t abs_bremse_52_hu_date_month_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3375,15 +3331,13 @@ bool abs_bremse_52_hu_date_month_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_hu_date_month_is_in_phys_range(double value);
+bool abs_bremse_52_hu_date_month_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3392,7 +3346,7 @@ bool abs_bremse_52_hu_date_month_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_sw_version_mid_upper_encode(double value);
+uint8_t abs_bremse_52_sw_version_mid_upper_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3401,7 +3355,7 @@ uint8_t abs_bremse_52_sw_version_mid_upper_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_sw_version_mid_upper_decode(uint8_t value);
+uint8_t abs_bremse_52_sw_version_mid_upper_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3415,15 +3369,13 @@ bool abs_bremse_52_sw_version_mid_upper_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_sw_version_mid_upper_is_in_phys_range(double value);
+bool abs_bremse_52_sw_version_mid_upper_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3432,7 +3384,7 @@ bool abs_bremse_52_sw_version_mid_upper_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_bb_dig3_encode(double value);
+uint8_t abs_bremse_52_bb_dig3_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3441,7 +3393,7 @@ uint8_t abs_bremse_52_bb_dig3_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_bb_dig3_decode(uint8_t value);
+uint8_t abs_bremse_52_bb_dig3_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3455,15 +3407,13 @@ bool abs_bremse_52_bb_dig3_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_bb_dig3_is_in_phys_range(double value);
+bool abs_bremse_52_bb_dig3_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3472,7 +3422,7 @@ bool abs_bremse_52_bb_dig3_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_03_encode(double value);
+uint8_t abs_bremse_52_appl_id_03_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3481,7 +3431,7 @@ uint8_t abs_bremse_52_appl_id_03_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_03_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_03_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3495,15 +3445,13 @@ bool abs_bremse_52_appl_id_03_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_03_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_03_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3512,7 +3460,7 @@ bool abs_bremse_52_appl_id_03_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_10_encode(double value);
+uint8_t abs_bremse_52_appl_id_10_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3521,7 +3469,7 @@ uint8_t abs_bremse_52_appl_id_10_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_10_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_10_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3535,15 +3483,13 @@ bool abs_bremse_52_appl_id_10_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_10_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_10_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3552,7 +3498,7 @@ bool abs_bremse_52_appl_id_10_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_date_03_encode(double value);
+uint8_t abs_bremse_52_appl_date_03_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3561,7 +3507,7 @@ uint8_t abs_bremse_52_appl_date_03_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_date_03_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_date_03_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3575,15 +3521,13 @@ bool abs_bremse_52_appl_date_03_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_date_03_is_in_phys_range(double value);
+bool abs_bremse_52_appl_date_03_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3592,7 +3536,7 @@ bool abs_bremse_52_appl_date_03_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_hu_date_day_encode(double value);
+uint8_t abs_bremse_52_hu_date_day_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3601,7 +3545,7 @@ uint8_t abs_bremse_52_hu_date_day_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_hu_date_day_decode(uint8_t value);
+uint8_t abs_bremse_52_hu_date_day_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3615,15 +3559,13 @@ bool abs_bremse_52_hu_date_day_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_hu_date_day_is_in_phys_range(double value);
+bool abs_bremse_52_hu_date_day_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3632,7 +3574,7 @@ bool abs_bremse_52_hu_date_day_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_sw_version_mid_lower_encode(double value);
+uint8_t abs_bremse_52_sw_version_mid_lower_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3641,7 +3583,7 @@ uint8_t abs_bremse_52_sw_version_mid_lower_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_sw_version_mid_lower_decode(uint8_t value);
+uint8_t abs_bremse_52_sw_version_mid_lower_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3655,15 +3597,13 @@ bool abs_bremse_52_sw_version_mid_lower_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_sw_version_mid_lower_is_in_phys_range(double value);
+bool abs_bremse_52_sw_version_mid_lower_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3672,7 +3612,7 @@ bool abs_bremse_52_sw_version_mid_lower_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_bb_dig4_encode(double value);
+uint8_t abs_bremse_52_bb_dig4_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3681,7 +3621,7 @@ uint8_t abs_bremse_52_bb_dig4_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_bb_dig4_decode(uint8_t value);
+uint8_t abs_bremse_52_bb_dig4_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3695,15 +3635,13 @@ bool abs_bremse_52_bb_dig4_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_bb_dig4_is_in_phys_range(double value);
+bool abs_bremse_52_bb_dig4_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3712,7 +3650,7 @@ bool abs_bremse_52_bb_dig4_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_04_encode(double value);
+uint8_t abs_bremse_52_appl_id_04_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3721,7 +3659,7 @@ uint8_t abs_bremse_52_appl_id_04_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_04_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_04_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3735,15 +3673,13 @@ bool abs_bremse_52_appl_id_04_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_04_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_04_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3752,7 +3688,7 @@ bool abs_bremse_52_appl_id_04_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_11_encode(double value);
+uint8_t abs_bremse_52_appl_id_11_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3761,7 +3697,7 @@ uint8_t abs_bremse_52_appl_id_11_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_11_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_11_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3775,15 +3711,13 @@ bool abs_bremse_52_appl_id_11_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_11_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_11_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3792,7 +3726,7 @@ bool abs_bremse_52_appl_id_11_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_date_04_encode(double value);
+uint8_t abs_bremse_52_appl_date_04_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3801,7 +3735,7 @@ uint8_t abs_bremse_52_appl_date_04_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_date_04_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_date_04_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3815,15 +3749,13 @@ bool abs_bremse_52_appl_date_04_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_date_04_is_in_phys_range(double value);
+bool abs_bremse_52_appl_date_04_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3832,7 +3764,7 @@ bool abs_bremse_52_appl_date_04_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint32_t abs_bremse_52_ecu_serial_encode(double value);
+uint32_t abs_bremse_52_ecu_serial_encode(uint32_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3841,7 +3773,7 @@ uint32_t abs_bremse_52_ecu_serial_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_ecu_serial_decode(uint32_t value);
+uint32_t abs_bremse_52_ecu_serial_decode(uint32_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3855,15 +3787,13 @@ bool abs_bremse_52_ecu_serial_is_in_range(uint32_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_ecu_serial_is_in_phys_range(double value);
+bool abs_bremse_52_ecu_serial_is_in_phys_range(uint32_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3872,7 +3802,7 @@ bool abs_bremse_52_ecu_serial_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_sw_version_low_upper_encode(double value);
+uint8_t abs_bremse_52_sw_version_low_upper_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3881,7 +3811,7 @@ uint8_t abs_bremse_52_sw_version_low_upper_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_sw_version_low_upper_decode(uint8_t value);
+uint8_t abs_bremse_52_sw_version_low_upper_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3895,15 +3825,13 @@ bool abs_bremse_52_sw_version_low_upper_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_sw_version_low_upper_is_in_phys_range(double value);
+bool abs_bremse_52_sw_version_low_upper_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3912,7 +3840,7 @@ bool abs_bremse_52_sw_version_low_upper_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_bb_dig5_encode(double value);
+uint8_t abs_bremse_52_bb_dig5_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3921,7 +3849,7 @@ uint8_t abs_bremse_52_bb_dig5_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_bb_dig5_decode(uint8_t value);
+uint8_t abs_bremse_52_bb_dig5_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3935,15 +3863,13 @@ bool abs_bremse_52_bb_dig5_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_bb_dig5_is_in_phys_range(double value);
+bool abs_bremse_52_bb_dig5_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3952,7 +3878,7 @@ bool abs_bremse_52_bb_dig5_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_05_encode(double value);
+uint8_t abs_bremse_52_appl_id_05_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -3961,7 +3887,7 @@ uint8_t abs_bremse_52_appl_id_05_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_05_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_05_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -3975,15 +3901,13 @@ bool abs_bremse_52_appl_id_05_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_05_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_05_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -3992,7 +3916,7 @@ bool abs_bremse_52_appl_id_05_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_12_encode(double value);
+uint8_t abs_bremse_52_appl_id_12_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4001,7 +3925,7 @@ uint8_t abs_bremse_52_appl_id_12_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_12_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_12_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4015,15 +3939,13 @@ bool abs_bremse_52_appl_id_12_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_12_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_12_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4032,7 +3954,7 @@ bool abs_bremse_52_appl_id_12_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_date_05_encode(double value);
+uint8_t abs_bremse_52_appl_date_05_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4041,7 +3963,7 @@ uint8_t abs_bremse_52_appl_date_05_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_date_05_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_date_05_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4055,15 +3977,13 @@ bool abs_bremse_52_appl_date_05_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_date_05_is_in_phys_range(double value);
+bool abs_bremse_52_appl_date_05_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4072,7 +3992,7 @@ bool abs_bremse_52_appl_date_05_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_sw_version_low_lower_encode(double value);
+uint8_t abs_bremse_52_sw_version_low_lower_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4081,7 +4001,7 @@ uint8_t abs_bremse_52_sw_version_low_lower_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_sw_version_low_lower_decode(uint8_t value);
+uint8_t abs_bremse_52_sw_version_low_lower_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4095,15 +4015,13 @@ bool abs_bremse_52_sw_version_low_lower_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_sw_version_low_lower_is_in_phys_range(double value);
+bool abs_bremse_52_sw_version_low_lower_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4112,7 +4030,7 @@ bool abs_bremse_52_sw_version_low_lower_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_bb_dig6_encode(double value);
+uint8_t abs_bremse_52_bb_dig6_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4121,7 +4039,7 @@ uint8_t abs_bremse_52_bb_dig6_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_bb_dig6_decode(uint8_t value);
+uint8_t abs_bremse_52_bb_dig6_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4135,15 +4053,13 @@ bool abs_bremse_52_bb_dig6_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_bb_dig6_is_in_phys_range(double value);
+bool abs_bremse_52_bb_dig6_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4152,7 +4068,7 @@ bool abs_bremse_52_bb_dig6_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_06_encode(double value);
+uint8_t abs_bremse_52_appl_id_06_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4161,7 +4077,7 @@ uint8_t abs_bremse_52_appl_id_06_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_06_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_06_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4175,15 +4091,13 @@ bool abs_bremse_52_appl_id_06_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_06_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_06_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4192,7 +4106,7 @@ bool abs_bremse_52_appl_id_06_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_13_encode(double value);
+uint8_t abs_bremse_52_appl_id_13_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4201,7 +4115,7 @@ uint8_t abs_bremse_52_appl_id_13_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_13_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_13_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4215,15 +4129,13 @@ bool abs_bremse_52_appl_id_13_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_13_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_13_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4232,7 +4144,7 @@ bool abs_bremse_52_appl_id_13_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_date_06_encode(double value);
+uint8_t abs_bremse_52_appl_date_06_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4241,7 +4153,7 @@ uint8_t abs_bremse_52_appl_date_06_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_date_06_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_date_06_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4255,15 +4167,13 @@ bool abs_bremse_52_appl_date_06_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_date_06_is_in_phys_range(double value);
+bool abs_bremse_52_appl_date_06_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4272,7 +4182,7 @@ bool abs_bremse_52_appl_date_06_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_bb_dig7_encode(double value);
+uint8_t abs_bremse_52_bb_dig7_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4281,7 +4191,7 @@ uint8_t abs_bremse_52_bb_dig7_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_bb_dig7_decode(uint8_t value);
+uint8_t abs_bremse_52_bb_dig7_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4295,15 +4205,13 @@ bool abs_bremse_52_bb_dig7_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_bb_dig7_is_in_phys_range(double value);
+bool abs_bremse_52_bb_dig7_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4312,7 +4220,7 @@ bool abs_bremse_52_bb_dig7_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_07_encode(double value);
+uint8_t abs_bremse_52_appl_id_07_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4321,7 +4229,7 @@ uint8_t abs_bremse_52_appl_id_07_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_07_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_07_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4335,15 +4243,13 @@ bool abs_bremse_52_appl_id_07_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_07_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_07_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4352,7 +4258,7 @@ bool abs_bremse_52_appl_id_07_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_52_appl_id_14_encode(double value);
+uint8_t abs_bremse_52_appl_id_14_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4361,7 +4267,7 @@ uint8_t abs_bremse_52_appl_id_14_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_52_appl_id_14_decode(uint8_t value);
+uint8_t abs_bremse_52_appl_id_14_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4375,15 +4281,13 @@ bool abs_bremse_52_appl_id_14_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_52_appl_id_14_is_in_phys_range(double value);
+bool abs_bremse_52_appl_id_14_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message BREMSE_50.
@@ -4469,7 +4373,7 @@ bool abs_bremse_50_brake_bal_at50_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_50_brake_bal_at50_advice_encode(double value);
+uint8_t abs_bremse_50_brake_bal_at50_advice_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4478,7 +4382,7 @@ uint8_t abs_bremse_50_brake_bal_at50_advice_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_50_brake_bal_at50_advice_decode(uint8_t value);
+uint8_t abs_bremse_50_brake_bal_at50_advice_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4492,15 +4396,13 @@ bool abs_bremse_50_brake_bal_at50_advice_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_50_brake_bal_at50_advice_is_in_phys_range(double value);
+bool abs_bremse_50_brake_bal_at50_advice_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4549,7 +4451,7 @@ bool abs_bremse_50_brake_bal_pct_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_50_brake_bal_pct_advice_encode(double value);
+uint8_t abs_bremse_50_brake_bal_pct_advice_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4558,7 +4460,7 @@ uint8_t abs_bremse_50_brake_bal_pct_advice_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_50_brake_bal_pct_advice_decode(uint8_t value);
+uint8_t abs_bremse_50_brake_bal_pct_advice_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4572,15 +4474,13 @@ bool abs_bremse_50_brake_bal_pct_advice_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_50_brake_bal_pct_advice_is_in_phys_range(double value);
+bool abs_bremse_50_brake_bal_pct_advice_is_in_phys_range(uint8_t value);
 
 /**
  * Pack message BREMSE_53.
@@ -4626,7 +4526,7 @@ int abs_bremse_53_init(struct abs_bremse_53_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_switch_position_encode(double value);
+uint8_t abs_bremse_53_switch_position_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4635,7 +4535,7 @@ uint8_t abs_bremse_53_switch_position_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_switch_position_decode(uint8_t value);
+uint8_t abs_bremse_53_switch_position_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4649,15 +4549,13 @@ bool abs_bremse_53_switch_position_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_switch_position_is_in_phys_range(double value);
+bool abs_bremse_53_switch_position_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4706,7 +4604,7 @@ bool abs_bremse_53_p_fa_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_bls_encode(double value);
+uint8_t abs_bremse_53_bls_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4715,7 +4613,7 @@ uint8_t abs_bremse_53_bls_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_bls_decode(uint8_t value);
+uint8_t abs_bremse_53_bls_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4729,15 +4627,13 @@ bool abs_bremse_53_bls_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_bls_is_in_phys_range(double value);
+bool abs_bremse_53_bls_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4746,7 +4642,7 @@ bool abs_bremse_53_bls_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_bremse_53_cnt_encode(double value);
+uint8_t abs_bremse_53_bremse_53_cnt_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4755,7 +4651,7 @@ uint8_t abs_bremse_53_bremse_53_cnt_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_bremse_53_cnt_decode(uint8_t value);
+uint8_t abs_bremse_53_bremse_53_cnt_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4769,15 +4665,13 @@ bool abs_bremse_53_bremse_53_cnt_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_bremse_53_cnt_is_in_phys_range(double value);
+bool abs_bremse_53_bremse_53_cnt_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4786,7 +4680,7 @@ bool abs_bremse_53_bremse_53_cnt_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_abs_malfunction_encode(double value);
+uint8_t abs_bremse_53_abs_malfunction_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4795,7 +4689,7 @@ uint8_t abs_bremse_53_abs_malfunction_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_abs_malfunction_decode(uint8_t value);
+uint8_t abs_bremse_53_abs_malfunction_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4809,15 +4703,13 @@ bool abs_bremse_53_abs_malfunction_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_abs_malfunction_is_in_phys_range(double value);
+bool abs_bremse_53_abs_malfunction_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4826,7 +4718,7 @@ bool abs_bremse_53_abs_malfunction_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_abs_active_encode(double value);
+uint8_t abs_bremse_53_abs_active_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4835,7 +4727,7 @@ uint8_t abs_bremse_53_abs_active_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_abs_active_decode(uint8_t value);
+uint8_t abs_bremse_53_abs_active_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4849,15 +4741,13 @@ bool abs_bremse_53_abs_active_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_abs_active_is_in_phys_range(double value);
+bool abs_bremse_53_abs_active_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4866,7 +4756,7 @@ bool abs_bremse_53_abs_active_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_ebd_lamp_encode(double value);
+uint8_t abs_bremse_53_ebd_lamp_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4875,7 +4765,7 @@ uint8_t abs_bremse_53_ebd_lamp_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_ebd_lamp_decode(uint8_t value);
+uint8_t abs_bremse_53_ebd_lamp_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4889,15 +4779,13 @@ bool abs_bremse_53_ebd_lamp_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_ebd_lamp_is_in_phys_range(double value);
+bool abs_bremse_53_ebd_lamp_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4906,7 +4794,7 @@ bool abs_bremse_53_ebd_lamp_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_abs_lamp_encode(double value);
+uint8_t abs_bremse_53_abs_lamp_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4915,7 +4803,7 @@ uint8_t abs_bremse_53_abs_lamp_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_abs_lamp_decode(uint8_t value);
+uint8_t abs_bremse_53_abs_lamp_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4929,15 +4817,13 @@ bool abs_bremse_53_abs_lamp_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_abs_lamp_is_in_phys_range(double value);
+bool abs_bremse_53_abs_lamp_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4946,7 +4832,7 @@ bool abs_bremse_53_abs_lamp_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_fl_encode(double value);
+uint8_t abs_bremse_53_diag_fl_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4955,7 +4841,7 @@ uint8_t abs_bremse_53_diag_fl_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_fl_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_fl_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -4969,15 +4855,13 @@ bool abs_bremse_53_diag_fl_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_fl_is_in_phys_range(double value);
+bool abs_bremse_53_diag_fl_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -4986,7 +4870,7 @@ bool abs_bremse_53_diag_fl_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_fr_encode(double value);
+uint8_t abs_bremse_53_diag_fr_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -4995,7 +4879,7 @@ uint8_t abs_bremse_53_diag_fr_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_fr_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_fr_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5009,15 +4893,13 @@ bool abs_bremse_53_diag_fr_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_fr_is_in_phys_range(double value);
+bool abs_bremse_53_diag_fr_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5026,7 +4908,7 @@ bool abs_bremse_53_diag_fr_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_rl_encode(double value);
+uint8_t abs_bremse_53_diag_rl_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5035,7 +4917,7 @@ uint8_t abs_bremse_53_diag_rl_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_rl_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_rl_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5049,15 +4931,13 @@ bool abs_bremse_53_diag_rl_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_rl_is_in_phys_range(double value);
+bool abs_bremse_53_diag_rl_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5066,7 +4946,7 @@ bool abs_bremse_53_diag_rl_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_rr_encode(double value);
+uint8_t abs_bremse_53_diag_rr_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5075,7 +4955,7 @@ uint8_t abs_bremse_53_diag_rr_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_rr_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_rr_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5089,15 +4969,13 @@ bool abs_bremse_53_diag_rr_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_rr_is_in_phys_range(double value);
+bool abs_bremse_53_diag_rr_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5106,7 +4984,7 @@ bool abs_bremse_53_diag_rr_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_abs_unit_encode(double value);
+uint8_t abs_bremse_53_diag_abs_unit_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5115,7 +4993,7 @@ uint8_t abs_bremse_53_diag_abs_unit_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_abs_unit_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_abs_unit_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5129,15 +5007,13 @@ bool abs_bremse_53_diag_abs_unit_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_abs_unit_is_in_phys_range(double value);
+bool abs_bremse_53_diag_abs_unit_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5146,7 +5022,7 @@ bool abs_bremse_53_diag_abs_unit_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_fuse_valve_encode(double value);
+uint8_t abs_bremse_53_diag_fuse_valve_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5155,7 +5031,7 @@ uint8_t abs_bremse_53_diag_fuse_valve_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_fuse_valve_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_fuse_valve_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5169,15 +5045,13 @@ bool abs_bremse_53_diag_fuse_valve_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_fuse_valve_is_in_phys_range(double value);
+bool abs_bremse_53_diag_fuse_valve_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5186,7 +5060,7 @@ bool abs_bremse_53_diag_fuse_valve_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_fuse_pump_encode(double value);
+uint8_t abs_bremse_53_diag_fuse_pump_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5195,7 +5069,7 @@ uint8_t abs_bremse_53_diag_fuse_pump_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_fuse_pump_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_fuse_pump_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5209,15 +5083,13 @@ bool abs_bremse_53_diag_fuse_pump_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_fuse_pump_is_in_phys_range(double value);
+bool abs_bremse_53_diag_fuse_pump_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5226,7 +5098,7 @@ bool abs_bremse_53_diag_fuse_pump_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_p_fa_encode(double value);
+uint8_t abs_bremse_53_diag_p_fa_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5235,7 +5107,7 @@ uint8_t abs_bremse_53_diag_p_fa_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_p_fa_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_p_fa_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5249,15 +5121,13 @@ bool abs_bremse_53_diag_p_fa_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_p_fa_is_in_phys_range(double value);
+bool abs_bremse_53_diag_p_fa_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5266,7 +5136,7 @@ bool abs_bremse_53_diag_p_fa_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_p_ra_encode(double value);
+uint8_t abs_bremse_53_diag_p_ra_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5275,7 +5145,7 @@ uint8_t abs_bremse_53_diag_p_ra_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_p_ra_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_p_ra_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5289,15 +5159,13 @@ bool abs_bremse_53_diag_p_ra_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_p_ra_is_in_phys_range(double value);
+bool abs_bremse_53_diag_p_ra_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5306,7 +5174,7 @@ bool abs_bremse_53_diag_p_ra_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_diag_yrs_encode(double value);
+uint8_t abs_bremse_53_diag_yrs_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5315,7 +5183,7 @@ uint8_t abs_bremse_53_diag_yrs_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_diag_yrs_decode(uint8_t value);
+uint8_t abs_bremse_53_diag_yrs_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5329,15 +5197,13 @@ bool abs_bremse_53_diag_yrs_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_diag_yrs_is_in_phys_range(double value);
+bool abs_bremse_53_diag_yrs_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -5346,7 +5212,7 @@ bool abs_bremse_53_diag_yrs_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t abs_bremse_53_abs_fault_info_encode(double value);
+uint8_t abs_bremse_53_abs_fault_info_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -5355,7 +5221,7 @@ uint8_t abs_bremse_53_abs_fault_info_encode(double value);
  *
  * @return Decoded signal.
  */
-double abs_bremse_53_abs_fault_info_decode(uint8_t value);
+uint8_t abs_bremse_53_abs_fault_info_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -5369,15 +5235,13 @@ bool abs_bremse_53_abs_fault_info_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool abs_bremse_53_abs_fault_info_is_in_phys_range(double value);
+bool abs_bremse_53_abs_fault_info_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.

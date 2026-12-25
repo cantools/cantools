@@ -1,4 +1,5 @@
 import functools
+import io
 import os
 import re
 import sys
@@ -54,11 +55,6 @@ def remove_date_time(string):
     return re.sub(r'.*This.* file was generated.*', '', string)
 
 
-def read_file(filename):
-    with open(filename) as fin:
-        return remove_date_time(fin.read())
-
-
 def read_utf8_file(filename):
     """Reference files are encoded with UTF-8.
 
@@ -73,7 +69,7 @@ class CanToolsCommandLineTest(unittest.TestCase):
 
     def assert_files_equal(self, actual, expected):
         # open(expected, 'w').write(read_utf8_file(actual))
-        self.assertEqual(read_file(actual), read_utf8_file(expected))
+        self.assertEqual(read_utf8_file(actual), read_utf8_file(expected))
 
     def test_decode(self):
         argv = ['cantools', 'decode', 'tests/files/dbc/socialledge.dbc']
@@ -436,6 +432,40 @@ IO_DEBUG(
             cantools._main()
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
+
+    def test_decode_unit_not_in_output_encoding(self):
+        """A unit which the output encoding lacks does not stop the decoding.
+
+        """
+        dbc = (
+            'VERSION ""\n\nNS_ :\n\nBS_:\n\nBU_: N\n\n'
+            'BO_ 1 M: 8 N\n'
+            ' SG_ Gap : 0|16@1+ (1,0) [0|0] "µm" N\n\n'
+            'BO_ 2 K: 8 N\n'
+            ' SG_ Speed : 0|16@1+ (1,0) [0|0] "km/h" N\n')
+        input_data = (
+            '  vcan0  001   [8]  10 00 00 00 00 00 00 00\n'
+            '  vcan0  002   [8]  20 00 00 00 00 00 00 00\n')
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            infile = Path(tmpdir) / 'unit.dbc'
+            infile.write_text(dbc, encoding='utf-8')
+            argv = ['cantools', 'decode', '-e', 'utf-8', '-s', str(infile)]
+
+            for encoding, unit in [('cp932', '\\xb5m'), ('utf-8', 'µm')]:
+                with self.subTest(encoding=encoding):
+                    raw = io.BytesIO()
+                    stdout = io.TextIOWrapper(raw, encoding=encoding)
+
+                    with patch('sys.stdin', StringIO(input_data)), \
+                         patch('sys.stdout', stdout), \
+                         patch('sys.argv', argv):
+                        cantools._main()
+
+                    stdout.flush()
+                    output = raw.getvalue().decode(encoding)
+                    self.assertIn(f'Gap: 16 {unit}', output)
+                    self.assertIn('Speed: 32 km/h', output)
 
     def test_single_line_decode(self):
         argv = [
@@ -1440,6 +1470,7 @@ BATTERY_VT(
             'vehicle',
             'open_actuator',
             'floating_point',
+            'floating_point_16',
             'floating_point_use_float',
             'no_signals',
             'choices',
@@ -1472,6 +1503,9 @@ BATTERY_VT(
                     argv.append('--use-round')
 
                 with patch('sys.argv', argv), warnings.catch_warnings(record=True) as w:
+                    # Override outer warning filters (e.g., pytest -W error or -W ignore)
+                    # so expected warnings are always recorded instead of raised or dropped.
+                    warnings.simplefilter('always')
                     cantools._main()
 
                     if database == 'floating_point_use_float':
@@ -1492,13 +1526,21 @@ BATTERY_VT(
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 
     def test_generate_c_source_exact_integers(self):
-        # Check both sides of the significand width for float and double.
-        signals = ['sample_value', 'sample_index', 'timestamp_time', 'sequence_number']
-        for options, expected_types in [
-            ([], ('double', 'double', 'double', 'uint64_t')),
-            (['--use-float'], ('float', 'uint32_t', 'uint64_t', 'uint64_t')),
-            (['--no-exact-integers'], ('double',) * 4),
-            (['--use-float', '--no-exact-integers'], ('float',) * 4),
+        # Include both sides of the former 24- and 53-bit cutoffs.
+        signals = {
+            'sample_delta': 'int8_t',
+            'sample_value': 'uint32_t',
+            'sample_index': 'uint32_t',
+            'timestamp_time': 'uint64_t',
+            'sequence_number': 'uint64_t',
+            'position_ticks': 'int64_t',
+            'counter_count': 'uint64_t',
+        }
+        for options, legacy_type in [
+            ([], None),
+            (['--use-float'], None),
+            (['--no-exact-integers'], 'double'),
+            (['--use-float', '--no-exact-integers'], 'float'),
         ]:
             with self.subTest(options=options), tempfile.TemporaryDirectory() as tmpdir:
                 argv = ['cantools', 'generate_c_source', *options, '-o', tmpdir,
@@ -1507,10 +1549,11 @@ BATTERY_VT(
                     cantools._main()
 
                 header = (Path(tmpdir) / 'exact_integers.h').read_text()
-                for signal, physical_type in zip(signals, expected_types, strict=True):
+                for signal, raw_type in signals.items():
                     name = f'exact_integers_{signal}'
-                    self.assertIn(f'{name}_encode({physical_type} value);', header)
-                    self.assertIn(f'{physical_type} {name}_decode(', header)
+                    physical_type = legacy_type or raw_type
+                    self.assertIn(f'{raw_type} {name}_encode({physical_type} value);', header)
+                    self.assertIn(f'{physical_type} {name}_decode({raw_type} value);', header)
                     self.assertIn(f'{name}_is_in_phys_range({physical_type} value);', header)
 
     def test_generate_c_source_comment_delimiters(self):
@@ -1534,6 +1577,38 @@ BATTERY_VT(
                     self.assertIn('More / * / text', header)
                     self.assertIn('Signal * / followed by / *', header)
                     self.assertIn('overlapping / * / sequence', header)
+
+    def test_generate_c_source_non_ascii_comments(self):
+        """The generated files are UTF-8, whatever the locale encoding is.
+
+        """
+        comment = 'Accélération in m/s², gap in µm, モータ温度'
+        dbc = (
+            'VERSION ""\n\nNS_ :\n\nBS_:\n\nBU_: N\n\n'
+            'BO_ 1 M: 8 N\n'
+            ' SG_ S : 0|16@1+ (0.1,0) [0|100] "°C" N\n\n'
+            f'CM_ SG_ 1 S "{comment}";\n')
+
+        with tempfile.TemporaryDirectory() as _tmpdir:
+            tmpdir = Path(_tmpdir)
+            infile = tmpdir / 'non_ascii.dbc'
+            infile.write_text(dbc, encoding='utf-8')
+
+            argv = [
+                'cantools',
+                'generate_c_source',
+                '-e', 'utf-8',
+                '--generate-fuzzer',
+                '-o', str(tmpdir),
+                str(infile),
+            ]
+
+            with patch('sys.argv', argv):
+                cantools._main()
+
+            header = (tmpdir / 'non_ascii.h').read_text(encoding='utf-8')
+            self.assertIn(comment, header)
+            self.assertIn('(0..100 °C)', header)
 
     def test_generate_c_source_c_keyword_signal_names(self):
         database = cantools.database.load_file(
@@ -1574,8 +1649,8 @@ BATTERY_VT(
         self.assertIn('dst_p->size = (int8_t)size__;', source)
 
         # Function and macro names keep the plain signal name.
-        self.assertIn('uint8_t kw_frame_default_encode(double value);', header)
-        self.assertIn('int16_t kw_frame_return_encode(double value);', header)
+        self.assertIn('uint8_t kw_frame_default_encode(uint8_t value);', header)
+        self.assertIn('int16_t kw_frame_return_encode(int16_t value);', header)
         self.assertIn('#define KW_FRAME_SWITCH_NAME "Switch"', header)
 
     def test_generate_c_source_no_signal_encode_decode(self):
@@ -1840,6 +1915,38 @@ BATTERY_VT(
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 
+    def test_generate_c_source_initial_value_scaled_to_zero(self):
+        """
+        Test that a raw initial value is kept if its scaled value is zero.
+        """
+        database = cantools.database.load_string(
+            'VERSION ""\n'
+            'BU_: Node\n'
+            'BO_ 1 Climate: 3 Node\n'
+            ' SG_ Inside : 0|8@1+ (1,-40) [-40|215] "degC" Node\n'
+            ' SG_ Outside : 8|8@1+ (0.5,-40) [-40|87.5] "degC" Node\n'
+            ' SG_ Fan : 16|8@1+ (1,0) [0|255] "%" Node\n'
+            'BA_DEF_ SG_ "GenSigStartValue" INT 0 255;\n'
+            'BA_DEF_DEF_ "GenSigStartValue" 0;\n'
+            'BA_ "GenSigStartValue" SG_ 1 Inside 40;\n'
+            'BA_ "GenSigStartValue" SG_ 1 Outside 82;\n'
+            'BA_ "GenSigStartValue" SG_ 1 Fan 0;\n',
+            database_format='dbc')
+        inside, outside, _ = database.get_message_by_name('Climate').signals
+        self.assertEqual((inside.raw_initial, inside.initial), (40, 0))
+        self.assertEqual((outside.raw_initial, outside.initial), (82, 1))
+
+        _, source, _, _ = generate(database, 'db', 'db.h', 'db.c', 'db_fuzzer.c')
+
+        self.assertIn(
+            '    memset(msg_p, 0, sizeof(struct db_climate_t));\n'
+            '    msg_p->inside = 40;\n'
+            '    msg_p->outside = 82;\n'
+            '\n'
+            '    return 0;\n',
+            source
+        )
+
     def test_generate_c_source_is_in_phys_range(self):
         """
         Test that is_in_phys_range() is generated correctly for signals with min/max bounds.
@@ -1863,15 +1970,15 @@ BATTERY_VT(
 
             # declaration in .h
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(double value);',
+                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(uint8_t value);',
                 h_content
             )
 
-            # signal with min and max
+            # The unsigned argument already enforces the lower bound of zero.
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(double value)\n'
+                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(uint8_t value)\n'
                 '{\n'
-                '    return ((value >= 0.0) && (value <= 100.0));\n'
+                '    return (value <= 100u);\n'
                 '}',
                 c_content
             )
@@ -1887,7 +1994,7 @@ BATTERY_VT(
 
             # signal with no bounds — must generate true and suppress unused parameter warning
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_no_bounds_is_in_phys_range(double value)\n'
+                'bool is_in_phys_range_test_message_signal_no_bounds_is_in_phys_range(uint8_t value)\n'
                 '{\n'
                 '    (void)value;\n\n'
                 '    return (true);\n'
@@ -1925,8 +2032,81 @@ BATTERY_VT(
             )
             self.assertIn('* Range: 0..3000 (4070..4100 degK)', h_content)
 
+    def test_generate_c_source_is_in_range_negative_scaling_one_limit(self):
+        """
+        Test that a negative factor turns a single limit into the opposite raw limit.
+        """
+        database = cantools.database.load_string(
+            '<NetworkDefinition xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '<Bus name="Bus">'
+            '<Message id="0x1" name="Message" length="2">'
+            '<Signal name="only_max" offset="0" length="8">'
+            '<Value slope="-1" intercept="100" max="80"/>'
+            '</Signal>'
+            '<Signal name="only_min" offset="8" length="8">'
+            '<Value slope="-1" intercept="100" min="80"/>'
+            '</Signal>'
+            '</Message>'
+            '</Bus>'
+            '</NetworkDefinition>',
+            database_format='kcd')
+
+        header, source, _, _ = generate(database, 'db', 'db.h', 'db.c', 'db_fuzzer.c')
+
+        self.assertIn(
+            'bool db_message_only_max_is_in_range(uint8_t value)\n'
+            '{\n'
+            '    return (value >= 20u);\n'
+            '}',
+            source
+        )
+        self.assertIn(
+            'bool db_message_only_min_is_in_range(uint8_t value)\n'
+            '{\n'
+            '    return (value <= 20u);\n'
+            '}',
+            source
+        )
+        self.assertIn('* Range: 20.. (..80 -)', header)
+        self.assertIn('* Range: ..20 (80.. -)', header)
+
+    def test_generate_c_source_is_in_range_unreachable_limit(self):
+        """
+        Test that a single limit outside the raw range rejects every value.
+        """
+        database = cantools.database.load_string(
+            '<NetworkDefinition xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '<Bus name="Bus">'
+            '<Message id="0x1" name="Message" length="2">'
+            '<Signal name="above" offset="0" length="6">'
+            '<Value slope="-1" intercept="100" max="20"/>'
+            '</Signal>'
+            '<Signal name="below" offset="8" length="6">'
+            '<Value slope="-1" intercept="100" min="150"/>'
+            '</Signal>'
+            '</Message>'
+            '</Bus>'
+            '</NetworkDefinition>',
+            database_format='kcd')
+
+        header, source, _, _ = generate(database, 'db', 'db.h', 'db.c', 'db_fuzzer.c')
+
+        for name in ['above', 'below']:
+            self.assertIn(
+                f'bool db_message_{name}_is_in_range(uint8_t value)\n'
+                '{\n'
+                '    (void)value;\n'
+                '\n'
+                '    return (false);\n'
+                '}',
+                source
+            )
+
+        self.assertIn('* Range: 80.. (..20 -)', header)
+        self.assertIn('* Range: ..-50 (150.. -)', header)
+
     def test_generate_c_source_is_in_phys_range_use_float(self):
-        """Test that is_in_phys_range() uses float literals when --use-float is specified."""
+        """Check float literals for scaled and legacy unscaled signals."""
         with tempfile.TemporaryDirectory() as _tmpdir:
             tmpdir = Path(_tmpdir)
 
@@ -1934,6 +2114,7 @@ BATTERY_VT(
                 'cantools',
                 'generate_c_source',
                 '--use-float',
+                '--no-exact-integers',
                 'tests/files/dbc/is_in_phys_range.dbc',
                 '-o',
                 str(tmpdir),

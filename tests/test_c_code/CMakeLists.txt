@@ -7,9 +7,9 @@ execute_process(COMMAND cantools generate_c_source --use-round ../files/dbc/exac
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source --database-name exact_float --use-float ../files/dbc/exact_integers.dbc
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-execute_process(COMMAND cantools generate_c_source ../files/dbc/motohawk.dbc 
+# Exercise floating-point saturation with inputs outside the raw C type.
+execute_process(COMMAND cantools generate_c_source --no-exact-integers ../files/dbc/motohawk.dbc
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-# Exercise floating-point saturation for signed and unsigned 64-bit signals.
 execute_process(COMMAND cantools generate_c_source --no-exact-integers ../files/dbc/signed.dbc
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source --no-exact-integers ../files/dbc/padding_bit_order.dbc
@@ -23,6 +23,8 @@ execute_process(COMMAND cantools generate_c_source ../files/dbc/multiplex.dbc
 execute_process(COMMAND cantools generate_c_source ../files/dbc/multiplex_2.dbc 
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source ../files/dbc/floating_point.dbc 
+                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+execute_process(COMMAND cantools generate_c_source ../files/dbc/floating_point_16.dbc
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 execute_process(COMMAND cantools generate_c_source ../files/dbc/no_signals.dbc 
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -66,6 +68,7 @@ set(SOURCES
     multiplex.c
     multiplex_2.c
     floating_point.c
+    floating_point_16.c
     no_signals.c
     signed.c
     min_max_only_6_0.c

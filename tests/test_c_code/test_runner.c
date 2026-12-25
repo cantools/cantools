@@ -28,6 +28,8 @@ int main(void) {
     RUN_TEST(test_multiplex_2_extended);
     RUN_TEST(test_floating_point_message1);
     RUN_TEST(test_floating_point_message2);
+    RUN_TEST(test_floating_point_16_message1);
+    RUN_TEST(test_floating_point_16_rounding);
     RUN_TEST(test_signed_message64);
     RUN_TEST(test_exact_integers);
     RUN_TEST(test_signed_message33);

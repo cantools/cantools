@@ -19,7 +19,7 @@ from ..internal_database import InternalDatabase
 from ..message import Message
 from ..node import Node
 from ..signal import Signal
-from .utils import num, parse_int
+from .utils import merge_repeated_signals, num, parse_int
 
 LOGGER = logging.getLogger(__name__)
 
@@ -28,6 +28,12 @@ NAMESPACE = 'http://kayak.2codeornot2code.org/1.0'
 NAMESPACES = {'ns': NAMESPACE}
 
 ROOT_TAG = f'{{{NAMESPACE}}}NetworkDefinition'
+
+# The bus for messages which do not belong to one.
+DEFAULT_BUS_NAME = 'Bus'
+
+# The baudrate of a bus without a baudrate attribute.
+DEFAULT_BAUDRATE = 500000
 
 
 def _start_bit(offset, byte_order):
@@ -195,63 +201,7 @@ def _load_multiplex_element(mux, nodes):
             signal.multiplexer_signal = mux_signal.name
             signals.append(signal)
 
-    return [mux_signal, *_merge_repeated_signals(signals)]
-
-
-def _signal_definition(signal: Signal) -> tuple[object, ...]:
-    """Return everything that defines a KCD signal except its name and
-    multiplexer id.
-
-    """
-
-    return (signal.start,
-            signal.length,
-            signal.byte_order,
-            signal.is_signed,
-            type(signal.conversion),
-            signal.scale,
-            signal.offset,
-            signal.is_float,
-            None if signal.choices is None else list(signal.choices.items()),
-            signal.minimum,
-            signal.maximum,
-            signal.unit,
-            signal.comments,
-            signal.receivers)
-
-
-def _merge_repeated_signals(signals: list[Signal]) -> list[Signal]:
-    """A signal sent under several multiplexer ids is listed in the
-    MuxGroup of each id. Return the signals with each such signal
-    loaded once with all of its ids. A name whose listings differ in
-    any other way, or repeat an id, is left as it is.
-
-    """
-
-    signals_by_name = defaultdict(list)
-
-    for signal in signals:
-        signals_by_name[signal.name].append(signal)
-
-    merged_names = set()
-
-    for name, listings in signals_by_name.items():
-        multiplexer_ids = [multiplexer_id
-                           for listing in listings
-                           for multiplexer_id in listing.multiplexer_ids or []]
-        definition = _signal_definition(listings[0])
-
-        if (len(listings) > 1
-                and len(set(multiplexer_ids)) == len(multiplexer_ids)
-                and all(_signal_definition(listing) == definition
-                        for listing in listings[1:])):
-            listings[0].multiplexer_ids = multiplexer_ids
-            merged_names.add(name)
-
-    return [signal
-            for signal in signals
-            if (signal.name not in merged_names
-                or signal is signals_by_name[signal.name][0])]
+    return [mux_signal, *merge_repeated_signals(signals)]
 
 
 def _load_message_element(message, bus_name, nodes, strict, sort_signals):
@@ -537,11 +487,44 @@ def _dump_nodes(nodes, messages, node_refs, parent):
         node_refs[name] = node_id
 
 
-def _dump_messages(messages, node_refs, parent, sort_signals):
-    bus = SubElement(parent, 'Bus', name='Bus')
+def _dump_buses(buses, messages, parent):
+    # KCD needs a named bus around every message, but e.g. DBC files
+    # have messages without one.
+    baudrates = {bus.name: bus.baudrate for bus in buses}
 
     for message in messages:
-        _dump_message(message, bus, node_refs, sort_signals)
+        baudrates.setdefault(message.bus_name or DEFAULT_BUS_NAME, None)
+
+    if not baudrates:
+        baudrates[DEFAULT_BUS_NAME] = None
+
+    bus_elements = {}
+
+    for name, baudrate in baudrates.items():
+        bus_elements[name] = SubElement(parent, 'Bus', name=name)
+
+        if baudrate not in (None, DEFAULT_BAUDRATE):
+            bus_elements[name].set('baudrate', str(baudrate))
+
+    return bus_elements
+
+
+def _dump_messages(messages, buses, node_refs, parent, sort_signals):
+    bus_elements = _dump_buses(buses, messages, parent)
+
+    # A MuxGroup contains plain signals only, so a multiplexer which is
+    # itself multiplexed would load back as overlapping signals.
+    for message in messages:
+        for signal in message.signals:
+            if signal.is_multiplexer and signal.multiplexer_ids is not None:
+                raise ValueError(f"Signal '{signal.name}' in message '{message.name}' is a "
+                                 "multiplexed multiplexer, which cannot be written to KCD.")
+
+    for message in messages:
+        _dump_message(message,
+                      bus_elements[message.bus_name or DEFAULT_BUS_NAME],
+                      node_refs,
+                      sort_signals)
 
 
 def dump_string(database: InternalDatabase, *, sort_signals:type_sort_signals=SORT_SIGNALS_DEFAULT) -> str:
@@ -564,7 +547,11 @@ def dump_string(database: InternalDatabase, *, sort_signals:type_sort_signals=SO
     if isinstance(database.comment, str):
         document.text = database.comment
     _dump_nodes(database.nodes, database.messages, node_refs, network_definition)
-    _dump_messages(database.messages, node_refs, network_definition, sort_signals)
+    _dump_messages(database.messages,
+                   database.buses,
+                   node_refs,
+                   network_definition,
+                   sort_signals)
 
     _indent_xml(network_definition, '  ')
 
@@ -603,7 +590,7 @@ def load_string(string:str, strict:bool=True, sort_signals:type_sort_signals=sor
         bus_name = _attribute(bus, 'name')
         bus_baudrate = _parse_int_attribute(bus,
                                             'baudrate',
-                                            bus.get('baudrate', '500000'))
+                                            bus.get('baudrate', str(DEFAULT_BAUDRATE)))
         buses.append(Bus(bus_name, baudrate=bus_baudrate))
 
         for message in bus.iterfind('ns:Message', NAMESPACES):

@@ -99,6 +99,18 @@ class CandumpBasePattern(BasePattern):
             is_remote_frame = False
             data = data.replace(' ', '')
             data = binascii.unhexlify(data)
+
+        declared_length = match_object.groupdict().get('length')
+        if (not is_remote_frame and declared_length is not None
+                and len(data) != int(declared_length)):
+            # The bracketed number is the payload byte count. A row
+            # whose data does not match it is truncated or corrupt;
+            # skip it instead of yielding a short frame, mirroring
+            # how truncated PCAN rows are skipped. Remote frames are
+            # exempt: their length is the requested byte count and
+            # they carry no data.
+            return None
+
         timestamp, timestamp_format = self.parse_timestamp(match_object)
 
         return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame, data=data, is_remote_frame=is_remote_frame, timestamp=timestamp, timestamp_format=timestamp_format)
@@ -117,7 +129,7 @@ class CandumpDefaultPattern(CandumpBasePattern):
     # vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
     #(Ignore anything after the end of the data to work with candump's ASCII decoding)
     pattern = re.compile(
-        r'^\s*?(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[\d+\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+        r'^\s*?(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[(?P<length>\d{1,4})\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
 
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
         timestamp = None
@@ -134,7 +146,7 @@ class CandumpTimestampedPattern(CandumpBasePattern):
     # (000.000000)  vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
     #(Ignore anything after the end of the data to work with candump's ASCII decoding)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>[\d.]+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[\d+\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+        r'^\s*?\((?P<timestamp>[\d.]+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[(?P<length>\d{1,4})\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
 
     def __init__(self, tz: TimezoneType) -> None:
         if tz == TZ_LOCAL:
@@ -163,8 +175,24 @@ class CandumpDefaultLogPattern(CandumpBasePattern):
     # (1579857014.345944) can2 486#82967A6B006B07F8
     # (1613656104.501098) can2 14C##16A0FFE00606E022400000000000000A0FFFF00FFFF25000600000000000000FE
     # (1579857014.346087) can2 486#R8
+    # (1579857014.346087) can2 486#82967A6B006B07F8_C (raw DLC 12, eight bytes)
+    # (1579857014.346087) can2 486#R8_F (remote request, raw DLC 15)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>[\d.]+?)\)\s+?(?P<channel>\S+)\s+?(?P<can_id>[0-9A-F]+?)#(#[0-9A-F])?(?P<can_data>R[0-8]?|([0-9A-Fa-f]{2})*)(\s+[RT])?$')
+        r'^\s*?\((?P<timestamp>[\d.]+?)\)\s+?(?P<channel>\S+)\s+?(?P<can_id>[0-9A-F]+?)#(?P<fd_flags>#[0-9A-F])?(?P<can_data>R[0-8]?|([0-9A-Fa-f]{2})*)(?P<raw_dlc>_[9A-Fa-f])?(\s+[RT])?$')
+
+    def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
+        if match_object.group('raw_dlc'):
+            # candump -L marks a Classical CAN raw DLC of 9 to 15 with a
+            # "_<hex>" suffix; the payload is still eight bytes (or an
+            # R8 remote request). DataFrame has no raw DLC field, so the
+            # suffix is dropped. It never appears on CAN FD frames.
+            data = match_object.group('can_data')
+            if match_object.group('fd_flags'):
+                return None
+            if not (data == 'R8' or len(data) == 16):
+                return None
+
+        return super().unpack(match_object)
 
     def __init__(self, tz: TimezoneType) -> None:
         if tz == TZ_LOCAL:
@@ -198,7 +226,7 @@ class CandumpAbsoluteLogPattern(CandumpBasePattern):
     # (2020-12-19 12:04:45.485261)  vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
     #(Ignore anything after the end of the data to work with candump's ASCII decoding)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[\d+\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+        r'^\s*?\((?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)\)\s+(?P<channel>\S+)\s+(?P<can_id>[0-9A-F]+)\s+\[(?P<length>\d{1,4})\]\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
 
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
         timestamp = _parse_candump_date(match_object.group('timestamp'))
@@ -301,7 +329,7 @@ class PCANTracePatternV20(PCANTracePatternV13):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>\w+)\s+(?P<dlc>[0-9]+)(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>\w+)\s+(?P<dlc>[0-9]{1,4})(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcanx'
@@ -324,7 +352,7 @@ class PCANTracePatternV21(PCANTracePatternV20):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>.+)\s+-\s+(?P<dlc>[0-9]+)(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>.+)\s+-\s+(?P<dlc>[0-9]{1,4})(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcan' + match_object.group('channel')

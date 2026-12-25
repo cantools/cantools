@@ -69,6 +69,27 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 exclude = "^(?!src).*$"
 
+[[tool.mypy.overrides]]
+module = [
+    "cantools.database.can.formats.arxml",
+    "cantools.database.can.formats.arxml.*",
+    "cantools.database.can.formats.dbc",
+    "cantools.database.can.formats.dbc.*",
+]
+# Equivalent to --strict (strict = true cannot be scoped per module in mypy)
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+warn_unused_ignores = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
+
 [tool.ruff]
 line-length = 80
 lint.extend-select = [

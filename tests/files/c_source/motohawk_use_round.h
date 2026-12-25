@@ -142,7 +142,7 @@ int motohawk_use_round_example_message_init(struct motohawk_use_round_example_me
  *
  * @return Encoded signal.
  */
-uint8_t motohawk_use_round_example_message_enable_encode(double value);
+uint8_t motohawk_use_round_example_message_enable_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -151,7 +151,7 @@ uint8_t motohawk_use_round_example_message_enable_encode(double value);
  *
  * @return Decoded signal.
  */
-double motohawk_use_round_example_message_enable_decode(uint8_t value);
+uint8_t motohawk_use_round_example_message_enable_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -165,15 +165,13 @@ bool motohawk_use_round_example_message_enable_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool motohawk_use_round_example_message_enable_is_in_phys_range(double value);
+bool motohawk_use_round_example_message_enable_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.

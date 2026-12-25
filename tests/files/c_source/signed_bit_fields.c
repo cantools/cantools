@@ -161,19 +161,6 @@ static inline uint64_t unpack_right_shift_u64(
     return (uint64_t)((uint64_t)(value & mask) >> shift);
 }
 
-static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
-{
-    if (value <= (double)min) {
-        return min;
-    }
-
-    if (value >= (double)max) {
-        return max;
-    }
-
-    return (int64_t)value;
-}
-
 int signed_bit_fields_message378910_pack(
     uint8_t *dst_p,
     const struct signed_bit_fields_message378910_t *src_p,
@@ -301,14 +288,14 @@ int signed_bit_fields_message378910_init(struct signed_bit_fields_message378910_
     return 0;
 }
 
-int8_t signed_bit_fields_message378910_s7_encode(double value)
+int8_t signed_bit_fields_message378910_s7_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -64ll, 63ll));
+    return (int8_t)((value < -64) ? -64 : ((value > 63) ? 63 : value));
 }
 
-double signed_bit_fields_message378910_s7_decode(int8_t value)
+int8_t signed_bit_fields_message378910_s7_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s7_is_in_range(int8_t value)
@@ -316,21 +303,19 @@ bool signed_bit_fields_message378910_s7_is_in_range(int8_t value)
     return ((value >= -64) && (value <= 63));
 }
 
-bool signed_bit_fields_message378910_s7_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s7_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -64) && (value <= 63));
 }
 
-int8_t signed_bit_fields_message378910_s8big_encode(double value)
+int8_t signed_bit_fields_message378910_s8big_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
+    return (int8_t)(value);
 }
 
-double signed_bit_fields_message378910_s8big_decode(int8_t value)
+int8_t signed_bit_fields_message378910_s8big_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s8big_is_in_range(int8_t value)
@@ -340,21 +325,21 @@ bool signed_bit_fields_message378910_s8big_is_in_range(int8_t value)
     return (true);
 }
 
-bool signed_bit_fields_message378910_s8big_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s8big_is_in_phys_range(int8_t value)
 {
     (void)value;
 
     return (true);
 }
 
-int16_t signed_bit_fields_message378910_s9_encode(double value)
+int16_t signed_bit_fields_message378910_s9_encode(int16_t value)
 {
-    return (int16_t)(cantools_signed_from_double(value, -256ll, 255ll));
+    return (int16_t)((value < -256) ? -256 : ((value > 255) ? 255 : value));
 }
 
-double signed_bit_fields_message378910_s9_decode(int16_t value)
+int16_t signed_bit_fields_message378910_s9_decode(int16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s9_is_in_range(int16_t value)
@@ -362,21 +347,19 @@ bool signed_bit_fields_message378910_s9_is_in_range(int16_t value)
     return ((value >= -256) && (value <= 255));
 }
 
-bool signed_bit_fields_message378910_s9_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s9_is_in_phys_range(int16_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -256) && (value <= 255));
 }
 
-int8_t signed_bit_fields_message378910_s8_encode(double value)
+int8_t signed_bit_fields_message378910_s8_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -128ll, 127ll));
+    return (int8_t)(value);
 }
 
-double signed_bit_fields_message378910_s8_decode(int8_t value)
+int8_t signed_bit_fields_message378910_s8_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s8_is_in_range(int8_t value)
@@ -386,21 +369,21 @@ bool signed_bit_fields_message378910_s8_is_in_range(int8_t value)
     return (true);
 }
 
-bool signed_bit_fields_message378910_s8_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s8_is_in_phys_range(int8_t value)
 {
     (void)value;
 
     return (true);
 }
 
-int8_t signed_bit_fields_message378910_s3big_encode(double value)
+int8_t signed_bit_fields_message378910_s3big_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -4ll, 3ll));
+    return (int8_t)((value < -4) ? -4 : ((value > 3) ? 3 : value));
 }
 
-double signed_bit_fields_message378910_s3big_decode(int8_t value)
+int8_t signed_bit_fields_message378910_s3big_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s3big_is_in_range(int8_t value)
@@ -408,21 +391,19 @@ bool signed_bit_fields_message378910_s3big_is_in_range(int8_t value)
     return ((value >= -4) && (value <= 3));
 }
 
-bool signed_bit_fields_message378910_s3big_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s3big_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -4) && (value <= 3));
 }
 
-int8_t signed_bit_fields_message378910_s3_encode(double value)
+int8_t signed_bit_fields_message378910_s3_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -4ll, 3ll));
+    return (int8_t)((value < -4) ? -4 : ((value > 3) ? 3 : value));
 }
 
-double signed_bit_fields_message378910_s3_decode(int8_t value)
+int8_t signed_bit_fields_message378910_s3_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s3_is_in_range(int8_t value)
@@ -430,21 +411,19 @@ bool signed_bit_fields_message378910_s3_is_in_range(int8_t value)
     return ((value >= -4) && (value <= 3));
 }
 
-bool signed_bit_fields_message378910_s3_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s3_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -4) && (value <= 3));
 }
 
-int16_t signed_bit_fields_message378910_s10big_encode(double value)
+int16_t signed_bit_fields_message378910_s10big_encode(int16_t value)
 {
-    return (int16_t)(cantools_signed_from_double(value, -512ll, 511ll));
+    return (int16_t)((value < -512) ? -512 : ((value > 511) ? 511 : value));
 }
 
-double signed_bit_fields_message378910_s10big_decode(int16_t value)
+int16_t signed_bit_fields_message378910_s10big_decode(int16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s10big_is_in_range(int16_t value)
@@ -452,21 +431,19 @@ bool signed_bit_fields_message378910_s10big_is_in_range(int16_t value)
     return ((value >= -512) && (value <= 511));
 }
 
-bool signed_bit_fields_message378910_s10big_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s10big_is_in_phys_range(int16_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -512) && (value <= 511));
 }
 
-int8_t signed_bit_fields_message378910_s7big_encode(double value)
+int8_t signed_bit_fields_message378910_s7big_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -64ll, 63ll));
+    return (int8_t)((value < -64) ? -64 : ((value > 63) ? 63 : value));
 }
 
-double signed_bit_fields_message378910_s7big_decode(int8_t value)
+int8_t signed_bit_fields_message378910_s7big_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message378910_s7big_is_in_range(int8_t value)
@@ -474,11 +451,9 @@ bool signed_bit_fields_message378910_s7big_is_in_range(int8_t value)
     return ((value >= -64) && (value <= 63));
 }
 
-bool signed_bit_fields_message378910_s7big_is_in_phys_range(double value)
+bool signed_bit_fields_message378910_s7big_is_in_phys_range(int8_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -64) && (value <= 63));
 }
 
 int signed_bit_fields_message63big_1_pack(
@@ -868,14 +843,14 @@ int signed_bit_fields_message32big_init(struct signed_bit_fields_message32big_t 
     return 0;
 }
 
-int32_t signed_bit_fields_message32big_s32big_encode(double value)
+int32_t signed_bit_fields_message32big_s32big_encode(int32_t value)
 {
-    return (int32_t)(cantools_signed_from_double(value, -2147483648ll, 2147483647ll));
+    return (int32_t)(value);
 }
 
-double signed_bit_fields_message32big_s32big_decode(int32_t value)
+int32_t signed_bit_fields_message32big_s32big_decode(int32_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message32big_s32big_is_in_range(int32_t value)
@@ -885,7 +860,7 @@ bool signed_bit_fields_message32big_s32big_is_in_range(int32_t value)
     return (true);
 }
 
-bool signed_bit_fields_message32big_s32big_is_in_phys_range(double value)
+bool signed_bit_fields_message32big_s32big_is_in_phys_range(int32_t value)
 {
     (void)value;
 
@@ -950,14 +925,14 @@ int signed_bit_fields_message33big_init(struct signed_bit_fields_message33big_t 
     return 0;
 }
 
-int64_t signed_bit_fields_message33big_s33big_encode(double value)
+int64_t signed_bit_fields_message33big_s33big_encode(int64_t value)
 {
-    return (int64_t)(cantools_signed_from_double(value, -4294967296ll, 4294967295ll));
+    return (int64_t)((value < -4294967296ll) ? -4294967296ll : ((value > 4294967295ll) ? 4294967295ll : value));
 }
 
-double signed_bit_fields_message33big_s33big_decode(int64_t value)
+int64_t signed_bit_fields_message33big_s33big_decode(int64_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message33big_s33big_is_in_range(int64_t value)
@@ -965,11 +940,9 @@ bool signed_bit_fields_message33big_s33big_is_in_range(int64_t value)
     return ((value >= -4294967296ll) && (value <= 4294967295ll));
 }
 
-bool signed_bit_fields_message33big_s33big_is_in_phys_range(double value)
+bool signed_bit_fields_message33big_s33big_is_in_phys_range(int64_t value)
 {
-    (void)value;
-
-    return (true);
+    return ((value >= -4294967296ll) && (value <= 4294967295ll));
 }
 
 int signed_bit_fields_message64big_pack(
@@ -1196,14 +1169,14 @@ int signed_bit_fields_message33_init(struct signed_bit_fields_message33_t *msg_p
     return 0;
 }
 
-int64_t signed_bit_fields_message33_s33_encode(double value)
+int64_t signed_bit_fields_message33_s33_encode(int64_t value)
 {
-    return (int64_t)(cantools_signed_from_double(value, -4294967296ll, 4294967295ll));
+    return (int64_t)((value < -4294967296ll) ? -4294967296ll : ((value > 4294967295ll) ? 4294967295ll : value));
 }
 
-double signed_bit_fields_message33_s33_decode(int64_t value)
+int64_t signed_bit_fields_message33_s33_decode(int64_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message33_s33_is_in_range(int64_t value)
@@ -1211,9 +1184,9 @@ bool signed_bit_fields_message33_s33_is_in_range(int64_t value)
     return ((value >= -4294967296ll) && (value <= 4294967295ll));
 }
 
-bool signed_bit_fields_message33_s33_is_in_phys_range(double value)
+bool signed_bit_fields_message33_s33_is_in_phys_range(int64_t value)
 {
-    return ((value >= -4294967296.0) && (value <= 4294967295.0));
+    return ((value >= -4294967296ll) && (value <= 4294967295ll));
 }
 
 int signed_bit_fields_message32_pack(
@@ -1267,14 +1240,14 @@ int signed_bit_fields_message32_init(struct signed_bit_fields_message32_t *msg_p
     return 0;
 }
 
-int32_t signed_bit_fields_message32_s32_encode(double value)
+int32_t signed_bit_fields_message32_s32_encode(int32_t value)
 {
-    return (int32_t)(cantools_signed_from_double(value, -2147483648ll, 2147483647ll));
+    return (int32_t)(value);
 }
 
-double signed_bit_fields_message32_s32_decode(int32_t value)
+int32_t signed_bit_fields_message32_s32_decode(int32_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool signed_bit_fields_message32_s32_is_in_range(int32_t value)
@@ -1284,7 +1257,7 @@ bool signed_bit_fields_message32_s32_is_in_range(int32_t value)
     return (true);
 }
 
-bool signed_bit_fields_message32_s32_is_in_phys_range(double value)
+bool signed_bit_fields_message32_s32_is_in_phys_range(int32_t value)
 {
     (void)value;
 

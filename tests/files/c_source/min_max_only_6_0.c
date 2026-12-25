@@ -97,32 +97,6 @@ static inline uint16_t unpack_right_shift_u16(
     return (uint16_t)((uint16_t)(value & mask) >> shift);
 }
 
-static uint64_t cantools_unsigned_from_double(double value, uint64_t max)
-{
-    if (value < 0) {
-        return 0;
-    }
-
-    if (value >= (double)max) {
-        return max;
-    }
-
-    return (uint64_t)value;
-}
-
-static int64_t cantools_signed_from_double(double value, int64_t min, int64_t max)
-{
-    if (value <= (double)min) {
-        return min;
-    }
-
-    if (value >= (double)max) {
-        return max;
-    }
-
-    return (int64_t)value;
-}
-
 int min_max_only_6_0_symbol1_pack(
     uint8_t *dst_p,
     const struct min_max_only_6_0_symbol1_t *src_p,
@@ -192,14 +166,14 @@ int min_max_only_6_0_symbol1_init(struct min_max_only_6_0_symbol1_t *msg_p)
     return 0;
 }
 
-uint8_t min_max_only_6_0_symbol1_signal1_encode(double value)
+uint8_t min_max_only_6_0_symbol1_signal1_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 255ull));
+    return (uint8_t)(value);
 }
 
-double min_max_only_6_0_symbol1_signal1_decode(uint8_t value)
+uint8_t min_max_only_6_0_symbol1_signal1_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool min_max_only_6_0_symbol1_signal1_is_in_range(uint8_t value)
@@ -207,19 +181,19 @@ bool min_max_only_6_0_symbol1_signal1_is_in_range(uint8_t value)
     return (value <= 254u);
 }
 
-bool min_max_only_6_0_symbol1_signal1_is_in_phys_range(double value)
+bool min_max_only_6_0_symbol1_signal1_is_in_phys_range(uint8_t value)
 {
-    return (value <= 254.0);
+    return (value <= 254u);
 }
 
-uint8_t min_max_only_6_0_symbol1_signal2_encode(double value)
+uint8_t min_max_only_6_0_symbol1_signal2_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 127ull));
+    return (uint8_t)((value > 127u) ? 127u : value);
 }
 
-double min_max_only_6_0_symbol1_signal2_decode(uint8_t value)
+uint8_t min_max_only_6_0_symbol1_signal2_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool min_max_only_6_0_symbol1_signal2_is_in_range(uint8_t value)
@@ -227,19 +201,19 @@ bool min_max_only_6_0_symbol1_signal2_is_in_range(uint8_t value)
     return ((value >= 5u) && (value <= 127u));
 }
 
-bool min_max_only_6_0_symbol1_signal2_is_in_phys_range(double value)
+bool min_max_only_6_0_symbol1_signal2_is_in_phys_range(uint8_t value)
 {
-    return (value >= 5.0);
+    return ((value >= 5u) && (value <= 127u));
 }
 
-int8_t min_max_only_6_0_symbol1_signal4_encode(double value)
+int8_t min_max_only_6_0_symbol1_signal4_encode(int8_t value)
 {
-    return (int8_t)(cantools_signed_from_double(value, -32ll, 31ll));
+    return (int8_t)((value < -32) ? -32 : ((value > 31) ? 31 : value));
 }
 
-double min_max_only_6_0_symbol1_signal4_decode(int8_t value)
+int8_t min_max_only_6_0_symbol1_signal4_decode(int8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool min_max_only_6_0_symbol1_signal4_is_in_range(int8_t value)
@@ -247,19 +221,19 @@ bool min_max_only_6_0_symbol1_signal4_is_in_range(int8_t value)
     return ((value >= -32) && (value <= 5));
 }
 
-bool min_max_only_6_0_symbol1_signal4_is_in_phys_range(double value)
+bool min_max_only_6_0_symbol1_signal4_is_in_phys_range(int8_t value)
 {
-    return (value <= 5.0);
+    return ((value >= -32) && (value <= 5));
 }
 
-int16_t min_max_only_6_0_symbol1_signal3_encode(double value)
+int16_t min_max_only_6_0_symbol1_signal3_encode(int16_t value)
 {
-    return (int16_t)(cantools_signed_from_double(value, -256ll, 255ll));
+    return (int16_t)((value < -256) ? -256 : ((value > 255) ? 255 : value));
 }
 
-double min_max_only_6_0_symbol1_signal3_decode(int16_t value)
+int16_t min_max_only_6_0_symbol1_signal3_decode(int16_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool min_max_only_6_0_symbol1_signal3_is_in_range(int16_t value)
@@ -267,7 +241,7 @@ bool min_max_only_6_0_symbol1_signal3_is_in_range(int16_t value)
     return ((value >= -2) && (value <= 255));
 }
 
-bool min_max_only_6_0_symbol1_signal3_is_in_phys_range(double value)
+bool min_max_only_6_0_symbol1_signal3_is_in_phys_range(int16_t value)
 {
-    return (value >= -2.0);
+    return ((value >= -2) && (value <= 255));
 }

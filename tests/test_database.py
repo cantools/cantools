@@ -2542,6 +2542,34 @@ BO_ 100 Msg: 2 Node
                     f"Message '{message_name}' has {count} multiplexer "
                     "signals, but only one can be written to SYM.")
 
+    def test_as_sym_string_unconditional_signal_in_multiplexed_message(self):
+        # Listing a signal under every known mux id is not equivalent to
+        # sending it unconditionally when an unknown mux id is received.
+        def database(**kwargs):
+            return cantools.database.Database(messages=[
+                Message(frame_id=0x10, name='Status', length=3, signals=[
+                    Signal('Mux', 0, 8, is_multiplexer=True),
+                    Signal('A', 8, 8, multiplexer_signal='Mux', multiplexer_ids=[1]),
+                    Signal('B', 8, 8, multiplexer_signal='Mux', multiplexer_ids=[2]),
+                    Signal('Counter', 16, 8, **kwargs),
+                ])
+            ])
+
+        frame = bytes([5, 0, 42])
+        db = database()
+        self.assertEqual(db.messages[0].decode(frame, allow_unknown_mux=True),
+                         {'Mux': 5, 'Counter': 42})
+        with self.assertRaisesRegex(ValueError, "Counter.*Status.*SYM"):
+            db.as_sym_string()
+
+        # A genuinely conditional signal shared by both blocks stays conditional.
+        db = database(multiplexer_signal='Mux', multiplexer_ids=[1, 2])
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+        self.assertEqual(reloaded.messages[0].decode(frame, allow_unknown_mux=True),
+                         {'Mux': 5})
+        self.assertEqual(reloaded.messages[0].get_signal_by_name('Counter').multiplexer_ids,
+                         [1, 2])
+
     def test_as_sym_string_float16(self):
         db = cantools.database.load_file('tests/files/dbc/floating_point_16.dbc')
 

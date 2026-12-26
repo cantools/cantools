@@ -467,6 +467,53 @@ IO_DEBUG(
                     self.assertIn(f'Gap: 16 {unit}', output)
                     self.assertIn('Speed: 32 km/h', output)
 
+    def test_decode_stdout_error_handlers(self):
+        """Undecodable bytes of the input are printed unchanged and
+        characters which the output encoding lacks are escaped, unless
+        the user has chosen another error handler.
+
+        """
+        dbc = (
+            'VERSION ""\n\nNS_ :\n\nBS_:\n\nBU_: N\n\n'
+            'BO_ 1 M: 8 N\n'
+            ' SG_ Gap : 0|16@1+ (1,0) [0|0] "µm" N\n')
+        frame = b'  vcan0  001   [8]  10 00 00 00 00 00 00 00'
+
+        # Python uses "surrogateescape" on Windows, in UTF-8 mode and in
+        # the C and POSIX locales.
+        datas = [
+            ('cp932', 'surrogateescape', b'\x81', b'\\xb5m'),
+            ('cp1252', 'surrogateescape', b'\x81', b'\xb5m'),
+            ('ascii', 'surrogateescape', b'\x81', b'\\xb5m'),
+            ('utf-8', 'surrogateescape', b'\x81', b'\xc2\xb5m'),
+            ('ascii', 'replace', b'?', b'?m'),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            infile = Path(tmpdir) / 'unit.dbc'
+            infile.write_text(dbc, encoding='utf-8')
+            argv = ['cantools', 'decode', '-e', 'utf-8', '-s', str(infile)]
+
+            for encoding, errors, comment, unit in datas:
+                with self.subTest(encoding=encoding, errors=errors):
+                    raw = io.BytesIO()
+                    stdin = io.TextIOWrapper(
+                        io.BytesIO(b'# \x81\n' + frame + b'\n'),
+                        encoding=encoding, errors=errors)
+                    stdout = io.TextIOWrapper(
+                        raw, encoding=encoding, errors=errors)
+
+                    with patch('sys.stdin', stdin), \
+                         patch('sys.stdout', stdout), \
+                         patch('sys.argv', argv):
+                        cantools._main()
+
+                    stdout.flush()
+                    self.assertEqual(
+                        raw.getvalue().splitlines(),
+                        [b'# ' + comment,
+                         frame + b' :: M(Gap: 16 ' + unit + b')'])
+
     def test_single_line_decode(self):
         argv = [
             'cantools',

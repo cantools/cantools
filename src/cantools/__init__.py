@@ -1,6 +1,7 @@
 __all__ = ["Error", "__author__", "__version__", "database", "j1939", "logreader", "tester"]
 
 import argparse
+import codecs
 import importlib
 import io
 import logging
@@ -72,6 +73,18 @@ def _load_subparser(subparser_name, subparsers):
                                  f'Command "{subparser_name}" is unavailable: "{e}"')
         result.add_subparser(subparsers)
 
+def _escape_unencodable(error):
+    """Codec error handler for stdout.
+
+    Bytes of stdin which could not be decoded are written back
+    unchanged ("surrogateescape"), any other character which the
+    encoding does not have is escaped ("backslashreplace")."""
+
+    try:
+        return codecs.lookup_error('surrogateescape')(error)
+    except UnicodeEncodeError:
+        return codecs.backslashreplace_errors(error)
+
 def _main():
     parser = argparse.ArgumentParser(
         prog='cantools',
@@ -109,8 +122,12 @@ def _main():
     # Units, comments and choices may contain characters which the
     # encoding of a redirected output does not have, e.g. the "µ" on a
     # Japanese Windows. Escape these instead of aborting half way.
-    if isinstance(sys.stdout, io.TextIOWrapper):
-        sys.stdout.reconfigure(errors='backslashreplace')
+    # "strict" and "surrogateescape" are Python's defaults, any other
+    # error handler was chosen by the user.
+    if (isinstance(sys.stdout, io.TextIOWrapper)
+        and sys.stdout.errors in ('strict', 'surrogateescape')):
+        codecs.register_error('cantools.escape', _escape_unencodable)
+        sys.stdout.reconfigure(errors='cantools.escape')
 
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)

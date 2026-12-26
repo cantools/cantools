@@ -1521,7 +1521,7 @@ class SystemLoader:
         # Type.
         is_signed, is_float = self._load_signal_type(i_signal)
 
-        metadata = self._load_system_signal(system_signal)
+        metadata = self._load_system_signal(i_signal, system_signal)
 
         # loading initial values is way too complicated, so it is the
         # job of a separate method
@@ -1757,19 +1757,14 @@ class SystemLoader:
         else:
             return 'little_endian'
 
-    def _load_system_signal_unit(
+    def _load_signal_unit(
         self,
-        system_signal: ElementTree.Element,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
         compu_method: ElementTree.Element | None,
     ) -> str | None:
-        res = self._get_child(system_signal,
-                              [
-                                  'PHYSICAL-PROPS',
-                                  'SW-DATA-DEF-PROPS-VARIANTS',
-                                  '&SW-DATA-DEF-PROPS-CONDITIONAL',
-                                  '&UNIT',
-                                  'DISPLAY-NAME'
-                              ])
+        res = self._get_signal_property(i_signal, system_signal,
+                                        ['&UNIT', 'DISPLAY-NAME'])
 
         if res is None and compu_method is not None:
             # try to go via the compu_method
@@ -1825,30 +1820,30 @@ class SystemLoader:
             factor = 1.0
             offset = 0.0
         else:
-            numerators = self._get_arxml_children(compu_rational_coeffs,
-                                                  ['&COMPU-NUMERATOR', '*&V'])
+            numerators = self._load_coefficients(compu_rational_coeffs,
+                                                 '&COMPU-NUMERATOR')
 
             if len(numerators) != 2:
                 raise ParseError(
                     f'Expected 2 numerator values for linear scaling, but '
                     f'got {len(numerators)}.')
 
-            denominators = self._get_arxml_children(compu_rational_coeffs,
-                                                    ['&COMPU-DENOMINATOR', '*&V'])
+            denominators = self._load_coefficients(compu_rational_coeffs,
+                                                   '&COMPU-DENOMINATOR')
 
             if len(denominators) != 1:
                 raise ParseError(
                     f'Expected 1 denominator value for linear scaling, but '
                     f'got {len(denominators)}.')
 
-            denominator = parse_number_string(denominators[0].text, True)
+            denominator = denominators[0]
 
             if denominator == 0:
                 raise ParseError(
                     'The denominator of a linear scaling must not be zero.')
 
-            factor = parse_number_string(numerators[1].text, True) / denominator
-            offset = parse_number_string(numerators[0].text, True) / denominator
+            factor = numerators[1] / denominator
+            offset = numerators[0] / denominator
 
         # load the domain interval of the scale
         lower_limit, upper_limit = self._load_scale_limits(compu_scale)
@@ -1874,24 +1869,24 @@ class SystemLoader:
 
         return minimum, maximum, factor, offset
 
+    def _load_coefficients(
+        self, compu_rational_coeffs: ElementTree.Element, location: str
+    ) -> list[int | float]:
+        # some tools write an empty element for a coefficient without a value
+        return [
+            parse_number_string(v.text, True)
+            for v in self._get_arxml_children(compu_rational_coeffs, [location, '*&V'])
+            if v.text and v.text.strip()
+        ]
+
     def _load_scale_limits(
         self, compu_scale: ElementTree.Element
     ) -> tuple[int | float | None, int | float | None]:
-        lower_limit_elem = \
-            self._get_child(compu_scale, 'LOWER-LIMIT')
-        upper_limit_elem = \
-            self._get_child(compu_scale, 'UPPER-LIMIT')
-
-        lower_limit = (
-            self._parse_scale_limit(lower_limit_elem.text)
-            if lower_limit_elem is not None
-            else None
-        )
-
-        upper_limit = (
-            self._parse_scale_limit(upper_limit_elem.text)
-            if upper_limit_elem is not None
-            else None
+        # an empty element does not specify a limit
+        lower_limit, upper_limit = (
+            self._parse_scale_limit(text) if text and text.strip() else None
+            for text in (self._get_text(compu_scale, 'LOWER-LIMIT'),
+                         self._get_text(compu_scale, 'UPPER-LIMIT'))
         )
 
         return lower_limit, upper_limit
@@ -1906,23 +1901,27 @@ class SystemLoader:
 
         return limit
 
-    def _load_system_signal(self, system_signal: ElementTree.Element | None) -> _SystemSignalInfo:
-        if system_signal is None:
-            return _SystemSignalInfo()
-
-        compu_method = self._get_compu_method(system_signal)
+    def _load_system_signal(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+    ) -> _SystemSignalInfo:
+        compu_method = self._get_compu_method(i_signal, system_signal)
 
         info = _SystemSignalInfo(
-            unit=self._load_system_signal_unit(system_signal, compu_method),
-            comments=self._load_comments(system_signal),
+            unit=self._load_signal_unit(i_signal, system_signal, compu_method),
+            comments=(None if system_signal is None
+                      else self._load_comments(system_signal)),
         )
         if compu_method is None:
             return info
 
-        category = self._get_text(compu_method, 'CATEGORY')
+        # some tools do not write the category. The mixed one covers the
+        # linear scales as well as the text tables.
+        category = (self._get_text(compu_method, 'CATEGORY')
+                    or 'SCALE_LINEAR_AND_TEXTTABLE')
         if category not in ('LINEAR', 'TEXTTABLE', 'SCALE_LINEAR_AND_TEXTTABLE'):
-            if category is not None:
-                LOGGER.debug('Compu method category %s is not yet implemented.', category)
+            LOGGER.debug('Compu method category %s is not yet implemented.', category)
             return info
 
         mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
@@ -1947,6 +1946,8 @@ class SystemLoader:
 
         if linear_scale is not None:
             info.minimum, info.maximum, info.factor, info.offset = self._load_linear_scale(linear_scale)
+        if mixed and not info.choices:
+            info.choices = None
         return info
 
     def _load_signal_type(self, i_signal: ElementTree.Element) -> tuple[bool, bool]:
@@ -2381,17 +2382,45 @@ class SystemLoader:
 
         return None
 
+    def _get_signal_property(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+        location: list[str],
+    ) -> ElementTree.Element | None:
+        """Get a data definition property of a signal.
+
+        The property can be part of the physical representation of the
+        system signal or of the network representation of the I-signal.
+        If both specify it, the physical representation is used.
+        """
+        for elem, props in ((system_signal, '&PHYSICAL-PROPS'),
+                            (i_signal, '&NETWORK-REPRESENTATION-PROPS')):
+            if elem is None:
+                continue
+
+            res = self._get_child(elem,
+                                  [
+                                      props,
+                                      'SW-DATA-DEF-PROPS-VARIANTS',
+                                      '&SW-DATA-DEF-PROPS-CONDITIONAL',
+                                      *location
+                                  ])
+            if res is not None:
+                return res
+
+        return None
+
     def _get_compu_method(
-        self, system_signal: ElementTree.Element
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
     ) -> ElementTree.Element | None:
         if self.autosar_version_newer(4):
-            return self._get_child(system_signal,
-                                   [
-                                  '&PHYSICAL-PROPS',
-                                  'SW-DATA-DEF-PROPS-VARIANTS',
-                                  '&SW-DATA-DEF-PROPS-CONDITIONAL',
-                                  '&COMPU-METHOD'
-                                   ])
+            return self._get_signal_property(i_signal, system_signal,
+                                             ['&COMPU-METHOD'])
+        elif system_signal is None:
+            return None
         else:
             return self._get_child(system_signal,
                                    [

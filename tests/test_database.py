@@ -920,6 +920,14 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
                                     encoded_message)
         self.assertEqual(decoded, decoded_message)
 
+    def test_encode_large_scaled_integer(self):
+        signal = Signal('Counter', 0, 64, conversion=BaseConversion.factory(scale=3))
+        message = Message(1, 'Count', 8, [signal])
+        raw = 2**60 + 1
+        encoded = message.encode({'Counter': raw * 3 + 1})
+        self.assertEqual(encoded, raw.to_bytes(8, 'little'))
+        self.assertEqual(message.decode(encoded), {'Counter': raw * 3})
+
     def test_encode_decode_no_scaling(self):
         """Encode and decode a message without scaling the signal values.
 

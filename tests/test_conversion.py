@@ -79,8 +79,20 @@ class TestConversions(unittest.TestCase):
         self.assertEqual(conversion.scaled_to_raw(10), 0)
         self.assertEqual(conversion.scaled_to_raw(12), 1)
         self.assertEqual(conversion.scaled_to_raw(14), 2)
+        self.assertEqual(conversion.scaled_to_raw(13.5), 2)
 
         self.assertEqual(str(conversion), "LinearIntegerConversion(scale=2, offset=10)")
+
+    def test_linear_integer_rounding(self):
+        # Above 2**53, a float cannot distinguish adjacent raw values.
+        even = 2**60 + 2
+        for scale in (4, -4):
+            conversion = LinearIntegerConversion(scale, offset=10)
+            center = conversion.raw_to_scaled(even)
+            for delta, expected in ((-3, -1), (-2, 0), (2, 0), (3, 1)):
+                with self.subTest(scale=scale, delta=delta):
+                    value = center + delta * (1 if scale > 0 else -1)
+                    self.assertEqual(conversion.scaled_to_raw(value), even + expected)
 
     def test_linear_conversion(self):
         conversion = LinearConversion(scale=1.5, offset=10, is_float=True)

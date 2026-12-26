@@ -9165,6 +9165,40 @@ BO_ 287 Message01: 1 Vector__XXX
         diff = "\n".join(map(str, expected_db._differences(dumped_db)))
         self.assertTrue(len(diff) == 0, diff)
 
+    def test_node_comment_setter(self):
+        node = cantools.database.Node('ECU1')
+        self.assertIsNone(node.comment)
+        self.assertIsNone(node.comments)
+
+        node.comment = 'Main ECU'
+        self.assertEqual(node.comment, 'Main ECU')
+        self.assertEqual(node.comments, {None: 'Main ECU'})
+        self.assertEqual(repr(node), "node('ECU1', 'Main ECU')")
+        self.assertFalse(hasattr(node, '_comment'))
+
+        db = cantools.database.Database(nodes=[node])
+        self.assertIn('CM_ BU_ ECU1 "Main ECU";', db.as_dbc_string())
+
+        # Overwrite existing multilingual comments.
+        multi = cantools.database.Node(
+            'ECU2', {'EN': 'English', 'DE': 'Deutsch'}
+        )
+        multi.comment = 'Updated'
+        self.assertEqual(multi.comment, 'Updated')
+        self.assertEqual(multi.comments, {None: 'Updated'})
+
+        # Empty string is preserved as a comment.
+        node.comment = ''
+        self.assertEqual(node.comment, '')
+        self.assertEqual(node.comments, {None: ''})
+
+        # Setting None clears the comment.
+        node.comment = None
+        self.assertIsNone(node.comment)
+        self.assertIsNone(node.comments)
+        self.assertEqual(repr(node), "node('ECU1', None)")
+        self.assertNotIn('CM_ BU_ ECU1', db.as_dbc_string())
+
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.
 logging.basicConfig(level=logging.WARNING)

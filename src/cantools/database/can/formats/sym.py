@@ -1108,6 +1108,15 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
             raise ValueError(f"Message '{message.name}' has {num_multiplexers} multiplexer "
                              "signals, but only one can be written to SYM.")
         for signal in message.signals:
+            # A signal repeated in every Mux block still disappears when
+            # decoding an unknown multiplexer id with allow_unknown_mux.
+            if (num_multiplexers and not signal.is_multiplexer
+                    and signal.multiplexer_signal is None):
+                raise ValueError(
+                    f"Unconditional signal '{signal.name}' in multiplexed "
+                    f"message '{message.name}' cannot be written to SYM "
+                    "without making it conditional.")
+
             # The types float and double have a fixed length, whatever
             # length is written next to them.
             if signal.is_float and signal.length not in (32, 64):
@@ -1139,18 +1148,12 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
                 raise ValueError(f'Expected {frame_id_range} messages with name {message_name} - given {num_messages_with_name}')
 
         if message.is_multiplexed():
-            non_multiplexed_signals = []
-            # Store all non-multiplexed signals first
-            for signal_tree_signal in message.signal_tree:
-                if not isinstance(signal_tree_signal, collections.abc.Mapping):
-                    non_multiplexed_signals.append(signal_tree_signal)
-
             for signal_tree_signal in message.signal_tree:
                 if isinstance(signal_tree_signal, collections.abc.Mapping):
                     signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
                     is_first_message = True
                     for multiplexer_id, signals_for_multiplexer in multiplexed_signals.items():
-                        message_dumps.append(_dump_message(message, [message.get_signal_by_name(s) for s in signals_for_multiplexer] + [message.get_signal_by_name(s) for s in non_multiplexed_signals], sym_signals,
+                        message_dumps.append(_dump_message(message, [message.get_signal_by_name(s) for s in signals_for_multiplexer], sym_signals,
                                                            min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, message.get_signal_by_name(signal_name)))
                         is_first_message = False
         else:

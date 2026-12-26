@@ -23,7 +23,7 @@ from .end_to_end_properties import AutosarEnd2EndProperties
 from .message_specifics import AutosarMessageSpecifics
 from .node_specifics import AutosarNodeSpecifics
 from .secoc_properties import AutosarSecOCProperties
-from .utils import parse_number_string
+from .utils import convert_opaque_start_position, parse_number_string
 
 LOGGER = logging.getLogger(__name__)
 
@@ -1565,7 +1565,14 @@ class SystemLoader:
     def _load_signal_start_position(
         self, i_signal_to_i_pdu_mapping: ElementTree.Element
     ) -> int:
-        return self._require_int(i_signal_to_i_pdu_mapping, 'START-POSITION')
+        start_position = \
+            self._require_int(i_signal_to_i_pdu_mapping, 'START-POSITION')
+
+        if self._get_text(i_signal_to_i_pdu_mapping,
+                          'PACKING-BYTE-ORDER') == 'OPAQUE':
+            return convert_opaque_start_position(start_position)
+
+        return start_position
 
     def _load_signal_length(
         self,

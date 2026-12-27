@@ -4813,6 +4813,29 @@ SG_MUL_VAL_ 100 B Inner 3-3;
                                    ('FloatValue', 1.5), ('EnumValue', 1)]:
                 self.assertEqual(db.dbc.attributes[name].value, expected)
 
+    @parameterized.expand([
+        ('version', r'VERSION "a \"b\""'),
+        ('enum_choice', r'BA_DEF_ BO_  "E" ENUM  "a \"b\"","c";'),
+        ('enum_default', r'BA_DEF_DEF_  "E" "a \"b\"";'),
+        ('string_default', r'BA_DEF_DEF_  "S" "a \"b\"";'),
+        ('relation_enum_choice', r'BA_DEF_REL_ BU_SG_REL_  "RE" ENUM  "a \"b\"","c";'),
+        ('relation_enum_default', r'BA_DEF_DEF_REL_ "RE" "a \"b\"";'),
+        ('relation_string_default', r'BA_DEF_DEF_REL_ "RS" "a \"b\"";'),
+    ])
+    def test_definition_escaping_dump(self, _, line):
+        db = cantools.database.load_file(
+            'tests/files/dbc/definition_escaping.dbc')
+        dumped = db.as_dbc_string()
+        self.assertIn(line, dumped.splitlines())
+
+        db = cantools.database.load_string(dumped, 'dbc')
+        self.assertEqual(db.version, 'a "b"')
+        for definitions, prefix in [(db.dbc.attribute_definitions, ''),
+                                    (db.dbc.relation_attribute_definitions, 'R')]:
+            self.assertEqual(definitions[prefix + 'E'].choices, ['a "b"', 'c'])
+            self.assertEqual(definitions[prefix + 'E'].default_value, 'a "b"')
+            self.assertEqual(definitions[prefix + 'S'].default_value, 'a "b"')
+
     def test_extended_id_dump(self):
         db = cantools.database.load_file('tests/files/dbc/test_extended_id_dump.dbc')
         dumped_db = cantools.database.load_string(db.as_dbc_string())

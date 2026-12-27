@@ -569,7 +569,7 @@ def make_names_unique(database: InternalDatabase, shorten_long_names: bool) -> I
 
 
 def _dump_version(database: InternalDatabase) -> str:
-    return '' if database.version is None else database.version
+    return '' if database.version is None else _escape_display_text(database.version)
 
 
 def _dump_nodes(database: InternalDatabase) -> list[str]:
@@ -886,7 +886,7 @@ def _dump_attribute_definitions(database: InternalDatabase) -> list[str]:
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{choice}"'
+            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
                                 for choice in definition.choices])
             attribute_definition_lines.append(
                 f'BA_DEF_ {get_kind(definition)} "{definition.name}" {definition.type_name}  {choices};')
@@ -910,7 +910,7 @@ def _dump_relation_attribute_definitions(database: InternalDatabase) -> list[str
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{choice}"'
+            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
                                 for choice in definition.choices])
             relation_attribute_definition_lines.append(
                 f'BA_DEF_REL_ {definition.kind}  "{definition.name}" {definition.type_name}  {choices};')
@@ -934,13 +934,15 @@ def _dump_attribute_definition_defaults(database: InternalDatabase) -> list[str]
 
     for definition in definitions.values():
         if definition.default_value is not None:
+            value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
+                value = _escape_display_text(str(value))
                 fmt = 'BA_DEF_DEF_  "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_  "{name}" {value};'
 
             attribute_definition_default_lines.append(fmt.format(name=definition.name,
-                                                                 value=definition.default_value))
+                                                                 value=value))
 
     return attribute_definition_default_lines
 
@@ -955,14 +957,16 @@ def _dump_relation_attribute_definition_defaults(database: InternalDatabase) -> 
 
     for definition in definitions.values():
         if definition.default_value is not None:
+            value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
+                value = _escape_display_text(str(value))
                 fmt = 'BA_DEF_DEF_REL_ "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_REL_ "{name}" {value};'
 
             relation_attribute_definition_default_lines.append(
                 fmt.format(name=definition.name,
-                           value=definition.default_value))
+                           value=value))
 
     return relation_attribute_definition_default_lines
 

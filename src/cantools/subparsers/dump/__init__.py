@@ -42,8 +42,7 @@ def _dump_can_message(message, with_comments=False, name_prefix='', WIDTH=None):
     if cycle_time is None:
         cycle_time = '-'
 
-    if len(message.senders) == 0:
-        message.senders.append('-')
+    senders = message.senders or ['-']
     receivers = sorted(message.receivers) or ['-']
 
     print()
@@ -64,7 +63,7 @@ def _dump_can_message(message, with_comments=False, name_prefix='', WIDTH=None):
         print(f'  Length:         {message.length} bytes')
 
     print(f'  Cycle time:     {cycle_time} ms')
-    print(f'  Senders:        {format_and(message.senders)}')
+    print(f'  Senders:        {format_and(senders)}')
     print(f'  Receivers:      {format_and(receivers)}')
     if message.is_container:
         print('  Possibly contained children:')

@@ -25,6 +25,7 @@ import cantools
 import cantools.database
 from cantools.database.can.c_source import generate
 from cantools.subparsers.__utils__ import format_container_message
+from cantools.subparsers.dump import _dump_can_message
 
 
 def with_fake_screen_width(screen_width):
@@ -1277,6 +1278,16 @@ BATTERY_VT(
             cantools._main()
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
+
+    def test_dump_preserves_senders(self):
+        message = cantools.database.Message(42, 'Diag', 8, [])
+        with patch('sys.stdout', StringIO()) as stdout:
+            _dump_can_message(message)
+            self.assertEqual(message.senders, [])
+            message.senders.extend(['Z', 'A'])
+            _dump_can_message(message)
+        self.assertIn('  Senders:        Z and A\n', stdout.getvalue())
+        self.assertEqual(message.senders, ['Z', 'A'])
 
     def test_dump_no_sender(self):
         argv = [

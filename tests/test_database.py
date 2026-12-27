@@ -820,6 +820,25 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
             db.encode_message("Message2",
                               decoded_message)
 
+    def test_encode_invalid_choice(self):
+        """Test that strings which are not in the value table of a signal
+        raise an EncodeError.
+
+        """
+
+        db = cantools.database.load_file('tests/files/dbc/motohawk.dbc')
+        data = {'Temperature': 250.1, 'AverageRadius': 3.2, 'Enable': 'Enabled'}
+
+        # AverageRadius does not have a value table.
+        for name, value in [('Enable', 'Enabeld'), ('AverageRadius', 'fast')]:
+            with self.subTest(signal=name):
+                with self.assertRaises(cantools.database.EncodeError) as cm:
+                    db.encode_message('ExampleMessage', {**data, name: value})
+
+                self.assertEqual(
+                    str(cm.exception),
+                    f'Invalid value specified for signal "{name}": "{value}"')
+
     def test_motohawk_decode_truncated(self):
         """Decoding truncated frames.
 

@@ -777,11 +777,11 @@ class Message:
 
             if isinstance(signal_value, (str, NamedSignalValue)):
                 # Check choices
-                signal_value_num = signal.conversion.choice_to_number(str(signal_value))
-
-                if signal_value_num is None:
+                try:
+                    signal.conversion.choice_to_number(str(signal_value))
+                except KeyError:
                     raise EncodeError(f'Invalid value specified for signal '
-                                      f'"{signal.name}": "{signal_value}"')
+                                      f'"{signal.name}": "{signal_value}"') from None
                 continue
 
             if not isinstance(signal_value, (int, float)):

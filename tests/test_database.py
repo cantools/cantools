@@ -8382,6 +8382,18 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
         self.assertEqual(signal_group.repetitions, 1)
         self.assertEqual(signal_group.signal_names, [])
 
+    def test_dbc_dump_signal_group_with_unknown_signal(self):
+        db = cantools.database.load_string(
+            'BO_ 1 Msg: 8 Vector__XXX\n'
+            ' SG_ Sig : 0|8@1+ (1,0) [0|0] "" Vector__XXX\n'
+            '\n'
+            'SIG_GROUP_ 1 Group 1 : Sig Missing;\n',
+            'dbc')
+
+        db = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+
+        self.assertEqual(db.messages[0].signal_groups[0].signal_names, ['Sig'])
+
     def test_dbc_issue_199_more_than_11_bits_standard_frame_id(self):
         filename = 'tests/files/dbc/issue_199.dbc'
 

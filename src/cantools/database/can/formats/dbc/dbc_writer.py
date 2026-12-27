@@ -536,8 +536,13 @@ def make_signal_names_unique(database: InternalDatabase, shorten_long_names: boo
 
         if shorten_long_names and message.signal_groups:
             for signal_group in message.signal_groups:
-                signal_group.signal_names = [converter.long_to_short[long_name]
-                                             for long_name in signal_group.signal_names]
+                # A group may name a signal the message does not have
+                # (any more). Drop it, as there is nothing to refer to.
+                signal_group.signal_names = [
+                    converter.long_to_short[long_name]
+                    for long_name in signal_group.signal_names
+                    if long_name in converter.long_to_short
+                ]
 
 
 def make_envvar_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:

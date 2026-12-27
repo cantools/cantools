@@ -816,7 +816,7 @@ class Message:
                     f'or equal to {signal.maximum} in message "{self.name}", '
                     f'but got {scaled_value}.')
 
-    def _encode(self, node: Codec, data: SignalMappingType, scaling: bool) -> tuple[int, int, list[Signal]]:
+    def _encode(self, node: Codec, data: SignalMappingType, scaling: bool) -> tuple[int, int]:
         encoded = encode_data(data,
                               node['signals'],
                               node['formats'],
@@ -824,7 +824,6 @@ class Message:
         padding_mask = node['formats'].padding_mask
         multiplexers = node['multiplexers']
 
-        all_signals = list(node['signals'])
         for signal in multiplexers:
             mux = self._get_mux_number(data, signal, scaling)
 
@@ -836,14 +835,13 @@ class Message:
                                   f'for multiplexer "{signal}" '
                                   f'but got {mux}') from None
 
-            mux_encoded, mux_padding_mask, mux_signals = \
+            mux_encoded, mux_padding_mask = \
                 self._encode(node, data, scaling)
-            all_signals.extend(mux_signals)
 
             encoded |= mux_encoded
             padding_mask &= mux_padding_mask
 
-        return encoded, padding_mask, all_signals
+        return encoded, padding_mask
 
     def _encode_container(self,
                           data: ContainerEncodeInputType,
@@ -981,9 +979,9 @@ class Message:
         if self._codecs is None:
             raise ValueError('Codec is not initialized.')
 
-        encoded, padding_mask, _ = self._encode(self._codecs,
-                                                cast('SignalMappingType', data),
-                                                scaling)
+        encoded, padding_mask = self._encode(self._codecs,
+                                             cast('SignalMappingType', data),
+                                             scaling)
 
         if padding:
             padding_pattern = int.from_bytes([self._unused_bit_pattern] * self._length, "big")

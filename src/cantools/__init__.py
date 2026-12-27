@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import pathlib
+import re
 import sys
 import types
 import warnings
@@ -73,6 +74,14 @@ def _load_subparser(subparser_name, subparsers):
                                  f'Command "{subparser_name}" is unavailable: "{e}"')
         result.add_subparser(subparsers)
 
+# If stdin uses the error handler "surrogateescape", a byte which cannot
+# be decoded (0x80 to 0xFF) is read as one of the characters U+DC80 to
+# U+DCFF. These are lone surrogates, normal text does not have them.
+#
+# This pattern matches either only such characters (group 1), or only
+# other ones.
+_SAME_KIND_RE = re.compile('([\udc80-\udcff]+)|[^\udc80-\udcff]+')
+
 def _escape_unencodable(error):
     """Codec error handler for stdout.
 
@@ -80,10 +89,27 @@ def _escape_unencodable(error):
     unchanged ("surrogateescape"), any other character which the
     encoding does not have is escaped ("backslashreplace")."""
 
-    try:
-        return codecs.lookup_error('surrogateescape')(error)
-    except UnicodeEncodeError:
-        return codecs.backslashreplace_errors(error)
+    # The codec reports a whole run of characters which it cannot encode
+    # at once. If the run contains both kinds of characters, e.g.
+    # "\udcfcµ", none of Python's handlers is right for all of it:
+    # "surrogateescape" fails because of the "µ", and "backslashreplace"
+    # would also escape the undecodable byte.
+    #
+    # So only handle the beginning of the run, up to the first character
+    # of the other kind. An error handler returns a replacement and the
+    # position where the codec shall continue. Python's handlers take
+    # this position from the end of the error, so give them an error
+    # which ends there. The codec then calls this function again for the
+    # rest of the run.
+    same_kind = _SAME_KIND_RE.match(error.object, error.start, error.end)
+    handler = 'surrogateescape' if same_kind.group(1) else 'backslashreplace'
+
+    return codecs.lookup_error(handler)(
+        UnicodeEncodeError(error.encoding,
+                           error.object,
+                           error.start,
+                           same_kind.end(),
+                           error.reason))
 
 def _main():
     parser = argparse.ArgumentParser(
@@ -124,10 +150,16 @@ def _main():
     # Japanese Windows. Escape these instead of aborting half way.
     # "strict" and "surrogateescape" are Python's defaults, any other
     # error handler was chosen by the user.
-    if (isinstance(sys.stdout, io.TextIOWrapper)
-        and sys.stdout.errors in ('strict', 'surrogateescape')):
-        codecs.register_error('cantools.escape', _escape_unencodable)
-        sys.stdout.reconfigure(errors='cantools.escape')
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        if sys.stdout.errors == 'strict':
+            sys.stdout.reconfigure(errors='backslashreplace')
+        elif sys.stdout.errors == 'surrogateescape':
+            # "decode" prints all lines of its input, and with
+            # "surrogateescape" undecodable bytes come out unchanged.
+            # "backslashreplace" would escape them. Use our own handler,
+            # which keeps these bytes and escapes everything else.
+            codecs.register_error('cantools.escape', _escape_unencodable)
+            sys.stdout.reconfigure(errors='cantools.escape')
 
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)

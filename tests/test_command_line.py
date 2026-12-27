@@ -1,3 +1,4 @@
+import codecs
 import functools
 import io
 import os
@@ -486,6 +487,7 @@ IO_DEBUG(
             ('cp1252', 'surrogateescape', b'\x81', b'\xb5m'),
             ('ascii', 'surrogateescape', b'\x81', b'\\xb5m'),
             ('utf-8', 'surrogateescape', b'\x81', b'\xc2\xb5m'),
+            ('ascii', 'strict', b'\\udc81', b'\\xb5m'),
             ('ascii', 'replace', b'?', b'?m'),
         ]
 
@@ -499,7 +501,7 @@ IO_DEBUG(
                     raw = io.BytesIO()
                     stdin = io.TextIOWrapper(
                         io.BytesIO(b'# \x81\n' + frame + b'\n'),
-                        encoding=encoding, errors=errors)
+                        encoding=encoding, errors='surrogateescape')
                     stdout = io.TextIOWrapper(
                         raw, encoding=encoding, errors=errors)
 
@@ -513,6 +515,25 @@ IO_DEBUG(
                         raw.getvalue().splitlines(),
                         [b'# ' + comment,
                          frame + b' :: M(Gap: 16 ' + unit + b')'])
+
+    def test_escape_unencodable(self):
+        """Undecodable bytes and characters which the output encoding
+        lacks can be next to each other.
+
+        """
+        codecs.register_error('cantools.test',
+                              cantools._escape_unencodable)
+
+        datas = [
+            ('\udc80µ', b'\x80\\xb5'),
+            ('µ\udcff', b'\\xb5\xff'),
+            ('a\udc81\udc82µ€\udc83b', b'a\x81\x82\\xb5\\u20ac\x83b'),
+        ]
+
+        for text, expected in datas:
+            with self.subTest(text=ascii(text)):
+                self.assertEqual(text.encode('ascii', 'cantools.test'),
+                                 expected)
 
     def test_single_line_decode(self):
         argv = [

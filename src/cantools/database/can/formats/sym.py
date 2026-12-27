@@ -594,6 +594,26 @@ def _load_message_signals_inner(message_tokens,
     ]
 
 
+def _mux_branch_tokens(message_tokens, message_section_tokens):
+    """The multiplexer branches of a message: the same-named sections
+    without an ID that directly follow it. A same-named section with
+    an ID is a separate message, even if it is multiplexed too, and
+    the branches after it belong to that message.
+
+    """
+    branches = []
+    following = False
+    for tokens in message_section_tokens:
+        if tokens is message_tokens:
+            following = True
+        elif following:
+            if tokens[1] != message_tokens[1] or 'ID' in tokens[3]:
+                break
+            branches.append(tokens)
+
+    return branches
+
+
 def _load_muxed_message_signals(message_tokens,
                                 message_section_tokens,
                                 signals,
@@ -641,21 +661,21 @@ def _load_muxed_message_signals(message_tokens,
                                           multiplexer_signal,
                                           multiplexer_ids)
 
-    for tokens in message_section_tokens:
-        if tokens[1] == message_tokens[1] and tokens != message_tokens:
-            try:
-                mux_tokens = tokens[3]['Mux'][0]
-            except KeyError:
-                raise ParseError(
-                    f"Missing Mux entry in a definition of the multiplexed "
-                    f"message '{tokens[1]}'.") from None
+    for tokens in _mux_branch_tokens(message_tokens,
+                                     message_section_tokens):
+        try:
+            mux_tokens = tokens[3]['Mux'][0]
+        except KeyError:
+            raise ParseError(
+                f"Missing Mux entry in a definition of the multiplexed "
+                f"message '{tokens[1]}'.") from None
 
-            multiplexer_ids = get_mutliplexer_ids(mux_tokens)
-            result += _load_message_signals_inner(tokens,
-                                                  signals,
-                                                  enums,
-                                                  multiplexer_signal,
-                                                  multiplexer_ids)
+        multiplexer_ids = get_mutliplexer_ids(mux_tokens)
+        result += _load_message_signals_inner(tokens,
+                                              signals,
+                                              enums,
+                                              multiplexer_signal,
+                                              multiplexer_ids)
 
     # The multiplexer signal is the first one and has no multiplexer ids.
     return [result[0], *merge_repeated_signals(result[1:])]
@@ -711,10 +731,9 @@ def _load_message_length(message_tokens, message_section_tokens):
 
     # Each section of a multiplexed message may state its own length, and
     # the message has to be long enough for the longest one.
-    for tokens in message_section_tokens:
-        if (tokens[1] == message_tokens[1]
-                and 'ID' not in tokens[3]
-                and 'Len' in tokens[3]):
+    for tokens in _mux_branch_tokens(message_tokens,
+                                     message_section_tokens):
+        if 'Len' in tokens[3]:
             length = max(length,
                          parse_int(tokens[3]['Len'][0][2],
                                    f"the length of message '{name}'"))
@@ -1099,31 +1118,6 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
             message_str += f'Sig="{sym_signals.name(signal)}" {_convert_start(signal.start, signal.byte_order)}\n'
     return message_str
 
-def _signal_definition(signal: Signal) -> tuple:
-    return (_get_signal_name(signal),
-            signal.start,
-            _dump_signal_type(signal),
-            _dump_signal_attributes(signal, ''),
-            tuple(sorted((signal.choices or {}).items(), key=lambda item: item[0])),
-            signal.is_multiplexer,
-            signal.multiplexer_signal,
-            tuple(signal.multiplexer_ids or []))
-
-def _same_message_definition(message: Message, other: Message) -> bool:
-    """True if writing only ``message`` with a frame id range covering
-    ``other`` would not change what loading the file back gives for
-    ``other``.
-
-    """
-    return (message.length == other.length
-            and message.is_extended_frame == other.is_extended_frame
-            and message.is_fd == other.is_fd
-            and message.cycle_time == other.cycle_time
-            and message.comment == other.comment
-            and message.senders == other.senders
-            and sorted(map(_signal_definition, message.signals))
-            == sorted(map(_signal_definition, other.signals)))
-
 def _dump_one_message(message: Message, sym_signals: _SymSignals,
                       min_frame_id: int, max_frame_id: int | None) -> list[str]:
     message_dumps = []
@@ -1147,6 +1141,26 @@ def _dump_one_message(message: Message, sym_signals: _SymSignals,
 
     return message_dumps
 
+def _message_section(message: Message) -> str:
+    if message.senders == [SEND_MESSAGE_SENDER]:
+        return '{SEND}'
+    elif message.senders == [RECEIVE_MESSAGE_SENDER]:
+        return '{RECEIVE}'
+    else:
+        return '{SENDRECEIVE}'
+
+def _same_message_definition(message: Message, other: Message,
+                             sym_signals: _SymSignals) -> bool:
+    """True if writing only ``message`` with a frame id range covering
+    ``other`` would not change what loading the file back gives for
+    ``other``: both render to the same SYM text (apart from the frame
+    id) in the same section.
+
+    """
+    return (_message_section(message) == _message_section(other)
+            and _dump_one_message(message, sym_signals, 0, None)
+            == _dump_one_message(other, sym_signals, 0, None))
+
 def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
     # The loader reads one Mux= signal per message, so independent or
     # nested multiplexers would load back as a different message.
@@ -1163,60 +1177,38 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
                                  f"{signal.length} bits floating point signal, which cannot "
                                  "be written to SYM.")
 
-    send_messages = []
-    receive_messages = []
-    send_receive_messages = []
+    sections: dict[str, list[str]] = {'{SEND}': [],
+                                      '{RECEIVE}': [],
+                                      '{SENDRECEIVE}': []}
     messages_with_name: Iterator[Message]
     for _message_name, messages_with_name in groupby(sorted(database.messages, key=lambda m: m.name), key=lambda m: m.name):
         # Cantools represents SYM CAN ID range with multiple messages - need to dedup multiple cantools messages
         # into a single message with a CAN ID range
-        messages_with_name_list = list(messages_with_name)
-        num_messages_with_name = len(messages_with_name_list)
-        if num_messages_with_name == 1:
-            message = messages_with_name_list[0]
-            min_frame_id = message.frame_id
-            max_frame_id = None
+        messages_with_name_list = sorted(messages_with_name,
+                                         key=lambda m: m.frame_id)
+        message = messages_with_name_list[0]
+        min_frame_id = message.frame_id
+        max_frame_id = messages_with_name_list[-1].frame_id
+        if (len(messages_with_name_list) > 1
+                and max_frame_id - min_frame_id + 1 == len(messages_with_name_list)
+                and all(_same_message_definition(message, other, sym_signals)
+                        for other in messages_with_name_list)):
+            entries = [(message, min_frame_id, max_frame_id)]
         else:
-            message = min(messages_with_name_list, key=lambda m: m.frame_id)
-            min_frame_id = message.frame_id
-            max_frame_id = max(messages_with_name_list, key=lambda m: m.frame_id).frame_id
-            frame_id_range = max_frame_id - min_frame_id + 1
-            if (frame_id_range != num_messages_with_name
-                    or not all(_same_message_definition(message, other)
-                               for other in messages_with_name_list)):
-                # An id range loads back as copies of the first message,
-                # so messages that share a name but not a definition (or
-                # whose ids are not consecutive) are written one by one
-                # instead of silently losing the differing ones.
-                for separate in sorted(messages_with_name_list,
-                                       key=lambda m: m.frame_id):
-                    separate_dumps = _dump_one_message(separate, sym_signals,
-                                                       separate.frame_id, None)
-                    if separate.senders == [SEND_MESSAGE_SENDER]:
-                        send_messages.extend(separate_dumps)
-                    elif separate.senders == [RECEIVE_MESSAGE_SENDER]:
-                        receive_messages.extend(separate_dumps)
-                    else:
-                        send_receive_messages.extend(separate_dumps)
-                continue
+            # An id range loads back as copies of the first message, so
+            # messages that share a name but not a definition (or whose
+            # ids are not consecutive) are written one by one instead of
+            # silently losing the differing ones.
+            entries = [(separate, separate.frame_id, None)
+                       for separate in messages_with_name_list]
 
-        message_dumps = _dump_one_message(message, sym_signals,
-                                          min_frame_id, max_frame_id)
-        if message.senders == [SEND_MESSAGE_SENDER]:
-            send_messages.extend(message_dumps)
-        elif message.senders == [RECEIVE_MESSAGE_SENDER]:
-            receive_messages.extend(message_dumps)
-        else:
-            send_receive_messages.extend(message_dumps)
+        for entry_message, entry_min, entry_max in entries:
+            sections[_message_section(entry_message)].extend(
+                _dump_one_message(entry_message, sym_signals,
+                                  entry_min, entry_max))
 
-    messages_dump = ''
-    if send_messages:
-        messages_dump += '{SEND}\n' + '\n'.join(send_messages) + '\n'
-    if receive_messages:
-        messages_dump += '{RECEIVE}\n' + '\n'.join(receive_messages) + '\n'
-    if send_receive_messages:
-        messages_dump += '{SENDRECEIVE}\n' + '\n'.join(send_receive_messages) + '\n'
-    return messages_dump
+    return ''.join(f'{section}\n' + '\n'.join(dumps) + '\n'
+                   for section, dumps in sections.items() if dumps)
 
 def dump_string(database: InternalDatabase, *, sort_signals:type_sort_signals=SORT_SIGNALS_DEFAULT) -> str:
     """Format given database in SYM file format.

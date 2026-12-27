@@ -2656,6 +2656,67 @@ BO_ 100 Msg: 2 Node
             messages=[message(0x10, 'A'), message(0x11, 'A')])
         self.assertIn('ID=010h-011h', db.as_sym_string())
 
+        # Differing senders, extended frame and FD also stay separate.
+        for kwargs in [{'senders': ['ECU']},
+                       {'is_extended_frame': True},
+                       {'is_fd': True}]:
+            messages = [Message(frame_id=0x10, name='Same', length=1,
+                                signals=[Signal(name='A', start=0, length=8)]),
+                        Message(frame_id=0x11, name='Same', length=1,
+                                signals=[Signal(name='A', start=0, length=8)],
+                                **kwargs)]
+            db = cantools.database.Database(messages=messages)
+            reloaded = cantools.database.load_string(db.as_sym_string(),
+                                                     'sym')
+            self.assertEqual(
+                sorted((m.frame_id, m.senders, m.is_extended_frame, m.is_fd)
+                       for m in reloaded.messages),
+                [(0x10, ['ECU', 'Peripherals'], False, False),
+                 (0x11,
+                  kwargs.get('senders', ['ECU', 'Peripherals']),
+                  kwargs.get('is_extended_frame', False),
+                  kwargs.get('is_fd', False))])
+
+        # Custom senders both land in {SENDRECEIVE}, so identical
+        # messages with different custom senders still use a range.
+        db = cantools.database.Database(messages=[
+            Message(frame_id=0x10, name='Same', length=1, senders=['NodeA'],
+                    signals=[Signal(name='A', start=0, length=8)]),
+            Message(frame_id=0x11, name='Same', length=1, senders=['NodeB'],
+                    signals=[Signal(name='A', start=0, length=8)])])
+        self.assertIn('ID=010h-011h', db.as_sym_string())
+
+    def test_as_sym_string_same_name_multiplexed_messages(self):
+        # A multiplexed message is written as several same-named
+        # sections, the branches without an ID. A same-named section
+        # with an ID is a separate message and must not be merged
+        # into the multiplexed one (or raise) on load.
+        def multiplexed(frame_id, signal_name):
+            return Message(
+                frame_id=frame_id, name='Same', length=2,
+                signals=[
+                    Signal(name='Mux', start=0, length=8,
+                           is_multiplexer=True),
+                    Signal(name=signal_name, start=8, length=8,
+                           multiplexer_ids=[0], multiplexer_signal='Mux'),
+                    Signal(name='B', start=8, length=8,
+                           multiplexer_ids=[1], multiplexer_signal='Mux')])
+
+        plain = Message(frame_id=0x11, name='Same', length=1,
+                        signals=[Signal(name='C', start=0, length=8)])
+
+        for messages in [[multiplexed(0x10, 'A'), plain],
+                         [multiplexed(0x10, 'A'), multiplexed(0x11, 'D')],
+                         [multiplexed(0x10, 'A'), multiplexed(0x12, 'A')]]:
+            db = cantools.database.Database(messages=messages)
+            reloaded = cantools.database.load_string(db.as_sym_string(),
+                                                     'sym')
+            self.assertEqual(
+                [(m.frame_id, [signal.name for signal in m.signals])
+                 for m in reloaded.messages],
+                [(m.frame_id, [signal.name for signal in m.signals])
+                 for m in messages])
+
     def test_as_sym_string_same_signal_name_in_several_messages(self):
         # {SIGNALS} holds one definition per name. Signals that share a
         # name but not a definition must keep their own, not the first one.

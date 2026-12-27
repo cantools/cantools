@@ -2601,6 +2601,43 @@ Var="Wheel\"R" signed 8,8
             "Signal 'Signal1' in message 'Message1' is a 16 bits floating point "
             "signal, which cannot be written to SYM.")
 
+    def test_as_sym_string_unconditional_signal_in_muxed_message(self):
+        # SYM cannot represent an unconditional signal alongside a
+        # multiplexer; it is repeated in every Mux= block and loads
+        # back as conditional. Writing still works (that is the
+        # standard PCAN representation), but it must warn instead of
+        # silently changing the meaning.
+        def db_with(plain_kwargs):
+            return cantools.database.Database(messages=[Message(
+                frame_id=0x10, name='M', length=3, strict=False,
+                signals=[
+                    Signal(name='mux', start=0, length=8,
+                           is_multiplexer=True),
+                    Signal(name='s1', start=8, length=8,
+                           multiplexer_signal='mux', multiplexer_ids=[1]),
+                    Signal(name='s2', start=8, length=8,
+                           multiplexer_signal='mux', multiplexer_ids=[2]),
+                    Signal(name='plain', start=16, length=8,
+                           **plain_kwargs),
+                ])])
+
+        db = db_with({})
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            sym_string = db.as_sym_string()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('plain', logs.output[0])
+        self.assertIn("'M'", logs.output[0])
+        # The export itself is unchanged and still loads.
+        reloaded = cantools.database.load_string(sym_string, 'sym')
+        self.assertEqual(reloaded.messages[0].name, 'M')
+
+        # A signal conditional on every written id is representable
+        # as-is and does not warn.
+        db = db_with({'multiplexer_signal': 'mux',
+                      'multiplexer_ids': [1, 2]})
+        with self.assertNoLogs('cantools', 'WARNING'):
+            db.as_sym_string()
+
     def test_as_sym_string_floats(self):
         # Floats of 32 and 64 bits are still written.
         db = cantools.database.load_file('tests/files/dbc/floating_point.dbc')

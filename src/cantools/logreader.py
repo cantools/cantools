@@ -16,9 +16,9 @@ CAN_ERR_FLAG = 0x20000000
 
 
 def _parse_candump_date(timestamp: str) -> datetime.datetime:
-    # candump -N prints nanoseconds, but datetime stores microseconds.
-    timestamp = re.sub(r'(\.\d{6})\d{1,3}\Z', r'\1', timestamp)
-    return datetime.datetime.strptime(timestamp, '%Y-%m-%d %H:%M:%S.%f')  # noqa: DTZ007
+    # candump -N may include nanoseconds, while datetime stores
+    # microseconds. fromisoformat() truncates any extra fractional digits.
+    return datetime.datetime.fromisoformat(timestamp)
 
 
 class TimestampFormat(enum.Enum):

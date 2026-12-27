@@ -8352,6 +8352,35 @@ BO_ 287 Message01: 1 Vector__XXX
         msg = Message(1, 'Diag', 1, [], receivers='RX')
         self.assertEqual(msg.receivers, {'RX'})
 
+    def test_dbc_message_receiver_name_collisions(self):
+        prefix = 'A' * 32
+        long_name = prefix + '_Long'
+        inherited = Message(1, 'Inherited', 1, [Signal('Data', 0, 8)],
+                            receivers=[prefix, long_name])
+        explicit = Message(2, 'Explicit', 1, [Signal('Data', 0, 8, receivers=['Sig-Rx'])],
+                           receivers=['Sig_Rx'])
+        db = cantools.database.Database(messages=[inherited, explicit],
+                                        nodes=[cantools.database.Node(long_name)])
+        reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(reloaded.get_message_by_name('Inherited').receivers, {prefix, long_name})
+        self.assertEqual(reloaded.get_message_by_name('Explicit').receivers, {'Sig_Rx'})
+        self.assertEqual(explicit.message_receivers, {'Sig_Rx'})
+
+    def test_dbc_message_receivers_export_fallback(self):
+        signals = [
+            Signal('Inherited', 0, 8),
+            Signal('Explicit', 8, 8, receivers=['SigRx']),
+        ]
+        msg = Message(0x10, 'Diag', 2, signals, receivers={'Msg-Rx', 'MsgRx2'})
+        db = cantools.database.Database(messages=[msg])
+
+        dbc_reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        dbc_msg = dbc_reloaded.get_message_by_name('Diag')
+        self.assertEqual(
+            dbc_msg.get_signal_by_name('Inherited').receivers, ['MsgRx2', 'Msg_Rx']
+        )
+        self.assertEqual(dbc_msg.get_signal_by_name('Explicit').receivers, ['SigRx'])
+
     def test_arxml_signal_less_message_receivers(self):
         xml = """<?xml version="1.0" encoding="utf-8"?>
 <AUTOSAR xmlns="http://autosar.org/schema/r4.0">

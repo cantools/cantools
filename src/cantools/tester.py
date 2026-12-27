@@ -1,5 +1,7 @@
 # The tester module.
 
+import logging
+import math
 import queue
 import time
 from collections import UserDict
@@ -11,6 +13,8 @@ from cantools.database.can.message import Message as MessageCls
 from cantools.database.can.message import SignalTreeType
 
 from .errors import Error
+
+LOGGER = logging.getLogger(__name__)
 
 
 class DecodedMessage:
@@ -101,10 +105,19 @@ class Listener(can.Listener):
         if not message.enabled:
             return
 
-        decoded = DecodedMessage(database_message.name,
-                                 database_message.decode(msg.data,
-                                                         message.decode_choices,
-                                                         message.scaling))
+        try:
+            signals = database_message.decode(msg.data,
+                                              message.decode_choices,
+                                              message.scaling)
+        except Error as e:
+            # An exception here would stop the notifier thread, after
+            # which no messages are received at all.
+            LOGGER.warning("Ignoring undecodable message '%s': %s",
+                           database_message.name,
+                           e)
+            return
+
+        decoded = DecodedMessage(database_message.name, signals)
 
         if self._on_message:
             self._on_message(decoded)
@@ -149,8 +162,7 @@ class Message(UserDict):
     def __setitem__(self, signal_name, value):
         if signal_name not in self._signal_names:
             raise KeyError(signal_name)
-        self.data[signal_name] = value
-        self._update_can_message()
+        self._set_signal_values({signal_name: value})
 
     def update(self, signals):
         s = dict(signals)
@@ -158,8 +170,19 @@ class Message(UserDict):
         if new_signal_names:
             raise KeyError(repr(new_signal_names))
 
-        self.data.update(s)
-        self._update_can_message()
+        self._set_signal_values(s)
+
+    def _set_signal_values(self, signals):
+        previous_values = self.data.copy()
+        self.data.update(signals)
+
+        try:
+            self._update_can_message()
+        except Exception:
+            # Keep the old values, as a value which cannot be encoded
+            # would make all later updates fail.
+            self.data = previous_values
+            raise
 
     def send(self, signals=None):
         if signals is not None:
@@ -235,7 +258,7 @@ class Message(UserDict):
             return message.signals
 
     def send_periodic_start(self):
-        if not self.enabled:
+        if not self.enabled or self._periodic_task is not None:
             return
 
         self._periodic_task = self._can_bus.send_periodic(
@@ -275,8 +298,6 @@ class Message(UserDict):
                 mplex_settings.update(m1)
 
         for signal in self.database.signals:
-            minimum = 0 if not signal.minimum else signal.minimum
-            maximum = 0 if not signal.maximum else signal.maximum
             initial = signal.initial if self.scaling else signal.raw_initial
             if initial is not None:
                 # Use the declared initial value in the encoder's units.
@@ -286,13 +307,53 @@ class Message(UserDict):
                 initial_sig_values[signal.name] = (
                     signal.conversion.raw_to_scaled(raw, decode_choices=False)
                     if self.scaling else raw)
-            elif minimum <= 0 <= maximum:
-                # use 0 if in allowed range
-                initial_sig_values[signal.name] = 0
             else:
-                # set at least some default value
-                initial_sig_values[signal.name] = minimum
+                initial_sig_values[signal.name] = self._default_signal_value(signal)
         return initial_sig_values
+
+    def _default_signal_value(self, signal):
+        """Get 0 if the signal can take it, otherwise its lowest value, or its
+        highest one if there is no lowest, in the encoder's units.
+
+        """
+
+        conversion = signal.conversion
+
+        if conversion.is_float:
+            raw_range = (-math.inf, math.inf)
+        elif signal.is_signed:
+            raw_range = (-(1 << (signal.length - 1)), (1 << (signal.length - 1)) - 1)
+        else:
+            raw_range = (0, (1 << signal.length) - 1)
+
+        # The declared range is scaled and may contain values which do
+        # not fit into the signal.
+        minimum, maximum = sorted(conversion.raw_to_scaled(raw, decode_choices=False)
+                                  for raw in raw_range)
+        if signal.minimum is not None:
+            minimum = max(minimum, signal.minimum)
+        if signal.maximum is not None:
+            maximum = min(maximum, signal.maximum)
+
+        # Compare like the encoder does.
+        tolerance = abs(conversion.scale) * 1e-6
+        zero = 0 if self.scaling else conversion.raw_to_scaled(0, decode_choices=False)
+
+        if minimum - tolerance <= zero <= maximum + tolerance:
+            return 0
+
+        if math.isinf(minimum):
+            # A floating point signal which only has a (negative) maximum.
+            minimum = maximum
+
+        if self.scaling:
+            return minimum
+
+        raw = conversion.scaled_to_raw(minimum)
+        if conversion.raw_to_scaled(raw, decode_choices=False) < minimum - tolerance:
+            # The minimum is between two raw values, take the upper one.
+            raw += 1 if conversion.scale > 0 else -1
+        return raw
 
 
 class Tester:
@@ -425,7 +486,7 @@ class Tester:
 
     def enable(self, message_name):
         """Enable given message `message_name` and start sending it if its
-        periodic and the tester is running.
+        periodic, not sent by the DUT and the tester is running.
 
         >>> tester.enable('PeriodicMessage1')
 
@@ -433,6 +494,9 @@ class Tester:
 
         message = self._messages[message_name]
         message.enabled = True
+
+        if self._dut_name and self._dut_name in message.database.senders:
+            return
 
         if self._is_running and message.periodic:
             message.send_periodic_start()

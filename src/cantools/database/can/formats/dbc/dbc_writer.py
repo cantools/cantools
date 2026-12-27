@@ -99,6 +99,7 @@ FLOAT_SIGNAL_TYPES = [
 ]
 
 FLOAT_LENGTH_TO_SIGNAL_TYPE = {
+    16: SIGNAL_TYPE_FLOAT,
     32: SIGNAL_TYPE_FLOAT,
     64: SIGNAL_TYPE_DOUBLE
 }
@@ -526,6 +527,13 @@ def make_signal_names_unique(database: InternalDatabase, shorten_long_names: boo
                 get_long_signal_name_attribute_definition(database))
             signal.name = short_name
 
+        if shorten_long_names:
+            for signal in message.signals:
+                if signal.multiplexer_signal is not None:
+                    signal.multiplexer_signal = converter.long_to_short.get(
+                        signal.multiplexer_signal,
+                        signal.multiplexer_signal)
+
         if shorten_long_names and message.signal_groups:
             for signal_group in message.signal_groups:
                 signal_group.signal_names = [converter.long_to_short[long_name]
@@ -568,7 +576,7 @@ def make_names_unique(database: InternalDatabase, shorten_long_names: bool) -> I
 
 
 def _dump_version(database: InternalDatabase) -> str:
-    return '' if database.version is None else database.version
+    return '' if database.version is None else _escape_display_text(database.version)
 
 
 def _dump_nodes(database: InternalDatabase) -> list[str]:
@@ -885,7 +893,7 @@ def _dump_attribute_definitions(database: InternalDatabase) -> list[str]:
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{choice}"'
+            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
                                 for choice in definition.choices])
             attribute_definition_lines.append(
                 f'BA_DEF_ {get_kind(definition)} "{definition.name}" {definition.type_name}  {choices};')
@@ -909,7 +917,7 @@ def _dump_relation_attribute_definitions(database: InternalDatabase) -> list[str
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{choice}"'
+            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
                                 for choice in definition.choices])
             relation_attribute_definition_lines.append(
                 f'BA_DEF_REL_ {definition.kind}  "{definition.name}" {definition.type_name}  {choices};')
@@ -933,13 +941,15 @@ def _dump_attribute_definition_defaults(database: InternalDatabase) -> list[str]
 
     for definition in definitions.values():
         if definition.default_value is not None:
+            value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
+                value = _escape_display_text(str(value))
                 fmt = 'BA_DEF_DEF_  "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_  "{name}" {value};'
 
             attribute_definition_default_lines.append(fmt.format(name=definition.name,
-                                                                 value=definition.default_value))
+                                                                 value=value))
 
     return attribute_definition_default_lines
 
@@ -954,14 +964,16 @@ def _dump_relation_attribute_definition_defaults(database: InternalDatabase) -> 
 
     for definition in definitions.values():
         if definition.default_value is not None:
+            value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
+                value = _escape_display_text(str(value))
                 fmt = 'BA_DEF_DEF_REL_ "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_REL_ "{name}" {value};'
 
             relation_attribute_definition_default_lines.append(
                 fmt.format(name=definition.name,
-                           value=definition.default_value))
+                           value=value))
 
     return relation_attribute_definition_default_lines
 

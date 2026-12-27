@@ -1,3 +1,4 @@
+from ..typechecking import Comments
 
 
 class NamedSignalValue:
@@ -12,7 +13,7 @@ class NamedSignalValue:
         self,
         value: int,
         name: str,
-        comments: dict[str, str] | None = None,
+        comments: Comments | None = None,
     ) -> None:
         #: The text intended for human consumption which the specified integer
         #: is mapped to.
@@ -24,11 +25,12 @@ class NamedSignalValue:
         self._comments = comments or {}
 
     @property
-    def comments(self) -> dict[str, str]:
+    def comments(self) -> Comments:
         """The descriptions of the named value
 
         This is a dictionary containing the descriptions in multiple
-        languages. The dictionary is indexed by the language.
+        languages. The dictionary is indexed by the language, or None
+        for descriptions without a language tag.
 
         Example:
 

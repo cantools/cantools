@@ -147,15 +147,13 @@ bool motohawk_example_message_enable_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool motohawk_example_message_enable_is_in_phys_range(double value);
+bool motohawk_example_message_enable_is_in_phys_range(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.

@@ -136,6 +136,10 @@ class TimestampParser:
         self.first_timestamp = None
         self.args = args
 
+    def use_line_numbers(self):
+        self.use_timestamp = False
+        self.init_start_stop(None)
+
     def init_start_stop(self, x0):
         if self.use_timestamp and self.relative:
             parse = self.parse_user_input_relative_time
@@ -292,6 +296,17 @@ class TimestampParser:
         else:
             return linenumber
 
+    def is_ignored_line(self, linenumber):
+        '''
+        Whether --start or --stop exclude a line which could not be parsed.
+        This is unknown if timestamps are used.
+        '''
+        if self.use_timestamp is not False:
+            return False
+
+        return ((self.args.start is not None and linenumber < self.args.start)
+                or (self.args.stop is not None and linenumber > self.args.stop))
+
     def parse_absolute_timestamp(self, timestamp):
         return _parse_candump_date(timestamp)
 
@@ -348,11 +363,9 @@ def _do_decode(args):
                                strict=not args.no_strict)
     re_format = None
     timestamp_parser = TimestampParser(args)
-    if args.show_invalid_syntax:
-        # we cannot use a timestamp if we have failed to parse the line
-        timestamp_parser.use_timestamp = False
-    if args.line_numbers:
-        timestamp_parser.use_timestamp = False
+    # we cannot use a timestamp if we have failed to parse the line
+    if args.line_numbers or args.show_invalid_syntax:
+        timestamp_parser.use_line_numbers()
 
     if args.style is not None:
         plt.style.use(args.style)
@@ -397,10 +410,12 @@ def _do_decode(args):
                 # Error frames carry no signals. Skip them, as logreader does.
                 line_number += 1
                 continue
-            plotter.add_msg(timestamp, frame_id, data)
+            # candump prints extended frame ids with more than three digits
+            is_extended_frame = len(mo.group('frameid')) > 3
+            plotter.add_msg(timestamp, frame_id, data, is_extended_frame)
         elif RE_DECODE.match(line):
             continue
-        else:
+        elif not timestamp_parser.is_ignored_line(line_number):
             plotter.failed_to_parse_line(line_number, line)
 
         line_number += 1
@@ -436,9 +451,20 @@ class Plotter:
 
     # ------- while reading data -------
 
-    def add_msg(self, timestamp, frame_id, data):
+    def get_message(self, frame_id, is_extended_frame):
+        if is_extended_frame:
+            try:
+                return self.dbase.get_message_by_frame_id(
+                    frame_id, force_extended_id=True)
+            except KeyError:
+                # also accept standard frame ids which are padded with zeros
+                pass
+
+        return self.dbase.get_message_by_frame_id(frame_id)
+
+    def add_msg(self, timestamp, frame_id, data, is_extended_frame):
         try:
-            message = self.dbase.get_message_by_frame_id(frame_id)
+            message = self.get_message(frame_id, is_extended_frame)
         except KeyError:
             if self.show_unknown_frames:
                 self.x_unknown_frames.append(timestamp)

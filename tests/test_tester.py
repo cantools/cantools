@@ -81,7 +81,7 @@ class CanToolsTesterTest(unittest.TestCase):
 
         # Periodic messages should not be sent before start().
         with self.assertRaises(Empty):
-            can_bus.wait_for_send_periodic(timeout=0.5)
+            can_bus.wait_for_send_periodic(timeout=0.05)
 
         tester.start()
 
@@ -114,6 +114,34 @@ class CanToolsTesterTest(unittest.TestCase):
         self.assertEqual(tester.messages['Message2'],
                          {'Signal1': 1, 'Signal2': 3, 'Signal3': 7})
 
+    def test_rejected_value_is_not_stored(self):
+        """Test that a value which cannot be encoded does not replace the old
+        one, so that other signals can still be modified afterwards.
+
+        """
+
+        signals = [
+            Signal('Limited', 0, 8, minimum=0, maximum=10),
+            Signal('Other', 8, 8)
+        ]
+        database = cantools.database.can.Database(
+            [Message(0x1, 'Message', 2, signals)])
+        can_bus = CanBus()
+        tester = cantools.tester.Tester(None, database, can_bus)
+        message = tester.messages['Message']
+
+        with self.assertRaises(cantools.database.EncodeError):
+            message['Limited'] = 11
+
+        with self.assertRaises(cantools.database.EncodeError):
+            message.update({'Limited': 11, 'Other': 1})
+
+        self.assertEqual(message, {'Limited': 0, 'Other': 0})
+
+        message['Other'] = 2
+        message.send()
+        self.assertEqual(can_bus.wait_for_send().data, b'\x00\x02')
+
     def test_enable_disable(self):
         """Test enable and disable functionality for a periodic message.
 
@@ -126,7 +154,7 @@ class CanToolsTesterTest(unittest.TestCase):
         tester.start()
 
         with self.assertRaises(Empty):
-            can_bus.wait_for_send_periodic(timeout=0.5)
+            can_bus.wait_for_send_periodic(timeout=0.05)
 
         tester.enable('PeriodicMessage1')
 
@@ -137,6 +165,44 @@ class CanToolsTesterTest(unittest.TestCase):
 
         tester.disable('PeriodicMessage1')
         can_bus.wait_for_periodic_stop()
+
+        tester.stop()
+
+    def test_enable_does_not_send_dut_message(self):
+        """Test that enabling a message which is sent by the DUT does not make
+        the tester send it.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        tester.start()
+        tester.disable('PeriodicMessage1')
+        tester.enable('PeriodicMessage1')
+
+        with self.assertRaises(Empty):
+            can_bus.wait_for_send_periodic(timeout=0.05)
+
+        tester.stop()
+
+    def test_start_periodic_message_twice(self):
+        """Test that a periodic message that is already being sent is not
+        started again.
+
+        """
+
+        tester, can_bus = setup_tester('Node2')
+
+        tester.start()
+        tester.enable('PeriodicMessage1')
+        tester.start()
+        self.assertEqual(can_bus._periodic_queue.qsize(), 1)
+
+        tester.stop()
+        self.assertEqual(can_bus._periodic_stop_queue.qsize(), 1)
+
+        tester.start()
+        self.assertEqual(can_bus._periodic_queue.qsize(), 2)
 
         tester.stop()
 
@@ -166,19 +232,21 @@ class CanToolsTesterTest(unittest.TestCase):
         self.assertEqual(message, {'Signal1': 2, 'Signal2': 3})
 
         # Expect Message1 with timeout.
-        message = tester.expect('Message1', timeout=0.5)
+        message = tester.expect('Message1', timeout=0.05)
         self.assertIsNone(message)
 
         # Expect with timeout, with Message2 discarded when expecting Message1.
         can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x00\x00\x00'))
-        message = tester.expect('Message1', timeout=0.5)
+        message = tester.expect('Message1', timeout=0.05)
         self.assertIsNone(message)
         message = tester.expect('Message2', timeout=0.0)
         self.assertIsNone(message)
 
         # Expect with timeout 0.0 with wrong message in queue.
         can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x00\x00\x00'))
-        time.sleep(0.1)
+        deadline = time.monotonic() + 2
+        while tester._input_queue.qsize() < 1 and time.monotonic() < deadline:
+            time.sleep(0.001)
         message = tester.expect('Message1', timeout=0.0)
         self.assertIsNone(message)
 
@@ -211,7 +279,9 @@ class CanToolsTesterTest(unittest.TestCase):
 
         can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00\x00'))
         can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x00\x00\x00'))
-        time.sleep(0.1)
+        deadline = time.monotonic() + 2
+        while tester._input_queue.qsize() < 2 and time.monotonic() < deadline:
+            time.sleep(0.001)
         self.assertIsNone(tester.flush_input())
         message = tester.expect('Message1', timeout=0.0)
         self.assertIsNone(message)
@@ -382,6 +452,24 @@ class CanToolsTesterTest(unittest.TestCase):
         tester.stop()
 
 
+class UndecodableFrameTest(unittest.TestCase):
+
+    def test_reception_continues(self):
+        """Test that a frame which cannot be decoded is ignored, and that
+        later frames are still received.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        # Too short.
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00\x01'))
+
+        self.assertEqual(tester.expect('Message1', timeout=2),
+                         {'Signal1': 0, 'Signal2': 1})
+
+
 class InitialValuesTest(unittest.TestCase):
 
     def make_message(self, signal, scaling, decode_choices=False):
@@ -460,6 +548,57 @@ class InitialValuesTest(unittest.TestCase):
         self.assertEqual(message['s'], expected)
         message.send()
         self.assertEqual(bytes(bus.wait_for_send().data), bytes([expected]))
+
+    @parameterized.expand([
+        # name, length, signed, scale, offset, minimum, maximum,
+        # scaled value, raw value without scaling
+        ('zero', 8, False, 1, 0, None, None, 0, 0),
+        ('zero_in_range', 8, False, 1, -40, -40, 215, 0, 0),
+        # 0 does not fit into the signal
+        ('offset', 7, False, 1, 1, 0, 128, 1, 0),
+        ('offset_no_range', 8, False, 1, 1985, None, None, 1985, 0),
+        ('offset_minimum', 8, False, 1, 1985, 1990, 2235, 1990, 5),
+        ('offset_signed', 8, True, 1, -128, -128, 127, -128, 0),
+        ('negative_scale', 8, False, -1, 300, None, None, 45, 0),
+        # 0 is out of range, or raw 0 is
+        ('minimum', 8, False, 0.5, 0, 10, 100, 10, 20),
+        ('minimum_between_raws', 8, False, 0.5, 0, 10.2, 100, 10.2, 21),
+        ('negative_scale_minimum', 8, False, -0.5, 100, 10.2, 60, 10.2, 179),
+        ('raw_zero_out_of_range', 8, False, 1, -40, -20, 100, 0, 20),
+        ('maximum', 8, True, 2, 0, None, -10, -256, -128),
+    ])
+    def test_missing_initial_can_be_encoded(self, name, length, signed, scale, offset,
+                                            minimum, maximum, scaled, raw):
+        signal = Signal(
+            's', 0, length, is_signed=signed, minimum=minimum, maximum=maximum,
+            conversion=BaseConversion.factory(scale=scale, offset=offset))
+        database = Message(0x123, 'Initial', 1, [signal])
+
+        for scaling, expected in [(True, scaled), (False, raw)]:
+            message = cantools.tester.Message(
+                database, CanBus(), [], Queue(), False, scaling, False)
+            self.assertEqual(message['s'], expected, name)
+
+    def test_missing_float_initial(self):
+        for minimum, maximum, scaled, raw in [
+            (None, 100, 0, 0), (-1.5, 100, 0, 0), (3, 100, 3, 1), (-20, -10, -20, -10.5),
+            # without a minimum, the lowest value is minus infinity
+            (None, -10, -10, -5.5)]:
+            signal = Signal(
+                's', 0, 32, minimum=minimum, maximum=maximum,
+                conversion=BaseConversion.factory(scale=2, offset=1, is_float=True))
+            self.assertEqual(self.make_message(signal, scaling=True)[0]['s'], scaled)
+            self.assertEqual(self.make_message(signal, scaling=False)[0]['s'], raw)
+
+    def test_vehicle(self):
+        database = cantools.database.load_file('tests/files/dbc/vehicle.dbc')
+
+        for scaling in (False, True):
+            tester = cantools.tester.Tester(
+                'UnusedNode', database, CanBus(), scaling=scaling)
+            message = tester.messages['RT_SB_Trigger_Timestamp']
+            self.assertEqual(message['Trigger_Number'], 1 if scaling else 0)
+            tester.stop()
 
     @parameterized.expand([
         (str(scaling) + str(factor) + str(offset), scaling, factor, offset)

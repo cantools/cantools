@@ -434,7 +434,7 @@ SIGNAL_DECLARATION_ENCODE_FMT = '''\
  *
  * @return Encoded signal.
  */
-{type_name} {database_name}_{message_name}_{signal_name}_encode({floating_point_type} value);
+{type_name} {database_name}_{message_name}_{signal_name}_encode({physical_type} value);
 
 '''
 
@@ -446,7 +446,7 @@ SIGNAL_DECLARATION_DECODE_FMT = '''\
  *
  * @return Decoded signal.
  */
-{floating_point_type} {database_name}_{message_name}_{signal_name}_decode({type_name} value);
+{physical_type} {database_name}_{message_name}_{signal_name}_decode({type_name} value);
 
 '''
 
@@ -461,20 +461,23 @@ SIGNAL_DECLARATION_IS_IN_RANGE_FMT = '''\
 bool {database_name}_{message_name}_{signal_name}_is_in_range({type_name} value);
 '''
 
+FLOATING_POINT_RANGE_NOTE = '''\
+ * Use this BEFORE calling _encode() to avoid silent integer overflow:
+ *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
+ *   is_in_phys_range(-1.0) correctly returns false.'''
+
 SIGNAL_DECLARATION_IS_IN_PHYS_RANGE_FMT = '''\
 
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+{range_note}
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool {database_name}_{message_name}_{signal_name}_is_in_phys_range({floating_point_type} value);
+bool {database_name}_{message_name}_{signal_name}_is_in_phys_range({physical_type} value);
 '''
 
 MESSAGE_DECLARATION_INIT_FMT = '''\
@@ -539,6 +542,86 @@ static inline {var_type} unpack_right_shift_u{length}(
 }}
 '''
 
+PACK_HELPER_FLOAT16 = '''\
+static inline uint16_t pack_float16(float value)
+{
+    uint32_t bits;
+    uint32_t mantissa;
+    uint32_t shift;
+    uint32_t rest;
+    uint32_t half;
+    uint16_t sign;
+
+    memcpy(&bits, &value, sizeof(bits));
+    sign = (uint16_t)((bits >> 16) & 0x8000u);
+    bits &= 0x7fffffffu;
+
+    if (bits > 0x7f800000u) {
+        /* Not a number. Keep the payload, but not as infinity. */
+        bits = (bits >> 13) & 0x3ffu;
+        bits |= (bits != 0u) ? 0x7c00u : 0x7c01u;
+    } else if (bits >= 0x477ff000u) {
+        /* Infinity, or too large. */
+        bits = 0x7c00u;
+    } else if (bits >= 0x38800000u) {
+        /* Normal. Round to nearest, ties to even. */
+        bits += 0xfffu + ((bits >> 13) & 1u);
+        bits = (bits >> 13) - 0x1c000u;
+    } else if (bits > 0x33000000u) {
+        /* Subnormal, or the smallest normal after rounding. Round to
+           nearest, ties to even. */
+        mantissa = (bits & 0x7fffffu) | 0x800000u;
+        shift = 126u - (bits >> 23);
+        rest = mantissa & ((1u << shift) - 1u);
+        half = 1u << (shift - 1u);
+        bits = mantissa >> shift;
+
+        if ((rest > half) || ((rest == half) && ((bits & 1u) != 0u))) {
+            bits++;
+        }
+    } else {
+        /* Zero, or too small. */
+        bits = 0u;
+    }
+
+    return (uint16_t)(sign | bits);
+}
+'''
+
+UNPACK_HELPER_FLOAT16 = '''\
+static inline float unpack_float16(uint16_t value)
+{
+    uint32_t bits;
+    uint32_t exponent;
+    float result;
+
+    bits = (uint32_t)(value & 0x7fffu) << 13;
+
+    if (bits >= 0x0f800000u) {
+        /* Infinity or not a number. */
+        bits += 0x70000000u;
+    } else if (bits >= 0x00800000u) {
+        /* Normal. */
+        bits += 0x38000000u;
+    } else if (bits != 0u) {
+        /* Subnormal. Normalize the mantissa. */
+        exponent = 113u;
+
+        while ((bits & 0x00800000u) == 0u) {
+            bits <<= 1;
+            exponent--;
+        }
+
+        bits = (exponent << 23) | (bits & 0x007fffffu);
+    }
+
+    bits |= (uint32_t)(value & 0x8000u) << 16;
+    memcpy(&result, &bits, sizeof(result));
+
+    return result;
+}
+'''
+
 DEFINITION_PACK_FMT = '''\
 int {database_name}_{message_name}_pack(
     uint8_t *dst_p,
@@ -576,7 +659,7 @@ int {database_name}_{message_name}_unpack(
 '''
 
 SIGNAL_DEFINITION_ENCODE_FMT = '''\
-{type_name} {database_name}_{message_name}_{signal_name}_encode({floating_point_type} value)
+{type_name} {database_name}_{message_name}_{signal_name}_encode({physical_type} value)
 {{
     return ({type_name})({encode});
 }}
@@ -584,7 +667,7 @@ SIGNAL_DEFINITION_ENCODE_FMT = '''\
 '''
 
 SIGNAL_DEFINITION_DECODE_FMT = '''\
-{floating_point_type} {database_name}_{message_name}_{signal_name}_decode({type_name} value)
+{physical_type} {database_name}_{message_name}_{signal_name}_decode({type_name} value)
 {{
     return ({decode});
 }}
@@ -601,14 +684,14 @@ bool {database_name}_{message_name}_{signal_name}_is_in_range({type_name} value)
 
 SIGNAL_DEFINITION_IS_IN_PHYS_RANGE_FMT = '''\
 
-bool {database_name}_{message_name}_{signal_name}_is_in_phys_range({floating_point_type} value)
+bool {database_name}_{message_name}_{signal_name}_is_in_phys_range({physical_type} value)
 {{
 {phys_unused}\
     return ({phys_check});
 }}
 '''
 
-EMPTY_DEFINITION_FMT = '''\
+EMPTY_DEFINITION_PACK_FMT = '''\
 int {database_name}_{message_name}_pack(
     uint8_t *dst_p,
     const struct {database_name}_{message_name}_t *src_p,
@@ -621,6 +704,9 @@ int {database_name}_{message_name}_pack(
     return (0);
 }}
 
+'''
+
+EMPTY_DEFINITION_UNPACK_FMT = '''\
 int {database_name}_{message_name}_unpack(
     struct {database_name}_{message_name}_t *dst_p,
     const uint8_t *src_p,
@@ -632,6 +718,7 @@ int {database_name}_{message_name}_unpack(
 
     return (0);
 }}
+
 '''
 
 SIGN_EXTENSION_FMT = '''
@@ -687,9 +774,20 @@ class CodeGenSignal:
 
     def __init__(self,
                  signal: "Signal",
-                 taken_names: Collection[str] = frozenset()) -> None:
+                 taken_names: Collection[str] = frozenset(),
+                 name: str | None = None,
+                 use_float: bool = False,
+                 exact_integers: bool = True) -> None:
         self.signal: Signal = signal
-        self.snake_name = camel_to_snake_case(signal.name)
+        self.snake_name = (name if name is not None
+                           else camel_to_snake_case(signal.name))
+
+        # A float cannot hold a double signal.
+        self.use_float = use_float and self.type_name != 'double'
+        self.exact_integer = (exact_integers and not signal.is_float
+                              and signal.scale == 1 and signal.offset == 0)
+        self.physical_type = (self.type_name if self.exact_integer
+                              else _get_floating_point_type(self.use_float))
 
         # Function and macro names have a prefix and keep the snake
         # name. Two names do not, and get trailing underscores where
@@ -722,7 +820,7 @@ class CodeGenSignal:
     @property
     def type_name(self) -> str:
         if self.signal.conversion.is_float:
-            if self.signal.length == 32:
+            if self.signal.length in (16, 32):
                 type_name = 'float'
             else:
                 type_name = 'double'
@@ -899,13 +997,35 @@ class CodeGenSignal:
 
 class CodeGenMessage:
 
-    def __init__(self, message: "Message") -> None:
+    def __init__(self,
+                 message: "Message",
+                 use_float: bool = False,
+                 exact_integers: bool = True) -> None:
         self.message = message
         self.snake_name = camel_to_snake_case(message.name)
-        taken_names = {camel_to_snake_case(signal.name)
-                       for signal in message.signals}
-        self.cg_signals = [CodeGenSignal(signal, taken_names)
-                           for signal in message.signals]
+        # Two signals of one message that normalise to the same C identifier
+        # would give the struct the same member twice, so they are deduped the
+        # same way messages are.
+        names = _unique_names([camel_to_snake_case(signal.name)
+                               for signal in message.signals])
+        taken_names = set(names)
+
+        for signal, name in zip(message.signals, names, strict=True):
+            if name != camel_to_snake_case(signal.name):
+                warnings.warn(
+                    f'Signal "{signal.name}" of message "{message.name}" is '
+                    f'generated as "{name}" because '
+                    f'"{camel_to_snake_case(signal.name)}" is already the name '
+                    f'of an earlier signal.',
+                    UserWarning,
+                    stacklevel=3)
+
+        self.cg_signals = [CodeGenSignal(signal, taken_names, name,
+                                         use_float=use_float,
+                                         exact_integers=exact_integers)
+                           for signal, name in zip(message.signals,
+                                                   names,
+                                                   strict=True)]
 
     def get_signal_by_name(self, name: str) -> "CodeGenSignal":
         for cg_signal in self.cg_signals:
@@ -920,6 +1040,67 @@ def _canonical(value: str) -> str:
     """
 
     return re.sub(r'[^a-zA-Z0-9]', '_', value)
+
+
+def _unique_names(names: list[str]) -> list[str]:
+    """Return ``names`` with every duplicate given a numeric suffix.
+
+    Every name that came in is reserved before anything is renamed, so a
+    renamed entry never takes the name of an entry that comes later: with
+    ``msg_a``, ``msg_a`` and ``msg_a_2`` the second becomes ``msg_a_3`` and
+    ``msg_a_2`` keeps its name.
+
+    """
+
+    reserved = set(names)
+    seen: set[str] = set()
+    unique: list[str] = []
+
+    for name in names:
+        if name in seen:
+            index = 2
+
+            while f'{name}_{index}' in reserved or f'{name}_{index}' in seen:
+                index += 1
+
+            name = f'{name}_{index}'
+
+        seen.add(name)
+        unique.append(name)
+
+    return unique
+
+
+def _dedupe_message_names(cg_messages: list["CodeGenMessage"]) -> None:
+    """Give every message a unique snake name.
+
+    Two messages whose names differ only in case (``MSG_CASE_TEST`` and
+    ``msg_case_test``) normalise to the same C identifier, so the generated
+    header and source define the same struct and the same pack and unpack
+    functions twice and do not compile. The first message keeps its name and
+    the later ones get a numeric suffix.
+
+    The suffix depends on the order of the messages in the database, so a
+    rename is warned about rather than done silently.
+
+    """
+
+    before = [cg_message.snake_name for cg_message in cg_messages]
+
+    for cg_message, old_name, new_name in zip(cg_messages,
+                                              before,
+                                              _unique_names(before),
+                                              strict=True):
+        if old_name == new_name:
+            continue
+
+        warnings.warn(
+            f'Message "{cg_message.message.name}" is generated as '
+            f'"{new_name}" because "{old_name}" is already the name of an '
+            f'earlier message.',
+            UserWarning,
+            stacklevel=3)
+        cg_message.snake_name = new_name
 
 
 def camel_to_snake_case(value: str) -> str:
@@ -986,9 +1167,17 @@ def _format_range(cg_signal: "CodeGenSignal") -> str:
             f'{raw_maximum} ' \
             f'({round(minimum, 5)}..{round(maximum, 5)} {cg_signal.unit})'
     elif minimum is not None:
-        return f'{phys_to_raw(minimum)}.. ({round(minimum, 5)}.. {cg_signal.unit})'
+        raw_minimum = phys_to_raw(minimum)
+        raw_range = f'{raw_minimum}..'
+        if cg_signal.signal.scale < 0:
+            raw_range = f'..{raw_minimum}'
+        return f'{raw_range} ({round(minimum, 5)}.. {cg_signal.unit})'
     elif maximum is not None:
-        return f'..{phys_to_raw(maximum)} (..{round(maximum, 5)} {cg_signal.unit})'
+        raw_maximum = phys_to_raw(maximum)
+        raw_range = f'..{raw_maximum}'
+        if cg_signal.signal.scale < 0:
+            raw_range = f'{raw_maximum}..'
+        return f'{raw_range} (..{round(maximum, 5)} {cg_signal.unit})'
     else:
         return '-'
 
@@ -1066,7 +1255,11 @@ def _format_pack_code_signal(cg_message: "CodeGenMessage",
     if cg_signal.signal.conversion.is_float or cg_signal.signal.is_signed:
         variable = f'    uint{cg_signal.type_length}_t {cg_signal.variable_name};'
 
-        if cg_signal.signal.conversion.is_float:
+        if cg_signal.signal.conversion.is_float and cg_signal.signal.length == 16:
+            # C has no 16 bits floating point type.
+            conversion = f'    {cg_signal.variable_name} = pack_float16(src_p->{cg_signal.member_name});'
+            helper_kinds.add(('float', 16))
+        elif cg_signal.signal.conversion.is_float:
             conversion = f'    memcpy(&{cg_signal.variable_name}, &src_p->{cg_signal.member_name}, sizeof({cg_signal.variable_name}));'
         else:
             conversion = f'    {cg_signal.variable_name} = (uint{cg_signal.type_length}_t)src_p->{cg_signal.member_name};'
@@ -1212,7 +1405,11 @@ def _format_unpack_code_signal(cg_message: "CodeGenMessage",
         body_lines.append(line)
         helper_kinds.add((shift_direction, cg_signal.type_length))
 
-    if cg_signal.signal.conversion.is_float:
+    if cg_signal.signal.conversion.is_float and cg_signal.signal.length == 16:
+        conversion = f'    dst_p->{cg_signal.member_name} = unpack_float16({cg_signal.variable_name});'
+        body_lines.append(conversion)
+        helper_kinds.add(('float', 16))
+    elif cg_signal.signal.conversion.is_float:
         conversion = f'    memcpy(&dst_p->{cg_signal.member_name}, &{cg_signal.variable_name}, sizeof(dst_p->{cg_signal.member_name}));'
         body_lines.append(conversion)
     elif cg_signal.signal.is_signed:
@@ -1333,8 +1530,26 @@ def _format_choices(cg_signal: "CodeGenSignal", signal_name: str) -> list[str]:
     return choices
 
 
-def _generate_encode_decode(cg_signal: "CodeGenSignal", use_float: bool, use_round: bool) -> tuple[str, str]:
-    floating_point_type = _get_floating_point_type(use_float)
+def _generate_integer_encode(cg_signal: CodeGenSignal) -> str:
+    # A non-native CAN width still needs saturation, e.g. 25 bits in uint32_t.
+    if cg_signal.signal.length == cg_signal.type_length:
+        return 'value'
+
+    high = f'{cg_signal.maximum_can_raw_value}{cg_signal.type_suffix}'
+    encoding = f'(value > {high}) ? {high} : value'
+    if cg_signal.signal.is_signed:
+        low = f'{cg_signal.minimum_can_raw_value}{cg_signal.type_suffix}'
+        encoding = f'(value < {low}) ? {low} : ({encoding})'
+
+    return encoding
+
+
+def _generate_encode_decode(cg_signal: CodeGenSignal, use_round: bool) -> tuple[str, str]:
+    if cg_signal.exact_integer:
+        return _generate_integer_encode(cg_signal), 'value'
+
+    use_float = cg_signal.use_float
+    floating_point_type = cg_signal.physical_type
 
     scale = cg_signal.signal.scale
     offset = cg_signal.signal.offset
@@ -1355,8 +1570,18 @@ def _generate_encode_decode(cg_signal: "CodeGenSignal", use_float: bool, use_rou
         encoding = f'value / {scale_literal}'
         decoding = f'({floating_point_type})value * {scale_literal}'
 
-    if not cg_signal.signal.is_float and use_round:
-        encoding = f'round{"f" if use_float else ""}({encoding})'
+    if not cg_signal.signal.is_float:
+        if use_round:
+            encoding = f'round{"f" if use_float else ""}({encoding})'
+
+        # Out of range float-to-integer conversion is undefined in C.
+        # Saturate to the signal's bit width before casting.
+        high = cg_signal.maximum_can_raw_value
+        if cg_signal.signal.is_signed:
+            low = 'INT64_MIN' if cg_signal.signal.length == 64 else f'{cg_signal.minimum_can_raw_value}ll'
+            encoding = f'cantools_signed_from_{floating_point_type}({encoding}, {low}, {high}ll)'
+        else:
+            encoding = f'cantools_unsigned_from_{floating_point_type}({encoding}, {high}ull)'
 
     return encoding, decoding
 
@@ -1373,6 +1598,27 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
 
     if maximum is not None:
         maximum = cg_signal.signal.scaled_to_raw(maximum)
+
+    if cg_signal.signal.scale < 0 and (minimum is None or maximum is None):
+        # A single limit becomes the opposite raw limit.
+        minimum, maximum = maximum, minimum
+
+    can_minimum = cg_signal.minimum_can_raw_value
+    can_maximum = cg_signal.maximum_can_raw_value
+
+    # A single limit beyond the signal's raw values cannot be met. Filling
+    # in the other one below would turn it into a range accepting values.
+    if (minimum is None) != (maximum is None):  # noqa: SIM102
+        # Exactly one limit is set.
+        if can_minimum is not None and can_maximum is not None:
+            # The signal's raw values are known.
+            if minimum is not None and round(minimum) > can_maximum:
+                # The lower limit is above every raw value.
+                return 'false'
+
+            if maximum is not None and round(maximum) < can_minimum:
+                # The upper limit is below every raw value.
+                return 'false'
 
     if (minimum is None and cg_signal.minimum_can_raw_value is not None) and \
        (cg_signal.minimum_ctype_value is None or cg_signal.minimum_can_raw_value > cg_signal.minimum_ctype_value):
@@ -1418,7 +1664,7 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
 
     return ' && '.join(check)
 
-def _generate_is_in_phys_range(cg_signal: "CodeGenSignal", use_float: bool) -> tuple[str, str]:
+def _generate_is_in_phys_range(cg_signal: "CodeGenSignal") -> tuple[str, str]:
     """Generate is_in_range check in the physical (floating-point) domain.
 
     The standard is_in_range() checks the raw integer value AFTER encode().
@@ -1437,7 +1683,7 @@ def _generate_is_in_phys_range(cg_signal: "CodeGenSignal", use_float: bool) -> t
     """
     minimum = cg_signal.signal.minimum
     maximum = cg_signal.signal.maximum
-    f_suffix = "f" if use_float else ""
+    f_suffix = "f" if cg_signal.use_float else ""
     check = []
 
     if minimum is not None:
@@ -1578,15 +1824,9 @@ def _get_floating_point_type(use_float: bool) -> str:
     return 'float' if use_float else 'double'
 
 
-def _signal_use_float(cg_signal: "CodeGenSignal", use_float: bool) -> bool:
-    # A `float` cannot hold the value of a signal of type `double`.
-    return use_float and cg_signal.type_name != 'double'
-
-
 def _generate_declarations(database_name: str,
                            cg_messages: list["CodeGenMessage"],
                            floating_point_numbers: bool,
-                           use_float: bool,
                            node_name: str | None) -> str:
     declarations = []
 
@@ -1600,8 +1840,6 @@ def _generate_declarations(database_name: str,
                 is_receiver = True
 
             signal_declaration = ''
-            floating_point_type = _get_floating_point_type(
-                _signal_use_float(cg_signal, use_float))
 
             if floating_point_numbers:
                 if is_sender:
@@ -1610,14 +1848,14 @@ def _generate_declarations(database_name: str,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
-                        floating_point_type=floating_point_type)
+                        physical_type=cg_signal.physical_type)
                 if node_name is None or _is_receiver(cg_signal, node_name):
                     signal_declaration += SIGNAL_DECLARATION_DECODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
-                        floating_point_type=floating_point_type)
+                        physical_type=cg_signal.physical_type)
 
             if is_sender or _is_receiver(cg_signal, node_name):
                 signal_declaration += SIGNAL_DECLARATION_IS_IN_RANGE_FMT.format(
@@ -1630,7 +1868,9 @@ def _generate_declarations(database_name: str,
                     database_name=database_name,
                     message_name=cg_message.snake_name,
                     signal_name=cg_signal.snake_name,
-                    floating_point_type=floating_point_type)
+                    range_note=(' * Physical and raw values use the same integer type.'
+                                if cg_signal.exact_integer else FLOATING_POINT_RANGE_NOTE),
+                    physical_type=cg_signal.physical_type)
 
                 signal_declarations.append(signal_declaration)
         declaration = ""
@@ -1675,48 +1915,39 @@ def _generate_definitions(database_name: str,
         signals_init_body = ''
 
         for cg_signal in cg_message.cg_signals:
-            _use_float = _signal_use_float(cg_signal, use_float)
-            if use_float and not _use_float:
+            if use_float and not cg_signal.use_float:
                 warnings.warn(f"User selected `--use-float`, but database contains "
                               f"signal with data type `double`: "
                               f"\"{cg_message.message.name}::{cg_signal.signal.name}\"",
                               stacklevel=2)
 
-            encode, decode = _generate_encode_decode(cg_signal, _use_float, use_round)
             check = _generate_is_in_range(cg_signal)
-            phys_check, phys_unused = _generate_is_in_phys_range(cg_signal, _use_float)
 
             if _is_receiver(cg_signal, node_name):
                 is_receiver = True
 
-            if check == 'true':
+            if check in ('true', 'false'):
                 unused = '    (void)value;\n\n'
             else:
                 unused = ''
 
+            if cg_signal.exact_integer:
+                phys_check, phys_unused = check, unused
+            else:
+                phys_check, phys_unused = _generate_is_in_phys_range(cg_signal)
+
             signal_definition = ''
 
             if floating_point_numbers:
+                encode, decode = _generate_encode_decode(cg_signal, use_round)
                 if is_sender:
-                    # Out of range float-to-integer conversion is
-                    # undefined in C; saturate to the signal's bit width.
-                    length = cg_signal.signal.length
-                    fp_type = _get_floating_point_type(_use_float)
-                    if cg_signal.type_name.startswith('uint'):
-                        encode = (f'cantools_unsigned_from_{fp_type}({encode}, '
-                                  f'{(1 << length) - 1}ull)')
-                    elif cg_signal.type_name.startswith('int'):
-                        low = -(1 << (length - 1))
-                        low_literal = 'INT64_MIN' if length == 64 else f'{low}ll'
-                        encode = (f'cantools_signed_from_{fp_type}({encode}, '
-                                  f'{low_literal}, {(1 << (length - 1)) - 1}ll)')
                     signal_definition += SIGNAL_DEFINITION_ENCODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
                         encode=encode,
-                        floating_point_type=_get_floating_point_type(_use_float))
+                        physical_type=cg_signal.physical_type)
                 if node_name is None or _is_receiver(cg_signal, node_name):
                     signal_definition += SIGNAL_DEFINITION_DECODE_FMT.format(
                         database_name=database_name,
@@ -1724,7 +1955,7 @@ def _generate_definitions(database_name: str,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
                         decode=decode,
-                        floating_point_type=_get_floating_point_type(_use_float))
+                        physical_type=cg_signal.physical_type)
 
             if is_sender or _is_receiver(cg_signal, node_name):
                 signal_definition += SIGNAL_DEFINITION_IS_IN_RANGE_FMT.format(
@@ -1739,13 +1970,13 @@ def _generate_definitions(database_name: str,
                     database_name=database_name,
                     message_name=cg_message.snake_name,
                     signal_name=cg_signal.snake_name,
-                    floating_point_type=_get_floating_point_type(_use_float),
+                    physical_type=cg_signal.physical_type,
                     phys_check=phys_check,
                     phys_unused=phys_unused)
 
                 signal_definitions.append(signal_definition)
 
-            if cg_signal.signal.initial:
+            if cg_signal.signal.raw_initial:
                 signals_init_body += INIT_SIGNAL_BODY_TEMPLATE_FMT.format(signal_initial=cg_signal.signal.raw_initial,
                                                                           signal_name=cg_signal.member_name)
 
@@ -1783,15 +2014,20 @@ def _generate_definitions(database_name: str,
                                                            unpack_variables=unpack_variables,
                                                            unpack_body=unpack_body)
 
-            if is_sender or is_receiver:
-                definition += MESSAGE_DEFINITION_INIT_FMT.format(database_name=database_name,
-                                                                database_message_name=cg_message.message.name,
-                                                                message_name=cg_message.snake_name,
-                                                                init_body=signals_init_body)
-
         else:
-            definition = EMPTY_DEFINITION_FMT.format(database_name=database_name,
-                                                     message_name=cg_message.snake_name)
+            definition = ""
+            if is_sender:
+                definition += EMPTY_DEFINITION_PACK_FMT.format(database_name=database_name,
+                                                               message_name=cg_message.snake_name)
+            if is_receiver:
+                definition += EMPTY_DEFINITION_UNPACK_FMT.format(database_name=database_name,
+                                                                 message_name=cg_message.snake_name)
+
+        if is_sender or is_receiver:
+            definition += MESSAGE_DEFINITION_INIT_FMT.format(database_name=database_name,
+                                                             database_message_name=cg_message.message.name,
+                                                             message_name=cg_message.snake_name,
+                                                             init_body=signals_init_body)
 
         if signal_definitions:
             definition += '\n' + '\n'.join(signal_definitions)
@@ -1803,15 +2039,22 @@ def _generate_definitions(database_name: str,
 
 
 def _generate_helpers_kind(kinds: set[THelperKind],
+                           float_format: str,
                            left_format: str,
                            right_format: str) -> list[str]:
     formats = {
+        'float': float_format,
         'left': left_format,
         'right': right_format
     }
     helpers = []
 
     for shift_direction, length in sorted(kinds):
+        if shift_direction == 'float':
+            # Only 16 bits floating point numbers need a helper.
+            helpers.append(formats[shift_direction])
+            continue
+
         var_type = f'uint{length}_t'
         helper = formats[shift_direction].format(length=length,
                                                  var_type=var_type)
@@ -1822,9 +2065,11 @@ def _generate_helpers_kind(kinds: set[THelperKind],
 
 def _generate_helpers(kinds: tuple[set[THelperKind], set[THelperKind]]) -> str:
     pack_helpers = _generate_helpers_kind(kinds[0],
+                                          PACK_HELPER_FLOAT16,
                                           PACK_HELPER_LEFT_SHIFT_FMT,
                                           PACK_HELPER_RIGHT_SHIFT_FMT)
     unpack_helpers = _generate_helpers_kind(kinds[1],
+                                            UNPACK_HELPER_FLOAT16,
                                             UNPACK_HELPER_LEFT_SHIFT_FMT,
                                             UNPACK_HELPER_RIGHT_SHIFT_FMT)
     helpers = pack_helpers + unpack_helpers
@@ -1845,7 +2090,7 @@ def _generate_fuzzer_source(database_name: str,
     calls = []
 
     for cg_message in cg_messages:
-        name = f'{database_name}_{camel_to_snake_case(cg_message.message.name)}'
+        name = f'{database_name}_{cg_message.snake_name}'
 
         test = TEST_FMT.format(name=name)
         tests.append(test)
@@ -1877,6 +2122,7 @@ def generate(database: "Database",
              use_float: bool = False,
              node_name: str | None = None,
              use_round: bool = False,
+             exact_integers: bool = True,
              ) -> tuple[str, str, str, str]:
     """Generate C source code from given CAN database `database`.
 
@@ -1907,13 +2153,24 @@ def generate(database: "Database",
     Set `use_round` to ``True`` to round encoded values to the nearest
     integer (instead of truncating).
 
+    By default, all unscaled integer signals (scale 1, offset 0) use their
+    raw integer type for physical values, even with `use_float`. Set
+    `exact_integers` to ``False`` to keep the floating-point signatures.
+
     This function returns a tuple of the C header and source files as
     strings.
 
     """
 
     date = time.ctime()
-    cg_messages = [CodeGenMessage(message) for message in database.messages]
+    # A loop rather than a comprehension: a comprehension is its own frame on
+    # Python before 3.12 and inlined from 3.12 on (PEP 709), which would make
+    # the stacklevel of the signal rename warning depend on the version.
+    cg_messages = []
+    for message in database.messages:
+        cg_messages.append(CodeGenMessage(message, use_float=use_float,
+                                          exact_integers=exact_integers))
+    _dedupe_message_names(cg_messages)
     include_guard = f'{database_name.upper()}_H'
     frame_id_defines = _generate_frame_id_defines(database_name, cg_messages, node_name)
     frame_length_defines = _generate_frame_length_defines(database_name,
@@ -1936,7 +2193,6 @@ def generate(database: "Database",
     declarations = _generate_declarations(database_name,
                                           cg_messages,
                                           floating_point_numbers,
-                                          use_float,
                                           node_name)
     definitions, helper_kinds = _generate_definitions(database_name,
                                                       cg_messages,
@@ -1952,8 +2208,7 @@ def generate(database: "Database",
             if floating_point_numbers and any(
                     _is_sender(cg_message, node_name) and any(
                         cg_signal.type_name.startswith(prefix)
-                        and _get_floating_point_type(
-                            _signal_use_float(cg_signal, use_float)) == type_name
+                        and cg_signal.physical_type == type_name
                         for cg_signal in cg_message.cg_signals)
                     for cg_message in cg_messages):
                 encode_helpers += helper.format(type_name=type_name)

@@ -144,11 +144,9 @@ bool motohawk_example_message_enable_is_in_range(uint8_t value)
     return (value <= 1u);
 }
 
-bool motohawk_example_message_enable_is_in_phys_range(double value)
+bool motohawk_example_message_enable_is_in_phys_range(uint8_t value)
 {
-    (void)value;
-
-    return (true);
+    return (value <= 1u);
 }
 
 bool motohawk_example_message_average_radius_is_in_range(uint8_t value)

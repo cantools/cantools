@@ -1,6 +1,16 @@
 # utility functions that are helpful when dealing with ARXML files
 
+from typing import Literal, overload
+
 from ....errors import ParseError
+
+
+@overload
+def parse_number_string(in_string: str | None, allow_float: Literal[False] = False) -> int: ...
+
+
+@overload
+def parse_number_string(in_string: str | None, allow_float: bool) -> int | float: ...
 
 
 def parse_number_string(in_string: str | None, allow_float: bool=False) \
@@ -24,6 +34,20 @@ def parse_number_string(in_string: str | None, allow_float: bool=False) \
     except ValueError:
         raise ParseError(f"Expected a number, but got '{in_string.strip()}'") \
             from None
+
+
+def convert_opaque_start_position(start_position: int) -> int:
+    """Return the start bit of a byte array that is laid out as big endian
+
+    The position of an OPAQUE signal is bit 0 of its first byte, like
+    in little endian byte order. The start bit of a big endian signal
+    is the most significant bit.
+    """
+    if start_position % 8 != 0:
+        # not the begin of a byte array
+        return start_position
+
+    return start_position + 7
 
 
 def _parse_number_string(in_string: str, allow_float: bool) -> int | float:

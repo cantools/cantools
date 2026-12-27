@@ -1,5 +1,4 @@
 import abc
-import binascii
 import datetime
 import enum
 import io
@@ -82,25 +81,28 @@ class BasePattern:
 class CandumpBasePattern(BasePattern):
 
     def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
-        frame_id = int(match_object.group('can_id'), 16)
-        if match_object.groupdict().get('error_frame') or frame_id & CAN_ERR_FLAG:
+        group_index = match_object.re.groupindex
+        frame_id_str = match_object.group('can_id')
+        frame_id = int(frame_id_str, 16)
+        if (('error_frame' in group_index and match_object.group('error_frame'))
+                or frame_id & CAN_ERR_FLAG):
             # Error frames carry no payload. Skip them, mirroring how
             # PCANTracePatternV11 skips 'Error' rows. `candump -l` prints no
             # ERRORFRAME marker, there the flag in the id is the only sign.
             return None
 
         channel = match_object.group('channel')
-        is_extended_frame = len(match_object.group('can_id')) > 3
+        is_extended_frame = len(frame_id_str) > 3
         data = match_object.group('can_data')
         if data == 'remote request' or data.startswith('R'):
             is_remote_frame = True
-            data = bytes(0)
+            data = b''
         else:
             is_remote_frame = False
-            data = data.replace(' ', '')
-            data = binascii.unhexlify(data)
+            data = bytes.fromhex(data)
 
-        declared_length = match_object.groupdict().get('length')
+        declared_length = (match_object.group('length')
+                           if 'length' in group_index else None)
         if (not is_remote_frame and declared_length is not None
                 and len(data) != int(declared_length)):
             # The bracketed number is the payload byte count. A row

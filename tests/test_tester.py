@@ -140,6 +140,23 @@ class CanToolsTesterTest(unittest.TestCase):
 
         tester.stop()
 
+    def test_enable_does_not_send_dut_message(self):
+        """Test that enabling a message which is sent by the DUT does not make
+        the tester send it.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        tester.start()
+        tester.disable('PeriodicMessage1')
+        tester.enable('PeriodicMessage1')
+
+        with self.assertRaises(Empty):
+            can_bus.wait_for_send_periodic(timeout=0.05)
+
+        tester.stop()
+
     def test_start_periodic_message_twice(self):
         """Test that a periodic message that is already being sent is not
         started again.

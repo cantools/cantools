@@ -464,7 +464,7 @@ class Tester:
 
     def enable(self, message_name):
         """Enable given message `message_name` and start sending it if its
-        periodic and the tester is running.
+        periodic, not sent by the DUT and the tester is running.
 
         >>> tester.enable('PeriodicMessage1')
 
@@ -472,6 +472,9 @@ class Tester:
 
         message = self._messages[message_name]
         message.enabled = True
+
+        if self._dut_name and self._dut_name in message.database.senders:
+            return
 
         if self._is_running and message.periodic:
             message.send_periodic_start()

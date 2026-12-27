@@ -1053,6 +1053,61 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         with self.assertRaises(KeyError):
             db.encode_message('Message1', {'Foo': 1}, strict=False)
 
+    def test_assert_signals_encodable_skips_unneeded_conversions(self):
+        scaled = Signal(
+            'Scaled',
+            0,
+            8,
+            conversion=BaseConversion.factory(scale=2, offset=10),
+            minimum=20,
+            maximum=60,
+        )
+        no_range = Signal(
+            'NoRange',
+            8,
+            8,
+            conversion=BaseConversion.factory(scale=2, offset=3),
+        )
+        message = Message(1, 'Msg', 2, [scaled, no_range])
+
+        with unittest.mock.patch.object(
+            no_range.conversion,
+            'numeric_scaled_to_raw',
+            wraps=no_range.conversion.numeric_scaled_to_raw,
+        ) as scaled_to_raw:
+            message.assert_signals_encodable(
+                {'Scaled': 30, 'NoRange': 5},
+                scaling=True,
+            )
+            scaled_to_raw.assert_not_called()
+
+        with unittest.mock.patch.object(
+            no_range.conversion,
+            'raw_to_scaled',
+            wraps=no_range.conversion.raw_to_scaled,
+        ) as raw_to_scaled:
+            message.assert_signals_encodable(
+                {'Scaled': 10, 'NoRange': 5},
+                scaling=False,
+            )
+            raw_to_scaled.assert_not_called()
+
+    def test_assert_signals_encodable_rejects_unknown_signals(self):
+        signal = Signal('Known', 0, 8)
+        message = Message(1, 'Msg', 1, [signal])
+
+        with self.assertRaises(EncodeError) as cm:
+            message.assert_signals_encodable(
+                {'Known': 1, 'Unknown': 2},
+                scaling=True,
+            )
+
+        self.assertEqual(
+            str(cm.exception),
+            'The following signals were specified but are not required to '
+            "encode the message:{'Unknown'}",
+        )
+
     def test_encode_unsupported_value_type(self):
         dbc = '''VERSION ""
 NS_ :

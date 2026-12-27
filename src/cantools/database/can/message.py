@@ -680,7 +680,7 @@ class Message:
                               f'must be a SignalDict')
 
         used_signals = self.gather_signals(input_data, scaling=scaling)
-        if assert_all_known and set(used_signals) != set(input_data):
+        if assert_all_known and used_signals.keys() != input_data.keys():
             raise EncodeError(f'The following signals were specified but are '
                               f'not required to encode the message:'
                               f'{set(input_data) - set(used_signals)}')
@@ -774,10 +774,12 @@ class Message:
 
         for signal_name, signal_value in data.items():
             signal = self.get_signal_by_name(signal_name)
+            conversion = signal.conversion
+            choices = conversion.choices
 
             if isinstance(signal_value, (str, NamedSignalValue)):
                 # Check choices
-                signal_value_num = signal.conversion.choice_to_number(str(signal_value))
+                signal_value_num = conversion.choice_to_number(str(signal_value))
 
                 if signal_value_num is None:
                     raise EncodeError(f'Invalid value specified for signal '
@@ -788,32 +790,43 @@ class Message:
                 raise EncodeError(f"Unable to encode signal '{signal.name}' "
                                   f"with type '{signal_value.__class__.__name__}'.")
 
-            # retrieve the signal's scaled value to perform range check against minimum and maximum,
-            # retrieve the signal's raw value to check if exists in value table
+            minimum = signal.minimum
+            maximum = signal.maximum
+
+            # Convert to the raw value only if needed to check the value
+            # table, and convert to the scaled value only if needed for
+            # range checks.
             if scaling:
                 scaled_value = signal_value
-                raw_value = signal.conversion.numeric_scaled_to_raw(scaled_value)
-            else:
-                scaled_value = cast(
-                    'int | float',
-                    signal.conversion.raw_to_scaled(raw_value=signal_value, decode_choices=False)
-                )
-                raw_value = signal_value
-
-            if signal.conversion.choices and raw_value in signal.conversion.choices:
+                if choices:
+                    raw_value = conversion.numeric_scaled_to_raw(scaled_value)
+                    if raw_value in choices:
+                        # skip range check if raw value exists in value table
+                        continue
+            elif choices and signal_value in choices:
                 # skip range check if raw value exists in value table
                 continue
 
-            if signal.minimum is not None and scaled_value < signal.minimum - abs(signal.conversion.scale)*1e-6:
-                    raise EncodeError(
-                        f'Expected signal "{signal.name}" value greater than '
-                        f'or equal to {signal.minimum} in message "{self.name}", '
-                        f'but got {scaled_value}.')
+            if minimum is None and maximum is None:
+                continue
 
-            if signal.maximum is not None and scaled_value > signal.maximum + abs(signal.conversion.scale)*1e-6:
+            if not scaling:
+                scaled_value = cast(
+                    'int | float',
+                    conversion.raw_to_scaled(raw_value=signal_value, decode_choices=False)
+                )
+
+            tolerance = abs(conversion.scale) * 1e-6
+            if minimum is not None and scaled_value < minimum - tolerance:
+                raise EncodeError(
+                    f'Expected signal "{signal.name}" value greater than '
+                    f'or equal to {minimum} in message "{self.name}", '
+                    f'but got {scaled_value}.')
+
+            if maximum is not None and scaled_value > maximum + tolerance:
                 raise EncodeError(
                     f'Expected signal "{signal.name}" value smaller than '
-                    f'or equal to {signal.maximum} in message "{self.name}", '
+                    f'or equal to {maximum} in message "{self.name}", '
                     f'but got {scaled_value}.')
 
     def _encode(self, node: Codec, data: SignalMappingType, scaling: bool) -> tuple[int, int]:

@@ -8630,6 +8630,7 @@ BO_ 287 Message01: 1 Vector__XXX
         db = cantools.database.load_file(filename)
         message = db.get_message_by_frame_id(1)
         self.assertEqual(message.senders, ['FOO', 'BAR', 'FIE'])
+        self.assertIn('BO_ 1 ' + message.name + f': {message.length} FOO\r\n', db.as_dbc_string())
         self.assert_dbc_dump(db, filename)
 
     def test_issue_168_upper_case_file_extension(self):

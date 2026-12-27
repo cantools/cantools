@@ -867,8 +867,11 @@ def _get_enum_name(signal: Signal) -> str:
     signal name, plus the letter 'E', since the cantools database doesn't
     store enum names, unlike the SYM file
     """
-    # Enum names are unquoted identifiers, unlike signal names.
-    name = _get_signal_name(signal).replace(' ', '_').replace('/', '_').replace('"', '_')
+    # Enum names are unquoted. Keep them a single word even when the
+    # signal name contains delimiters or starts with a number.
+    name = re.sub(r'[\s/"=()\[\],{}-]', '_', _get_signal_name(signal))
+    if name[:1].isdecimal():
+        name = '_' + name
     return name[:MAX_SIGNAL_NAME_LENGTH - 1] + 'E'
 
 class _SymSignals:

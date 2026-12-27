@@ -120,7 +120,12 @@ class CandumpBasePattern(BasePattern):
             # they carry no data.
             return None
 
-        timestamp, timestamp_format = self.parse_timestamp(match_object)
+        try:
+            timestamp, timestamp_format = self.parse_timestamp(match_object)
+        except (ValueError, OverflowError, OSError):
+            # Invalid calendar dates and out-of-range epoch values are
+            # unparseable rows, just like a truncated payload.
+            return None
 
         return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame, data=data, is_remote_frame=is_remote_frame, timestamp=timestamp, timestamp_format=timestamp_format)
 

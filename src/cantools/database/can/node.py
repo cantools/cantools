@@ -74,7 +74,10 @@ class Node:
 
     @comment.setter
     def comment(self, value: str | None) -> None:
-        self._comment = value
+        if value is None:
+            self._comments = None
+        else:
+            self._comments = Comments({None: value})
 
     @property
     def comments(self) -> Comments | None:

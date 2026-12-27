@@ -220,13 +220,18 @@ class Monitor(can.Listener):
             self._playing = True
             self._filtered_sorted_message_names = []
             self._formatted_messages = {}
+            self._raw_messages = {}
+            self._message_signals = {}
+            self._message_filtered_signals = {}
+            self._messages_with_error = set()
             self._received = 0
             self._discarded = 0
+            self._errors = 0
             self._basetime = None
             self._filter = ''
             self._compiled_filter = None
             self._modified = True
-            self._page = 0
+            self._page_first_row = 0
 
             while not self._queue.empty():
                 self._queue.get()

@@ -1460,6 +1460,65 @@ class CanToolsMonitorTest(unittest.TestCase):
     @patch('curses.init_pair')
     @patch('curses.curs_set')
     @patch('curses.use_default_colors')
+    def test_reset_forgets_old_messages(self,
+                                        _use_default_colors,
+                                        _curs_set,
+                                        _init_pair,
+                                        is_term_resized,
+                                        color_pair,
+                                        _create_bus,
+                                        _notifier):
+        # Prepare mocks.
+        stdscr = StdScr(user_input=['r', 'f', 'E', '\n'])
+        args = Args('tests/files/dbc/motohawk.dbc')
+        args.filter_regex = 'Temperature'
+        color_pair.side_effect = lambda i: self.color_pair_side_effect[i]
+        is_term_resized.return_value = False
+
+        good = can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            data=b'\xc0\x06\xe0\x00\x00\x00\x00\x00')
+        too_short = can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            data=b'\xc0')
+
+        monitor = Monitor(stdscr, args)
+        monitor.on_message_received(good)
+        monitor.on_message_received(too_short)
+        monitor.tick(1)
+
+        # 'r' was pressed.
+        stdscr.addstr.reset_mock()
+        monitor.tick(1)
+        self.assert_called(
+            stdscr.addstr,
+            [
+                call(0, 0, 'Received: 0, Discarded: 0, Errors: 0'),
+                call(1, 0, '   TIMESTAMP  MESSAGE                                           ', 'green'),
+                call(29, 0, 'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ', 'cyan')
+            ])
+
+        # A new filter does not bring back messages from before the reset.
+        monitor.tick(2)
+        stdscr.addstr.reset_mock()
+        monitor.redraw()
+        self.assert_called(
+            stdscr.addstr,
+            [
+                call(0, 0, 'Received: 0, Discarded: 0, Errors: 0, Filter: E'),
+                call(1, 0, '   TIMESTAMP  MESSAGE                                           ', 'green'),
+                call(29, 0, 'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ', 'cyan')
+            ])
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized')
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
     def test_play_pause(self,
                         _use_default_colors,
                         _curs_set,

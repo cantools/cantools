@@ -154,7 +154,8 @@ class Message(UserDict):
 
     @property
     def periodic(self):
-        return self.database.cycle_time is not None
+        # A cycle time of 0 means that the message is not sent cyclically.
+        return bool(self.database.cycle_time)
 
     def __getitem__(self, signal_name):
         return self.data[signal_name]

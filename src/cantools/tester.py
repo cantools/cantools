@@ -150,8 +150,7 @@ class Message(UserDict):
     def __setitem__(self, signal_name, value):
         if signal_name not in self._signal_names:
             raise KeyError(signal_name)
-        self.data[signal_name] = value
-        self._update_can_message()
+        self._set_signal_values({signal_name: value})
 
     def update(self, signals):
         s = dict(signals)
@@ -159,8 +158,19 @@ class Message(UserDict):
         if new_signal_names:
             raise KeyError(repr(new_signal_names))
 
-        self.data.update(s)
-        self._update_can_message()
+        self._set_signal_values(s)
+
+    def _set_signal_values(self, signals):
+        previous_values = self.data.copy()
+        self.data.update(signals)
+
+        try:
+            self._update_can_message()
+        except Exception:
+            # Keep the old values, as a value which cannot be encoded
+            # would make all later updates fail.
+            self.data = previous_values
+            raise
 
     def send(self, signals=None):
         if signals is not None:

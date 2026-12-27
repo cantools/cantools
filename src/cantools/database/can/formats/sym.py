@@ -1196,6 +1196,7 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
         message = messages_with_name_list[0]
         min_frame_id = message.frame_id
         max_frame_id = messages_with_name_list[-1].frame_id
+        entries: list[tuple[Message, int, int | None]]
         if (len(messages_with_name_list) > 1
                 and max_frame_id - min_frame_id + 1 == len(messages_with_name_list)
                 and all(_same_message_definition(message, other, sym_signals)

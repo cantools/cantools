@@ -1190,26 +1190,14 @@ class Message:
                             allow_excess,
                             allow_unknown_mux)
 
-    def decode_container(self,
-                         data: bytes,
-                         decode_choices: bool = True,
-                         scaling: bool = True,
-                         allow_truncated: bool = False,
-                         allow_excess: bool = True,
-                         allow_unknown_mux: bool = False) \
-                         -> ContainerDecodeResultType:
-        """Decode given data as a container message.
-
-        This method is identical to ``decode()`` except that the
-        message **must** be a container. If the message is not a
-        container, an exception is raised.
-        """
-
-        if not self.is_container:
-            raise DecodeError(f'Message "{self.name}" is not a container')
-
-        unpacked = self.unpack_container(data, allow_truncated)
-
+    def _decode_unpacked_container(self,
+                                   unpacked: ContainerUnpackResultType,
+                                   decode_choices: bool,
+                                   scaling: bool,
+                                   allow_truncated: bool,
+                                   allow_excess: bool,
+                                   allow_unknown_mux: bool) \
+                                   -> ContainerDecodeResultType:
         result: ContainerDecodeResultListType = []
 
         for contained_message, contained_data in unpacked:
@@ -1232,6 +1220,33 @@ class Message:
             result.append((contained_message, decoded)) # type: ignore
 
         return result
+
+    def decode_container(self,
+                         data: bytes,
+                         decode_choices: bool = True,
+                         scaling: bool = True,
+                         allow_truncated: bool = False,
+                         allow_excess: bool = True,
+                         allow_unknown_mux: bool = False) \
+                         -> ContainerDecodeResultType:
+        """Decode given data as a container message.
+
+        This method is identical to ``decode()`` except that the
+        message **must** be a container. If the message is not a
+        container, an exception is raised.
+        """
+
+        if not self.is_container:
+            raise DecodeError(f'Message "{self.name}" is not a container')
+
+        unpacked = self.unpack_container(data, allow_truncated)
+
+        return self._decode_unpacked_container(unpacked,
+                                               decode_choices,
+                                               scaling,
+                                               allow_truncated,
+                                               allow_excess,
+                                               allow_unknown_mux)
 
     def get_contained_message_by_header_id(self, header_id: int) \
         -> Message | None:

@@ -435,6 +435,24 @@ class CanToolsTesterTest(unittest.TestCase):
         tester.stop()
 
 
+class UndecodableFrameTest(unittest.TestCase):
+
+    def test_reception_continues(self):
+        """Test that a frame which cannot be decoded is ignored, and that
+        later frames are still received.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        # Too short.
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00\x01'))
+
+        self.assertEqual(tester.expect('Message1', timeout=2),
+                         {'Signal1': 0, 'Signal2': 1})
+
+
 class InitialValuesTest(unittest.TestCase):
 
     def make_message(self, signal, scaling, decode_choices=False):

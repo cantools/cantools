@@ -1,5 +1,6 @@
 # The tester module.
 
+import logging
 import math
 import queue
 import time
@@ -12,6 +13,8 @@ from cantools.database.can.message import Message as MessageCls
 from cantools.database.can.message import SignalTreeType
 
 from .errors import Error
+
+LOGGER = logging.getLogger(__name__)
 
 
 class DecodedMessage:
@@ -102,10 +105,19 @@ class Listener(can.Listener):
         if not message.enabled:
             return
 
-        decoded = DecodedMessage(database_message.name,
-                                 database_message.decode(msg.data,
-                                                         message.decode_choices,
-                                                         message.scaling))
+        try:
+            signals = database_message.decode(msg.data,
+                                              message.decode_choices,
+                                              message.scaling)
+        except Error as e:
+            # An exception here would stop the notifier thread, after
+            # which no messages are received at all.
+            LOGGER.warning("Ignoring undecodable message '%s': %s",
+                           database_message.name,
+                           e)
+            return
+
+        decoded = DecodedMessage(database_message.name, signals)
 
         if self._on_message:
             self._on_message(decoded)

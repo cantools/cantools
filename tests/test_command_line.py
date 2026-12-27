@@ -23,6 +23,7 @@ except ImportError:
 import cantools
 import cantools.database
 from cantools.database.can.c_source import generate
+from cantools.subparsers.__utils__ import format_container_message
 
 
 def with_fake_screen_width(screen_width):
@@ -946,6 +947,25 @@ BATTERY_VT(
             cantools._main()
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
+
+    def test_decode_container_unpacks_once(self):
+        db = cantools.database.load_file('tests/files/arxml/system-4.2.arxml')
+        message = db.get_message_by_name('OneToContainThemAll')
+        data = b'\n\x0b\x0c\t{\x00\xc8\x01\x04V\x0eI@'
+
+        for single_line in (True, False):
+            with (self.subTest(single_line=single_line),
+                  patch.object(message,
+                               'unpack_container',
+                               wraps=message.unpack_container) as unpack):
+                format_container_message(message,
+                                         data,
+                                         decode_choices=True,
+                                         single_line=single_line,
+                                         allow_truncated=False,
+                                         allow_excess=True)
+                unpack.assert_called_once_with(data,
+                                               allow_truncated=False)
 
     def test_dump(self):
         argv = [

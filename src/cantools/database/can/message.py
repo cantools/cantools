@@ -1190,8 +1190,8 @@ class Message:
                             allow_excess,
                             allow_unknown_mux)
 
-    def _decode_unpacked_container(self,
-                                   unpacked: ContainerUnpackResultType,
+    @staticmethod
+    def _decode_unpacked_container(unpacked: ContainerUnpackResultType,
                                    decode_choices: bool,
                                    scaling: bool,
                                    allow_truncated: bool,

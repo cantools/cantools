@@ -8381,6 +8381,21 @@ BO_ 287 Message01: 1 Vector__XXX
         )
         self.assertEqual(dbc_msg.get_signal_by_name('Explicit').receivers, ['SigRx'])
 
+    def test_kcd_message_receivers_export_fallback(self):
+        signals = [
+            Signal('Inherited', 0, 8),
+            Signal('Explicit', 8, 8, receivers=['SigRx']),
+        ]
+        msg = Message(0x10, 'Diag', 2, signals, receivers={'Msg-Rx', 'MsgRx2'})
+        db = cantools.database.Database(messages=[msg])
+
+        kcd_reloaded = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+        kcd_msg = kcd_reloaded.get_message_by_name('Diag')
+        self.assertEqual(
+            kcd_msg.get_signal_by_name('Inherited').receivers, ['Msg-Rx', 'MsgRx2']
+        )
+        self.assertEqual(kcd_msg.get_signal_by_name('Explicit').receivers, ['SigRx'])
+
     def test_arxml_signal_less_message_receivers(self):
         xml = """<?xml version="1.0" encoding="utf-8"?>
 <AUTOSAR xmlns="http://autosar.org/schema/r4.0">

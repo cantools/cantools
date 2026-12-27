@@ -11,6 +11,7 @@ from ...internal_database import InternalDatabase
 from ...message import Message
 from ...signal import Signal
 from ..utils import parse_int
+from .utils import convert_opaque_start_position
 
 if TYPE_CHECKING:
     from cantools.typechecking import ByteOrder
@@ -258,6 +259,7 @@ class EcuExtractLoader:
         bit_position = None
         length = None
         byte_order: ByteOrder | None = None
+        is_opaque = False
 
         for parameter, value in self.iter_parameter_values(
                 ecuc_container_value, 'ComBitPosition', 'ComBitSize',
@@ -277,6 +279,7 @@ class EcuExtractLoader:
                         LOGGER.warning("Treating endianness '%s' of signal "
                                        "%s as big endian.", value, name)
                     byte_order = 'big_endian'
+                    is_opaque = endianness == 'opaque'
             elif parameter == 'ComSignalType':
                 if value in ['SINT8', 'SINT16', 'SINT32']:
                     is_signed = True
@@ -297,6 +300,9 @@ class EcuExtractLoader:
             LOGGER.warning('No endianness found for signal %s.', name)
 
             return None
+
+        if is_opaque:
+            bit_position = convert_opaque_start_position(bit_position)
 
         # ToDo: minimum, maximum, factor, offset, unit, choices,
         #       comments and receivers.

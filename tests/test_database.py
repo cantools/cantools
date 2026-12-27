@@ -7681,6 +7681,26 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual([(s.name, s.byte_order) for m in db.messages for s in m.signals],
                          [(s.name, s.byte_order) for m in reference.messages for s in m.signals])
 
+    def test_opaque_start_position_arxml(self):
+        # the position of an opaque signal is bit 0 of its first byte
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        system, count = re.subn(
+            r'(?s)(/ISignal/message1_SeqCounter</I-SIGNAL-REF>\s*<PACKING-BYTE-ORDER>)MOST-SIGNIFICANT-BYTE-LAST',
+            r'\1OPAQUE', xml)
+        self.assertEqual(count, 1)
+        message = cantools.database.load_string(system, 'arxml').get_message_by_name('Message1')
+        signal = message.get_signal_by_name('message1_SeqCounter')
+        self.assertEqual((signal.start, signal.length, signal.byte_order), (7, 16, 'big_endian'))
+        self.assertEqual(message.decode(b'\x12\x34' + bytes(message.length - 2))[signal.name], 0x1234)
+
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        ecu_extract, count = re.subn(
+            r'(?s)(ComBitPosition</DEFINITION-REF>\s*<VALUE>16</VALUE>.{,900}?)LITTLE_ENDIAN',
+            r'\1OPAQUE', xml)
+        self.assertEqual(count, 1)
+        signal = cantools.database.load_string(ecu_extract, 'arxml').messages[0].signals[1]
+        self.assertEqual((signal.start, signal.length, signal.byte_order), (23, 32, 'big_endian'))
+
     def test_ecu_extract_missing_message_name(self):
         xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
         for replacement in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):

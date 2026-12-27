@@ -691,7 +691,7 @@ bool {database_name}_{message_name}_{signal_name}_is_in_phys_range({physical_typ
 }}
 '''
 
-EMPTY_DEFINITION_FMT = '''\
+EMPTY_DEFINITION_PACK_FMT = '''\
 int {database_name}_{message_name}_pack(
     uint8_t *dst_p,
     const struct {database_name}_{message_name}_t *src_p,
@@ -704,6 +704,9 @@ int {database_name}_{message_name}_pack(
     return (0);
 }}
 
+'''
+
+EMPTY_DEFINITION_UNPACK_FMT = '''\
 int {database_name}_{message_name}_unpack(
     struct {database_name}_{message_name}_t *dst_p,
     const uint8_t *src_p,
@@ -715,6 +718,7 @@ int {database_name}_{message_name}_unpack(
 
     return (0);
 }}
+
 '''
 
 SIGN_EXTENSION_FMT = '''
@@ -2010,15 +2014,20 @@ def _generate_definitions(database_name: str,
                                                            unpack_variables=unpack_variables,
                                                            unpack_body=unpack_body)
 
-            if is_sender or is_receiver:
-                definition += MESSAGE_DEFINITION_INIT_FMT.format(database_name=database_name,
-                                                                database_message_name=cg_message.message.name,
-                                                                message_name=cg_message.snake_name,
-                                                                init_body=signals_init_body)
-
         else:
-            definition = EMPTY_DEFINITION_FMT.format(database_name=database_name,
-                                                     message_name=cg_message.snake_name)
+            definition = ""
+            if is_sender:
+                definition += EMPTY_DEFINITION_PACK_FMT.format(database_name=database_name,
+                                                               message_name=cg_message.snake_name)
+            if is_receiver:
+                definition += EMPTY_DEFINITION_UNPACK_FMT.format(database_name=database_name,
+                                                                 message_name=cg_message.snake_name)
+
+        if is_sender or is_receiver:
+            definition += MESSAGE_DEFINITION_INIT_FMT.format(database_name=database_name,
+                                                             database_message_name=cg_message.message.name,
+                                                             message_name=cg_message.snake_name,
+                                                             init_body=signals_init_body)
 
         if signal_definitions:
             definition += '\n' + '\n'.join(signal_definitions)

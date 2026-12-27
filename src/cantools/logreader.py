@@ -170,9 +170,12 @@ class CandumpTimestampedPattern(CandumpBasePattern):
         self.tz = tz
 
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
-        seconds = float(match_object.group('timestamp'))
+        timestamp_text = match_object.group('timestamp')
+        seconds = float(timestamp_text)
         timestamp: datetime.timedelta | datetime.datetime
-        if seconds < 662688000:  # 1991-01-01 00:00:00, "Released in 1991, the Mercedes-Benz W140 was the first production vehicle to feature a CAN-based multiplex wiring system."
+        # candump -ta pads epoch seconds to ten digits even on a device
+        # with an unset clock. Keep the 1991 cutoff for shorter fields.
+        if seconds < 662688000 and len(timestamp_text.partition('.')[0]) < 10:
             timestamp = datetime.timedelta(seconds=seconds)
             timestamp_format = TimestampFormat.RELATIVE
         else:

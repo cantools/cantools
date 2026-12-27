@@ -147,7 +147,7 @@ int min_max_only_6_0_symbol1_init(struct min_max_only_6_0_symbol1_t *msg_p);
  *
  * @return Encoded signal.
  */
-uint8_t min_max_only_6_0_symbol1_signal1_encode(double value);
+uint8_t min_max_only_6_0_symbol1_signal1_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -156,7 +156,7 @@ uint8_t min_max_only_6_0_symbol1_signal1_encode(double value);
  *
  * @return Decoded signal.
  */
-double min_max_only_6_0_symbol1_signal1_decode(uint8_t value);
+uint8_t min_max_only_6_0_symbol1_signal1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -170,15 +170,13 @@ bool min_max_only_6_0_symbol1_signal1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool min_max_only_6_0_symbol1_signal1_is_in_phys_range(double value);
+bool min_max_only_6_0_symbol1_signal1_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -187,7 +185,7 @@ bool min_max_only_6_0_symbol1_signal1_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t min_max_only_6_0_symbol1_signal2_encode(double value);
+uint8_t min_max_only_6_0_symbol1_signal2_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -196,7 +194,7 @@ uint8_t min_max_only_6_0_symbol1_signal2_encode(double value);
  *
  * @return Decoded signal.
  */
-double min_max_only_6_0_symbol1_signal2_decode(uint8_t value);
+uint8_t min_max_only_6_0_symbol1_signal2_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -210,15 +208,13 @@ bool min_max_only_6_0_symbol1_signal2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool min_max_only_6_0_symbol1_signal2_is_in_phys_range(double value);
+bool min_max_only_6_0_symbol1_signal2_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -227,7 +223,7 @@ bool min_max_only_6_0_symbol1_signal2_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-int8_t min_max_only_6_0_symbol1_signal4_encode(double value);
+int8_t min_max_only_6_0_symbol1_signal4_encode(int8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -236,7 +232,7 @@ int8_t min_max_only_6_0_symbol1_signal4_encode(double value);
  *
  * @return Decoded signal.
  */
-double min_max_only_6_0_symbol1_signal4_decode(int8_t value);
+int8_t min_max_only_6_0_symbol1_signal4_decode(int8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -250,15 +246,13 @@ bool min_max_only_6_0_symbol1_signal4_is_in_range(int8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool min_max_only_6_0_symbol1_signal4_is_in_phys_range(double value);
+bool min_max_only_6_0_symbol1_signal4_is_in_phys_range(int8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -267,7 +261,7 @@ bool min_max_only_6_0_symbol1_signal4_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-int16_t min_max_only_6_0_symbol1_signal3_encode(double value);
+int16_t min_max_only_6_0_symbol1_signal3_encode(int16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -276,7 +270,7 @@ int16_t min_max_only_6_0_symbol1_signal3_encode(double value);
  *
  * @return Decoded signal.
  */
-double min_max_only_6_0_symbol1_signal3_decode(int16_t value);
+int16_t min_max_only_6_0_symbol1_signal3_decode(int16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -290,15 +284,13 @@ bool min_max_only_6_0_symbol1_signal3_is_in_range(int16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool min_max_only_6_0_symbol1_signal3_is_in_phys_range(double value);
+bool min_max_only_6_0_symbol1_signal3_is_in_phys_range(int16_t value);
 
 
 #ifdef __cplusplus

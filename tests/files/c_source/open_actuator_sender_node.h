@@ -296,7 +296,7 @@ int open_actuator_control_cmd_init(struct open_actuator_control_cmd_t *msg_p);
  *
  * @return Decoded signal.
  */
-double open_actuator_control_cmd_crc8_cmd1_decode(uint8_t value);
+uint8_t open_actuator_control_cmd_crc8_cmd1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -310,15 +310,13 @@ bool open_actuator_control_cmd_crc8_cmd1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_control_cmd_crc8_cmd1_is_in_phys_range(double value);
+bool open_actuator_control_cmd_crc8_cmd1_is_in_phys_range(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -327,7 +325,7 @@ bool open_actuator_control_cmd_crc8_cmd1_is_in_phys_range(double value);
  *
  * @return Decoded signal.
  */
-double open_actuator_control_cmd_target_mode_decode(uint8_t value);
+uint8_t open_actuator_control_cmd_target_mode_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -341,15 +339,13 @@ bool open_actuator_control_cmd_target_mode_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_control_cmd_target_mode_is_in_phys_range(double value);
+bool open_actuator_control_cmd_target_mode_is_in_phys_range(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -358,7 +354,7 @@ bool open_actuator_control_cmd_target_mode_is_in_phys_range(double value);
  *
  * @return Decoded signal.
  */
-double open_actuator_control_cmd_target_motor_id_cmd1_decode(uint8_t value);
+uint8_t open_actuator_control_cmd_target_motor_id_cmd1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -372,15 +368,13 @@ bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_phys_range(double value);
+bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_phys_range(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -482,7 +476,7 @@ bool open_actuator_control_cmd_torque_close_loop_max_32_is_in_phys_range(double 
  *
  * @return Decoded signal.
  */
-double open_actuator_control_cmd_counter_cmd1_decode(uint8_t value);
+uint8_t open_actuator_control_cmd_counter_cmd1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -496,15 +490,13 @@ bool open_actuator_control_cmd_counter_cmd1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_control_cmd_counter_cmd1_is_in_phys_range(double value);
+bool open_actuator_control_cmd_counter_cmd1_is_in_phys_range(uint8_t value);
 
 /**
  * Unpack message LimitsCmd.
@@ -536,7 +528,7 @@ int open_actuator_limits_cmd_init(struct open_actuator_limits_cmd_t *msg_p);
  *
  * @return Decoded signal.
  */
-double open_actuator_limits_cmd_crc8_cmd2_decode(uint8_t value);
+uint8_t open_actuator_limits_cmd_crc8_cmd2_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -550,15 +542,13 @@ bool open_actuator_limits_cmd_crc8_cmd2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_limits_cmd_crc8_cmd2_is_in_phys_range(double value);
+bool open_actuator_limits_cmd_crc8_cmd2_is_in_phys_range(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -567,7 +557,7 @@ bool open_actuator_limits_cmd_crc8_cmd2_is_in_phys_range(double value);
  *
  * @return Decoded signal.
  */
-double open_actuator_limits_cmd_counter_cmd2_decode(uint8_t value);
+uint8_t open_actuator_limits_cmd_counter_cmd2_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -581,15 +571,13 @@ bool open_actuator_limits_cmd_counter_cmd2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_limits_cmd_counter_cmd2_is_in_phys_range(double value);
+bool open_actuator_limits_cmd_counter_cmd2_is_in_phys_range(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -598,7 +586,7 @@ bool open_actuator_limits_cmd_counter_cmd2_is_in_phys_range(double value);
  *
  * @return Decoded signal.
  */
-double open_actuator_limits_cmd_velocity_limit_decode(uint16_t value);
+uint16_t open_actuator_limits_cmd_velocity_limit_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -612,15 +600,13 @@ bool open_actuator_limits_cmd_velocity_limit_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_limits_cmd_velocity_limit_is_in_phys_range(double value);
+bool open_actuator_limits_cmd_velocity_limit_is_in_phys_range(uint16_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -629,7 +615,7 @@ bool open_actuator_limits_cmd_velocity_limit_is_in_phys_range(double value);
  *
  * @return Decoded signal.
  */
-double open_actuator_limits_cmd_accel_limit_decode(uint16_t value);
+uint16_t open_actuator_limits_cmd_accel_limit_decode(uint16_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -643,15 +629,13 @@ bool open_actuator_limits_cmd_accel_limit_is_in_range(uint16_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_limits_cmd_accel_limit_is_in_phys_range(double value);
+bool open_actuator_limits_cmd_accel_limit_is_in_phys_range(uint16_t value);
 
 /**
  * Pack message ControlStatus.
@@ -697,7 +681,7 @@ int open_actuator_control_status_init(struct open_actuator_control_status_t *msg
  *
  * @return Encoded signal.
  */
-uint8_t open_actuator_control_status_crc8_stat1_encode(double value);
+uint8_t open_actuator_control_status_crc8_stat1_encode(uint8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -706,7 +690,7 @@ uint8_t open_actuator_control_status_crc8_stat1_encode(double value);
  *
  * @return Decoded signal.
  */
-double open_actuator_control_status_crc8_stat1_decode(uint8_t value);
+uint8_t open_actuator_control_status_crc8_stat1_decode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -720,15 +704,13 @@ bool open_actuator_control_status_crc8_stat1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_control_status_crc8_stat1_is_in_phys_range(double value);
+bool open_actuator_control_status_crc8_stat1_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -737,7 +719,7 @@ bool open_actuator_control_status_crc8_stat1_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t open_actuator_control_status_counter_stat1_encode(double value);
+uint8_t open_actuator_control_status_counter_stat1_encode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -751,15 +733,13 @@ bool open_actuator_control_status_counter_stat1_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_control_status_counter_stat1_is_in_phys_range(double value);
+bool open_actuator_control_status_counter_stat1_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -853,7 +833,7 @@ int open_actuator_system_status_init(struct open_actuator_system_status_t *msg_p
  *
  * @return Encoded signal.
  */
-uint8_t open_actuator_system_status_crc8_stat2_encode(double value);
+uint8_t open_actuator_system_status_crc8_stat2_encode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -867,15 +847,13 @@ bool open_actuator_system_status_crc8_stat2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_system_status_crc8_stat2_is_in_phys_range(double value);
+bool open_actuator_system_status_crc8_stat2_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.
@@ -884,7 +862,7 @@ bool open_actuator_system_status_crc8_stat2_is_in_phys_range(double value);
  *
  * @return Encoded signal.
  */
-uint8_t open_actuator_system_status_counter_stat2_encode(double value);
+uint8_t open_actuator_system_status_counter_stat2_encode(uint8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -898,15 +876,13 @@ bool open_actuator_system_status_counter_stat2_is_in_range(uint8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool open_actuator_system_status_counter_stat2_is_in_phys_range(double value);
+bool open_actuator_system_status_counter_stat2_is_in_phys_range(uint8_t value);
 
 /**
  * Encode given signal by applying scaling and offset.

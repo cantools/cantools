@@ -284,4 +284,8 @@ void test_is_in_range_bit_fields(void) {
     TEST_ASSERT_TRUE(motohawk_bit_fields_example_message_temperature_is_in_range(-2048));
     TEST_ASSERT_TRUE(motohawk_bit_fields_example_message_temperature_is_in_range(2047));
     TEST_ASSERT_FALSE(motohawk_bit_fields_example_message_temperature_is_in_range(2048));
+
+    /* Saturate a 63-bit signal without converting through double. */
+    TEST_ASSERT_EQUAL_INT64(INT64_MIN / 2, signed_bit_fields_message63_s63_encode(INT64_MIN));
+    TEST_ASSERT_EQUAL_INT64(INT64_MAX / 2, signed_bit_fields_message63_s63_encode(INT64_MAX));
 }

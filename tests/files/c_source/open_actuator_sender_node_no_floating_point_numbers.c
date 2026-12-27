@@ -129,9 +129,11 @@ bool open_actuator_control_cmd_crc8_cmd1_is_in_range(uint8_t value)
     return (true);
 }
 
-bool open_actuator_control_cmd_crc8_cmd1_is_in_phys_range(double value)
+bool open_actuator_control_cmd_crc8_cmd1_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 255.0));
+    (void)value;
+
+    return (true);
 }
 
 bool open_actuator_control_cmd_target_mode_is_in_range(uint8_t value)
@@ -139,9 +141,9 @@ bool open_actuator_control_cmd_target_mode_is_in_range(uint8_t value)
     return (value <= 3u);
 }
 
-bool open_actuator_control_cmd_target_mode_is_in_phys_range(double value)
+bool open_actuator_control_cmd_target_mode_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 3.0));
+    return (value <= 3u);
 }
 
 bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_range(uint8_t value)
@@ -149,9 +151,9 @@ bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_range(uint8_t value)
     return (value <= 3u);
 }
 
-bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_phys_range(double value)
+bool open_actuator_control_cmd_target_motor_id_cmd1_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 3.0));
+    return (value <= 3u);
 }
 
 bool open_actuator_control_cmd_position_cmd_64_is_in_range(int16_t value)
@@ -189,9 +191,9 @@ bool open_actuator_control_cmd_counter_cmd1_is_in_range(uint8_t value)
     return (value <= 15u);
 }
 
-bool open_actuator_control_cmd_counter_cmd1_is_in_phys_range(double value)
+bool open_actuator_control_cmd_counter_cmd1_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 15.0));
+    return (value <= 15u);
 }
 
 int open_actuator_limits_cmd_unpack(
@@ -229,9 +231,11 @@ bool open_actuator_limits_cmd_crc8_cmd2_is_in_range(uint8_t value)
     return (true);
 }
 
-bool open_actuator_limits_cmd_crc8_cmd2_is_in_phys_range(double value)
+bool open_actuator_limits_cmd_crc8_cmd2_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 255.0));
+    (void)value;
+
+    return (true);
 }
 
 bool open_actuator_limits_cmd_counter_cmd2_is_in_range(uint8_t value)
@@ -239,9 +243,9 @@ bool open_actuator_limits_cmd_counter_cmd2_is_in_range(uint8_t value)
     return (value <= 15u);
 }
 
-bool open_actuator_limits_cmd_counter_cmd2_is_in_phys_range(double value)
+bool open_actuator_limits_cmd_counter_cmd2_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 15.0));
+    return (value <= 15u);
 }
 
 bool open_actuator_limits_cmd_velocity_limit_is_in_range(uint16_t value)
@@ -251,7 +255,7 @@ bool open_actuator_limits_cmd_velocity_limit_is_in_range(uint16_t value)
     return (true);
 }
 
-bool open_actuator_limits_cmd_velocity_limit_is_in_phys_range(double value)
+bool open_actuator_limits_cmd_velocity_limit_is_in_phys_range(uint16_t value)
 {
     (void)value;
 
@@ -265,7 +269,7 @@ bool open_actuator_limits_cmd_accel_limit_is_in_range(uint16_t value)
     return (true);
 }
 
-bool open_actuator_limits_cmd_accel_limit_is_in_phys_range(double value)
+bool open_actuator_limits_cmd_accel_limit_is_in_phys_range(uint16_t value)
 {
     (void)value;
 
@@ -325,9 +329,11 @@ bool open_actuator_control_status_crc8_stat1_is_in_range(uint8_t value)
     return (true);
 }
 
-bool open_actuator_control_status_crc8_stat1_is_in_phys_range(double value)
+bool open_actuator_control_status_crc8_stat1_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 255.0));
+    (void)value;
+
+    return (true);
 }
 
 bool open_actuator_control_status_counter_stat1_is_in_range(uint8_t value)
@@ -335,9 +341,9 @@ bool open_actuator_control_status_counter_stat1_is_in_range(uint8_t value)
     return (value <= 15u);
 }
 
-bool open_actuator_control_status_counter_stat1_is_in_phys_range(double value)
+bool open_actuator_control_status_counter_stat1_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 15.0));
+    return (value <= 15u);
 }
 
 bool open_actuator_control_status_torque_actual_is_in_range(int16_t value)
@@ -394,9 +400,11 @@ bool open_actuator_system_status_crc8_stat2_is_in_range(uint8_t value)
     return (true);
 }
 
-bool open_actuator_system_status_crc8_stat2_is_in_phys_range(double value)
+bool open_actuator_system_status_crc8_stat2_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 255.0));
+    (void)value;
+
+    return (true);
 }
 
 bool open_actuator_system_status_counter_stat2_is_in_range(uint8_t value)
@@ -404,9 +412,9 @@ bool open_actuator_system_status_counter_stat2_is_in_range(uint8_t value)
     return (value <= 15u);
 }
 
-bool open_actuator_system_status_counter_stat2_is_in_phys_range(double value)
+bool open_actuator_system_status_counter_stat2_is_in_phys_range(uint8_t value)
 {
-    return ((value >= 0.0) && (value <= 15.0));
+    return (value <= 15u);
 }
 
 bool open_actuator_system_status_chip_temp_is_in_range(uint8_t value)

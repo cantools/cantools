@@ -1341,16 +1341,12 @@ def _format_unpack_code_mux(cg_message: "CodeGenMessage",
                             helper_kinds: set[THelperKind],
                             node_name: str | None) -> list[str]:
     signal_name, multiplexed_signals = next(iter(mux.items()))
-    _format_unpack_code_signal(cg_message,
-                               signal_name,
-                               body_lines_per_index,
-                               variable_lines,
-                               helper_kinds)
     multiplexed_signals_per_id = sorted(multiplexed_signals.items())
-    member_name = cg_message.get_signal_by_name(signal_name).member_name
+    selector = cg_message.get_signal_by_name(signal_name)
+    needs_selector = _is_receiver(cg_message, selector, node_name)
 
     lines = [
-        f'switch (dst_p->{member_name}) {{'
+        f'switch (dst_p->{selector.member_name}) {{'
     ]
 
     for multiplexer_id, signals_of_multiplexer_id in multiplexed_signals_per_id:
@@ -1359,11 +1355,21 @@ def _format_unpack_code_mux(cg_message: "CodeGenMessage",
                                                variable_lines,
                                                helper_kinds,
                                                node_name)
+        if body_lines:
+            needs_selector = True
         lines.append('')
         lines.append(f'case {multiplexer_id}:')
         lines.extend(_strip_blank_lines(body_lines))
         lines.append('    break;')
 
+    if not needs_selector:
+        return []
+
+    _format_unpack_code_signal(cg_message,
+                               signal_name,
+                               body_lines_per_index,
+                               variable_lines,
+                               helper_kinds)
     lines.extend([
         '',
         'default:',
@@ -1448,12 +1454,12 @@ def _format_unpack_code_level(cg_message: "CodeGenMessage",
                                                 helper_kinds,
                                                 node_name)
 
-            if muxes_lines:
+            if muxes_lines and mux_lines:
                 muxes_lines.append('')
 
             muxes_lines += mux_lines
         else:
-            if not _is_receiver(cg_message.get_signal_by_name(signal_name), node_name):
+            if not _is_receiver(cg_message, cg_message.get_signal_by_name(signal_name), node_name):
                 continue
 
             _format_unpack_code_signal(cg_message,
@@ -1752,7 +1758,7 @@ def _generate_choices_defines(database_name: str,
         for cg_signal in cg_message.cg_signals:
             if cg_signal.signal.conversion.choices is None:
                 continue
-            if not is_sender and not _is_receiver(cg_signal, node_name):
+            if not is_sender and not _is_receiver(cg_message, cg_signal, node_name):
                 continue
 
             choices = _format_choices(cg_signal, cg_signal.snake_name)
@@ -1810,14 +1816,19 @@ def _is_sender(cg_message: "CodeGenMessage", node_name: str | None) -> bool:
     return node_name is None or node_name in cg_message.message.senders
 
 
-def _is_receiver(cg_signal: "CodeGenSignal", node_name: str | None) -> bool:
-    return node_name is None or node_name in cg_signal.signal.receivers
+def _is_receiver(cg_message: "CodeGenMessage",
+                 cg_signal: "CodeGenSignal",
+                 node_name: str | None) -> bool:
+    receivers = cg_signal.signal.receivers or cg_message.message.message_receivers
+    return node_name is None or node_name in receivers
+
+
+def _is_message_receiver(cg_message: "CodeGenMessage", node_name: str | None) -> bool:
+    return node_name is None or node_name in cg_message.message.receivers
 
 
 def _is_sender_or_receiver(cg_message: "CodeGenMessage", node_name: str | None) -> bool:
-    if _is_sender(cg_message, node_name):
-        return True
-    return any(_is_receiver(cg_signal, node_name) for cg_signal in cg_message.cg_signals)
+    return _is_sender(cg_message, node_name) or _is_message_receiver(cg_message, node_name)
 
 
 def _get_floating_point_type(use_float: bool) -> str:
@@ -1833,12 +1844,10 @@ def _generate_declarations(database_name: str,
     for cg_message in cg_messages:
         signal_declarations = []
         is_sender = _is_sender(cg_message, node_name)
-        is_receiver = node_name is None
+        is_receiver = _is_message_receiver(cg_message, node_name)
 
         for cg_signal in cg_message.cg_signals:
-            if _is_receiver(cg_signal, node_name):
-                is_receiver = True
-
+            receives_signal = _is_receiver(cg_message, cg_signal, node_name)
             signal_declaration = ''
 
             if floating_point_numbers:
@@ -1849,7 +1858,7 @@ def _generate_declarations(database_name: str,
                         signal_name=cg_signal.snake_name,
                         type_name=cg_signal.type_name,
                         physical_type=cg_signal.physical_type)
-                if node_name is None or _is_receiver(cg_signal, node_name):
+                if receives_signal:
                     signal_declaration += SIGNAL_DECLARATION_DECODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
@@ -1857,7 +1866,7 @@ def _generate_declarations(database_name: str,
                         type_name=cg_signal.type_name,
                         physical_type=cg_signal.physical_type)
 
-            if is_sender or _is_receiver(cg_signal, node_name):
+            if is_sender or receives_signal:
                 signal_declaration += SIGNAL_DECLARATION_IS_IN_RANGE_FMT.format(
                     database_name=database_name,
                     message_name=cg_message.snake_name,
@@ -1911,10 +1920,11 @@ def _generate_definitions(database_name: str,
     for cg_message in cg_messages:
         signal_definitions = []
         is_sender = _is_sender(cg_message, node_name)
-        is_receiver = node_name is None
+        is_receiver = _is_message_receiver(cg_message, node_name)
         signals_init_body = ''
 
         for cg_signal in cg_message.cg_signals:
+            receives_signal = _is_receiver(cg_message, cg_signal, node_name)
             if use_float and not cg_signal.use_float:
                 warnings.warn(f"User selected `--use-float`, but database contains "
                               f"signal with data type `double`: "
@@ -1922,9 +1932,6 @@ def _generate_definitions(database_name: str,
                               stacklevel=2)
 
             check = _generate_is_in_range(cg_signal)
-
-            if _is_receiver(cg_signal, node_name):
-                is_receiver = True
 
             if check in ('true', 'false'):
                 unused = '    (void)value;\n\n'
@@ -1948,7 +1955,7 @@ def _generate_definitions(database_name: str,
                         type_name=cg_signal.type_name,
                         encode=encode,
                         physical_type=cg_signal.physical_type)
-                if node_name is None or _is_receiver(cg_signal, node_name):
+                if receives_signal:
                     signal_definition += SIGNAL_DEFINITION_DECODE_FMT.format(
                         database_name=database_name,
                         message_name=cg_message.snake_name,
@@ -1957,7 +1964,7 @@ def _generate_definitions(database_name: str,
                         decode=decode,
                         physical_type=cg_signal.physical_type)
 
-            if is_sender or _is_receiver(cg_signal, node_name):
+            if is_sender or receives_signal:
                 signal_definition += SIGNAL_DEFINITION_IS_IN_RANGE_FMT.format(
                     database_name=database_name,
                     message_name=cg_message.snake_name,

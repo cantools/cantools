@@ -22,7 +22,7 @@ class TestLogreaderFormats(unittest.TestCase):
             ('(999999999999999999999.0) can0 123#AA', '(001.200000) can0 123#AA'),
         ]:
             with self.subTest(invalid=invalid):
-                text = '\n'.join([invalid, valid, invalid, valid])
+                text = f'{invalid}\n{valid}\n{invalid}\n{valid}'
                 rows = list(cantools.logreader.Parser(io.StringIO(text)).iterlines(keep_unknowns=True))
                 self.assertEqual(len(rows), 4)
                 self.assertEqual(rows[0], (invalid, None))

@@ -1201,8 +1201,7 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
                 and max_frame_id - min_frame_id + 1 == len(messages_with_name_list)
                 and all(_same_message_definition(message, other, sym_signals)
                         for other in messages_with_name_list)):
-            entries: list[tuple[Message, int, int | None]] = [
-                (message, min_frame_id, max_frame_id)]
+            entries = [(message, min_frame_id, max_frame_id)]
         else:
             # An id range loads back as copies of the first message, so
             # messages that share a name but not a definition (or whose

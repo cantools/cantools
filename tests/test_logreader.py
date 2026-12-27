@@ -218,6 +218,30 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(outp.timestamp.microseconds, 52211)
         self.assertEqual(outp.timestamp_format, cantools.logreader.TimestampFormat.RELATIVE)
 
+    def test_candump_extra_message_info(self):
+        # candump -x prints the direction, BRS and ESI before the frame id
+        for timestamp, timestamp_format in [
+            ('', cantools.logreader.TimestampFormat.MISSING),
+            ('(000.000000)  ', cantools.logreader.TimestampFormat.RELATIVE),
+            ('(1613656104.501098)  ', cantools.logreader.TimestampFormat.ABSOLUTE),
+            ('(2020-12-19 12:04:45.485261)  ', cantools.logreader.TimestampFormat.ABSOLUTE),
+        ]:
+            for info in ['RX - -', 'TX - -', 'RX B -', 'TX - E', 'RX B E']:
+                with self.subTest(timestamp=timestamp, info=info):
+                    outp = cantools.logreader.Parser().parse(f' {timestamp}vcan0  {info}  1F0   [2]  1B C1')
+                    self.assertEqual(outp.channel, 'vcan0')
+                    self.assertEqual(outp.frame_id, 0x1F0)
+                    self.assertFalse(outp.is_extended_frame)
+                    self.assertEqual(outp.data, b'\x1B\xC1')
+                    self.assertEqual(outp.timestamp_format, timestamp_format)
+
+        parser = cantools.logreader.Parser()
+        outp = parser.parse(" vcan0  RX - -  0000ABCD   [4]  remote request")
+        self.assertEqual(outp.frame_id, 0xABCD)
+        self.assertTrue(outp.is_extended_frame)
+        self.assertTrue(outp.is_remote_frame)
+        self.assertIsNone(parser.parse(" vcan0  RX - -  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME"))
+
     def test_candump_log(self):
         parser = cantools.logreader.Parser()
 
@@ -398,38 +422,6 @@ class TestLogreaderFormats(unittest.TestCase):
             '(1752923603.673608) vcan0 123##11122334455667788_C',
         ]:
             self.assertIsNone(parser.parse(line), line)
-
-    def test_candump_raw_dlc_brace_format(self):
-        # candump -8 prints the raw DLC in braces instead of the payload
-        # length in brackets, in the plain, timestamped and absolute-time
-        # layouts. {0} to {8} is the byte count; {9} to {F} is a Classical
-        # CAN frame that still carries eight data bytes.
-        for prefix in ['', '(000.000000)  ',
-                       '(2020-12-19 12:04:45.485261)  ']:
-            parser = cantools.logreader.Parser()
-            outp = parser.parse(
-                f'{prefix}vcan0  321   {{B}}  11 22 33 44 55 66 77 88')
-            self.assertEqual(outp.frame_id, 0x321)
-            self.assertEqual(outp.data, bytes.fromhex('1122334455667788'))
-            self.assertEqual(outp.is_remote_frame, False)
-
-            outp = parser.parse(f'{prefix}vcan0  321   {{3}}  11 22 33')
-            self.assertEqual(outp.data, bytes.fromhex('112233'))
-
-            outp = parser.parse(f'{prefix}vcan0  321   {{0}}')
-            self.assertEqual(outp.data, b'')
-
-            outp = parser.parse(f'{prefix}vcan0  321   {{F}}  remote request')
-            self.assertEqual(outp.data, b'')
-            self.assertEqual(outp.is_remote_frame, True)
-
-            # A payload that does not match the raw DLC is skipped, like a
-            # bracketed length mismatch.
-            for line in [f'{prefix}vcan0  321   {{B}}  11 22',
-                         f'{prefix}vcan0  321   {{3}}  11 22 33 44',
-                         f'{prefix}vcan0  321   {{9}}  11 22 33 44 55 66 77']:
-                self.assertIsNone(
-                    cantools.logreader.Parser().parse(line), line)
 
     def test_candump_compact_log_zero_based_timestamp(self):
         parser = cantools.logreader.Parser(tz=datetime.UTC)

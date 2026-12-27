@@ -2354,6 +2354,42 @@ after 6
             for i in range(len(expected_subplot_calls)):
                 self.assertListEqual(subplots[i].mock_calls, expected_subplot_calls[i], msg=f"calls don't match for subplot {i}")
 
+    def test_do_replot_explicit_signal_after_wildcard(self):
+        argv = ['cantools', 'plot', self.DBC_FILE, 'BREMSE_33.*', '-', 'BREMSE_33.whlspeed_FL:r--']
+        input_data = """\
+ (000.000000)  vcan0  00000343   [8]  80 05 64 05 5C 05 64 05
+ (001.001805)  vcan0  00000343   [8]  A0 05 92 05 A0 05 99 05
+"""
+        xs = self.parse_time(input_data, self.parse_seconds)
+        subplots = [SubplotMock(), SubplotMock()]
+        plt = PyplotMock()
+        plt.subplot.side_effect = subplots
+        expected_subplot_calls = [
+            [
+                mock.call.plot(xs, [22.0, 22.5], '', label='BREMSE_33.whlspeed_FL [m/s]'),
+                mock.call.plot(xs, [21.5625, 22.28125], '', label='BREMSE_33.whlspeed_FR [m/s]'),
+                mock.call.plot(xs, [21.4375, 22.5], '', label='BREMSE_33.whlspeed_RL [m/s]'),
+                mock.call.plot(xs, [21.5625, 22.390625], '', label='BREMSE_33.whlspeed_RR [m/s]'),
+                mock.call.set_xlabel(self.XLABEL_tz),
+            ],
+            [
+                mock.call.plot(xs, [22.0, 22.5], 'r--', label='BREMSE_33.whlspeed_FL [m/s]'),
+                mock.call.set_xlabel(self.XLABEL_tz),
+            ],
+        ]
+
+        stdout = StringIO()
+        with mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.stdout', stdout), mock.patch('sys.argv', argv), plt:
+            cantools._main()
+            self.assertListEqual(plt.mock_calls, [
+                mock.call.subplot(2, 1, 1, sharex=None),
+                mock.call.subplot(2, 1, 2, sharex=subplots[0].axes),
+                mock.call.show(),
+            ])
+            for i, expected in enumerate(expected_subplot_calls):
+                self.assertListEqual(subplots[i].mock_calls, expected, msg=f"calls don't match for subplot {i}")
+            self.assertEqual(stdout.getvalue(), '')
+
 
     # ------- auxiliary functions -------
 

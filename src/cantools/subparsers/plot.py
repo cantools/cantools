@@ -785,7 +785,8 @@ class Signals:
             return True
         # if the user bothers to type out a complete signal name without wildcards
         # he/she probably means to plot this signal even if it has been plotted already
-        return '.' not in current_signal.reo.pattern
+        # (a wildcard is an unescaped dot in the pattern)
+        return '.' not in current_signal.reo.pattern.replace(self.SEP_SG, '')
 
     def get_signal_unit(self, signal_name):
         msg, signal = re.split(self.SEP_SG, signal_name)

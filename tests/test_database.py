@@ -7533,6 +7533,40 @@ BO_ 287 Message01: 1 Vector__XXX
             str(cm.exception),
             'ARXML: "Expected 1 denominator value for linear scaling, but got 0."')
 
+    def test_arxml_scaling_in_network_representation(self):
+        xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<V>1.0</V>', '<V>0.5</V>').replace('<DISPLAY-NAME>NoUnit<', '<DISPLAY-NAME>rpm<')
+        # only the I-signals refer to the compu methods
+        xml = re.sub(r'(?s)<PHYSICAL-PROPS>.*?</PHYSICAL-PROPS>', '', xml)
+        variants = {
+            'system signal without properties': xml,
+            'no system signal': re.sub('<SYSTEM-SIGNAL-REF .*?</SYSTEM-SIGNAL-REF>', '', xml),
+            'no category': xml.replace('<CATEGORY>LINEAR</CATEGORY>', ''),
+            'empty coefficient': xml.replace('</COMPU-DENOMINATOR>', '<V/></COMPU-DENOMINATOR>'),
+        }
+        for name, variant in variants.items():
+            with self.subTest(name):
+                signal = arxml.load_string(variant).messages[0].signals[0]
+                self.assertEqual((signal.scale, signal.offset), (0.5, 0.0))
+                self.assertEqual((signal.minimum, signal.maximum), (0.0, 63.5))
+                self.assertEqual(signal.unit, 'rpm')
+                self.assertIsNone(signal.choices)
+
+        no_limit = re.sub('<LOWER-LIMIT .*?</LOWER-LIMIT>', '<LOWER-LIMIT/>', xml)
+        signal = arxml.load_string(no_limit).messages[0].signals[0]
+        self.assertEqual((signal.minimum, signal.maximum), (None, 63.5))
+
+    def test_arxml_compu_methods_without_category(self):
+        def load_scaling(text):
+            return [(s.name, s.scale, s.offset, s.minimum, s.maximum, s.choices)
+                    for m in arxml.load_string(text).messages for s in m.signals]
+
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        without_category = re.sub(
+            '<CATEGORY>(LINEAR|TEXTTABLE|SCALE_LINEAR_AND_TEXTTABLE)</CATEGORY>', '', xml)
+        self.assertNotEqual(without_category, xml)
+        self.assertEqual(load_scaling(without_category), load_scaling(xml))
+
     def test_arxml_rejects_multiple_linear_scales(self):
         xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
         xml = xml.replace('<COMPU-SCALES>', '<COMPU-SCALES><COMPU-SCALE/>')

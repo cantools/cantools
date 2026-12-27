@@ -114,6 +114,34 @@ class CanToolsTesterTest(unittest.TestCase):
         self.assertEqual(tester.messages['Message2'],
                          {'Signal1': 1, 'Signal2': 3, 'Signal3': 7})
 
+    def test_rejected_value_is_not_stored(self):
+        """Test that a value which cannot be encoded does not replace the old
+        one, so that other signals can still be modified afterwards.
+
+        """
+
+        signals = [
+            Signal('Limited', 0, 8, minimum=0, maximum=10),
+            Signal('Other', 8, 8)
+        ]
+        database = cantools.database.can.Database(
+            [Message(0x1, 'Message', 2, signals)])
+        can_bus = CanBus()
+        tester = cantools.tester.Tester(None, database, can_bus)
+        message = tester.messages['Message']
+
+        with self.assertRaises(cantools.database.EncodeError):
+            message['Limited'] = 11
+
+        with self.assertRaises(cantools.database.EncodeError):
+            message.update({'Limited': 11, 'Other': 1})
+
+        self.assertEqual(message, {'Limited': 0, 'Other': 0})
+
+        message['Other'] = 2
+        message.send()
+        self.assertEqual(can_bus.wait_for_send().data, b'\x00\x02')
+
     def test_enable_disable(self):
         """Test enable and disable functionality for a periodic message.
 

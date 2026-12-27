@@ -848,7 +848,9 @@ def _get_enum_name(signal: Signal) -> str:
     signal name, plus the letter 'E', since the cantools database doesn't
     store enum names, unlike the SYM file
     """
-    return f'{_get_signal_name(signal).replace(" ", "_").replace("/", "_")[:MAX_SIGNAL_NAME_LENGTH - 1]}E'
+    # Enum names are unquoted identifiers, unlike signal names.
+    name = _get_signal_name(signal).replace(' ', '_').replace('/', '_').replace('"', '_')
+    return name[:MAX_SIGNAL_NAME_LENGTH - 1] + 'E'
 
 class _SymSignals:
     """Decides where each signal of a database is defined in a SYM file.
@@ -1013,14 +1015,14 @@ def _dump_signal(signal: Signal, sym_signals: _SymSignals) -> str:
     # Example:
     # Sig=alt_current unsigned 16 /u:A /f:0.05 /o:-1600 /max:1676.75 /d:0 // Alternator Current
     enum_name = sym_signals.enum_name(signal) if signal.choices else ''
-    return (f'Sig="{sym_signals.name(signal)}" {_dump_signal_type(signal)}'
+    return (f'Sig={_dump_string(sym_signals.name(signal))} {_dump_signal_type(signal)}'
             + _dump_signal_attributes(signal, enum_name))
 
 def _dump_variable(signal: Signal, sym_signals: _SymSignals) -> str:
     # Example:
     # Var=alt_current unsigned 0,16 /u:A /f:0.05 /o:-1600
     enum_name = sym_signals.enum_name(signal) if signal.choices else ''
-    variable_str = (f'Var="{sym_signals.name(signal)}" {_get_signal_type(signal)} '
+    variable_str = (f'Var={_dump_string(sym_signals.name(signal))} {_get_signal_type(signal)} '
                     f'{_convert_start(signal.start, signal.byte_order)},{signal.length}')
     if signal.byte_order == 'big_endian':
         variable_str += ' -m'
@@ -1070,7 +1072,9 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         frame_id_newline = '\n'
         if message.comment is not None:
             comment = _dump_comment(message.comment)
-    message_str = f'["{message.name}"]\n{frame_id}{frame_id_range}{comment}{frame_id_newline}{extended}Len={message.length}\n'
+    message_str = (f'[{_dump_string(message.name)}]\n'
+                   f'{frame_id}{frame_id_range}{comment}{frame_id_newline}'
+                   f'{extended}Len={message.length}\n')
     if message.cycle_time:
         message_str += f'CycleTime={message.cycle_time}\n'
     if multiplexer_id is not None and multiplexer_signal is not None:
@@ -1086,7 +1090,9 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         multiplexer_signal_name = multiplexer_signal.name
         if not multiplexer_signal_name:
             raise ValueError(f"The name of the multiplexer signal with ID {hex_multiplexer_id} is empty. The database is corrupt.")
-        mux_str = f'Mux="{multiplexer_signal_name}" {_convert_start(multiplexer_signal.start, multiplexer_signal.byte_order)},{multiplexer_signal.length} {hex_multiplexer_id}h {m_flag}'
+        start = _convert_start(multiplexer_signal.start, multiplexer_signal.byte_order)
+        mux_str = (f'Mux={_dump_string(multiplexer_signal_name)} '
+                   f'{start},{multiplexer_signal.length} {hex_multiplexer_id}h {m_flag}')
         if multiplexer_signal.comment:
             # The loader reads the multiplexer signal's comment from the
             # Mux line, not from its entry in {SIGNALS}.
@@ -1096,7 +1102,8 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         if sym_signals.is_variable(signal):
             message_str += _dump_variable(signal, sym_signals) + '\n'
         else:
-            message_str += f'Sig="{sym_signals.name(signal)}" {_convert_start(signal.start, signal.byte_order)}\n'
+            start = _convert_start(signal.start, signal.byte_order)
+            message_str += f'Sig={_dump_string(sym_signals.name(signal))} {start}\n'
     return message_str
 
 def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:

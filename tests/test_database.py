@@ -2455,6 +2455,46 @@ BO_ 100 Msg: 2 Node
                           for number, name in reloaded_signal.choices.items()},
                          choices)
 
+    def test_as_sym_string_quotes_in_names(self):
+        # Different definitions of the same signal exercise both Sig and Var.
+        sym = r'''FormatVersion=6.0 // Do not edit this line!
+Title="Roundtrip"
+{SIGNALS}
+Sig="Wheel\"R" unsigned 8
+{SENDRECEIVE}
+["Axle\"R"]
+ID=100h
+Len=1
+Sig="Wheel\"R" 0
+["Status"]
+ID=101h
+Len=2
+Mux="Mode\"R" 0,8 1h
+Var="Wheel\"R" signed 8,8
+'''
+        db = cantools.database.load_string(sym, 'sym')
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+        self.assertEqual(reloaded.get_message_by_name('Axle"R').decode(b'\xfc'),
+                         {'Wheel"R': 252})
+        self.assertEqual(reloaded.get_message_by_name('Status').decode(b'\x01\xfc'),
+                         {'Mode"R': 1, 'Wheel"R': -4})
+
+    def test_as_sym_string_quotes_in_signal_name_with_choices(self):
+        # The generated enum names would collide after replacing quotes.
+        signals = [
+            Signal(name='"Door"', start=0, length=8,
+                   conversion=BaseConversion.factory(choices={1: 'Open'})),
+            Signal(name='_Door_', start=8, length=8,
+                   conversion=BaseConversion.factory(choices={1: 'Locked'})),
+        ]
+        message = Message(frame_id=0x100, name='Msg', length=2, signals=signals)
+        db = cantools.database.Database(messages=[message])
+
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+        decoded = reloaded.get_message_by_name('Msg').decode(b'\x01\x01')
+        self.assertEqual(str(decoded['"Door"']), 'Open')
+        self.assertEqual(str(decoded['_Door_']), 'Locked')
+
     def test_as_sym_string_dbc_multiline_comment(self):
         db = cantools.database.load_file('tests/files/dbc/abs.dbc')
 

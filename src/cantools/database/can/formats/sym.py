@@ -1176,23 +1176,6 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
         if num_multiplexers > 1:
             raise ValueError(f"Message '{message.name}' has {num_multiplexers} multiplexer "
                              "signals, but only one can be written to SYM.")
-        if num_multiplexers == 1:
-            # SYM has no syntax for an unconditional signal in a
-            # multiplexed message; it is repeated in every Mux= block,
-            # so loading the file back makes it conditional on the
-            # written multiplexer ids. That is the standard PCAN
-            # representation and works for every defined id, but the
-            # change of meaning should not be silent.
-            unconditional = [signal.name for signal in message.signals
-                             if not signal.is_multiplexer
-                             and signal.multiplexer_signal is None]
-            if unconditional:
-                LOGGER.warning(
-                    "Message '%s' has unconditional signal(s) %s alongside "
-                    "a multiplexer. SYM cannot represent that, so they are "
-                    "repeated in every Mux= block and load back as "
-                    "conditional on the written multiplexer ids.",
-                    message.name, ', '.join(unconditional))
         for signal in message.signals:
             # The types float and double have a fixed length, whatever
             # length is written next to them.
@@ -1228,6 +1211,27 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
                        for separate in messages_with_name_list]
 
         for entry_message, entry_min, entry_max in entries:
+            if entry_message.is_multiplexed():
+                # SYM has no syntax for an unconditional signal in a
+                # multiplexed message; _dump_one_message() repeats the
+                # non-multiplexed signals from the signal tree in every
+                # Mux= block, so loading the file back makes them
+                # conditional on the written multiplexer ids. That is
+                # the standard PCAN representation and works for every
+                # defined id, but the change of meaning should not be
+                # silent.
+                unconditional = [
+                    signal_name
+                    for signal_name in entry_message.signal_tree
+                    if not isinstance(signal_name, collections.abc.Mapping)]
+                if unconditional:
+                    LOGGER.warning(
+                        "Message '%s' has unconditional signal(s) %s "
+                        "alongside a multiplexer. SYM cannot represent "
+                        "that, so they are repeated in every Mux= block "
+                        "and load back as conditional on the written "
+                        "multiplexer ids.",
+                        entry_message.name, ', '.join(unconditional))
             sections[_message_section(entry_message)].extend(
                 _dump_one_message(entry_message, sym_signals,
                                   entry_min, entry_max))

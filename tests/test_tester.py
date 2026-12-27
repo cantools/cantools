@@ -185,6 +185,23 @@ class CanToolsTesterTest(unittest.TestCase):
 
         tester.stop()
 
+    def test_cycle_time_zero_is_not_periodic(self):
+        """Test that a message with a cycle time of 0 is not sent
+        periodically.
+
+        """
+
+        tester, can_bus = setup_tester('Node2')
+        tester.messages['PeriodicMessage1'].database.cycle_time = 0
+
+        tester.start()
+        tester.enable('PeriodicMessage1')
+
+        with self.assertRaises(Empty):
+            can_bus.wait_for_send_periodic(timeout=0.05)
+
+        tester.stop()
+
     def test_start_periodic_message_twice(self):
         """Test that a periodic message that is already being sent is not
         started again.

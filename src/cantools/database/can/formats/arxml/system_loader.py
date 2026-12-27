@@ -2219,12 +2219,10 @@ class SystemLoader:
         port_tags = {
             f'{{{self.xml_namespace}}}FRAME-PORT',
             f'{{{self.xml_namespace}}}I-SIGNAL-PORT',
+            f'{{{self.xml_namespace}}}I-PDU-PORT',
         }
         if not self.autosar_version_newer(4):
-            port_tags.update({
-                f'{{{self.xml_namespace}}}SIGNAL-PORT',
-                f'{{{self.xml_namespace}}}I-PDU-PORT',
-            })
+            port_tags.add(f'{{{self.xml_namespace}}}SIGNAL-PORT')
         ecu_instance_tag = f'{{{self.xml_namespace}}}ECU-INSTANCE'
 
         def add_sub_references(

@@ -8255,6 +8255,17 @@ BO_ 287 Message01: 1 Vector__XXX
             all('Guard' in s.receivers for c in container.contained_messages for s in c.signals)
         )
 
+    def test_arxml_4_pdu_ports_without_frame_ports(self):
+        root = ElementTree.fromstring(self._arxml_with_ports())
+        frame = root.find('.//{*}CAN-FRAME-TRIGGERING')
+        frame.remove(frame.find('{*}FRAME-PORT-REFS'))
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.senders, ['IDCM_A'])
+        root.find('.//{*}I-PDU-PORT/{*}COMMUNICATION-DIRECTION').text = 'IN'
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.senders, [])
+        self.assertEqual(msg.get_signal_by_name('IMessage_2').receivers, ['IDCM_A'])
+
     def test_arxml_signal_port_channel_isolation(self):
         root = ElementTree.fromstring(self._arxml_with_ports())
         channels = root.find('.//{*}PHYSICAL-CHANNELS')

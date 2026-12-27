@@ -1052,6 +1052,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1122,6 +1123,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1199,6 +1201,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1293,6 +1296,7 @@ BATTERY_VT(
   Length:         1 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1337,6 +1341,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node0
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1419,6 +1424,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node1
+  Receivers:      Node2
   Layout:
 
                           Bit
@@ -1461,6 +1467,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node2
+  Receivers:      Node1
   Layout:
 
                           Bit

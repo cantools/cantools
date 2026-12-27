@@ -184,8 +184,8 @@ def load_file(filename: StringPathLike,
                     sort_signals,
                     filename,
                     os.path.getmtime(filename),
-                    # Earlier KCD cache entries lack Document text.
-                    'kcd-document-comment' if database_format == 'kcd' else 'database-comments',
+                    # Earlier cached messages lack explicit receivers.
+                    'message-receivers',
                 )
 
             if cache_key is not None:

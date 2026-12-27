@@ -439,6 +439,7 @@ class SystemLoader:
 
                 if comm_dir == 'IN':
                     for pdu_message in pdu_messages:
+                        pdu_message.message_receivers.add(ecu_name)
                         for signal in pdu_message.signals:
                             if ecu_name not in signal.receivers:
                                 signal.receivers.append(ecu_name)
@@ -510,6 +511,7 @@ class SystemLoader:
                                                               pdu_path)
 
                     for pdu_message in pdu_messages:
+                        pdu_message.message_receivers.add(ecu_name)
                         for signal in pdu_message.signals:
                             if ecu_name not in signal.receivers:
                                 signal.receivers.append(ecu_name)

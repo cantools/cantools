@@ -995,6 +995,8 @@ class SystemLoader:
             f'{{{self.xml_namespace}}}GENERAL-PURPOSE-PDU',
             f'{{{self.xml_namespace}}}GENERAL-PURPOSE-I-PDU',
             f'{{{self.xml_namespace}}}USER-DEFINED-I-PDU',
+            f'{{{self.xml_namespace}}}USER-DEFINED-PDU',
+            f'{{{self.xml_namespace}}}DCM-I-PDU',
         }
         is_secured = \
             (pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU')

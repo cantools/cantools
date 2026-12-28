@@ -7946,6 +7946,45 @@ BO_ 287 Message01: 1 Vector__XXX
         msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
         self.assertEqual(msg.cycle_time, 250)
 
+    def test_arxml_3_general_purpose_pdus(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = re.sub(
+            r'<END-TO-END-PROTECTION-SET[^>]*>.*?</END-TO-END-PROTECTION-SET>',
+            '',
+            xml,
+            flags=re.DOTALL,
+        )
+        for tag, body in (
+            ('USER-DEFINED-PDU', '<SHORT-NAME>Status</SHORT-NAME><CDD-TYPE>Custom</CDD-TYPE>'),
+            ('DCM-I-PDU', '<SHORT-NAME>Status</SHORT-NAME><LENGTH>64</LENGTH>'),
+        ):
+            with self.subTest(tag=tag):
+                case = re.sub(
+                    r'<SIGNAL-I-PDU[^>]*>\s*<SHORT-NAME>Status</SHORT-NAME>.*?</SIGNAL-I-PDU>',
+                    f'<{tag}>{body}</{tag}>',
+                    xml,
+                    count=1,
+                    flags=re.DOTALL,
+                ).replace(
+                    '<PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</PDU-REF>',
+                    f'<PDU-REF DEST="{tag}">/Network/CanCluster/CAN/PDUs/Status</PDU-REF>',
+                    1,
+                )
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                self.assertTrue(msg.autosar.is_general_purpose)
+
+    def test_arxml_4_general_purpose_pdus(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        for tag in ('USER-DEFINED-PDU', 'DCM-I-PDU'):
+            with self.subTest(tag=tag):
+                case = re.sub(
+                    r'<I-SIGNAL-I-PDU>.*?</I-SIGNAL-I-PDU>',
+                    f'<{tag}><SHORT-NAME>message1</SHORT-NAME><LENGTH>6</LENGTH></{tag}>',
+                    xml, flags=re.DOTALL,
+                ).replace('DEST="I-SIGNAL-I-PDU"', f'DEST="{tag}"')
+                msg = arxml.load_string(case).messages[0]
+                self.assertTrue(msg.autosar.is_general_purpose)
+
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

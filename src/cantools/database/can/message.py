@@ -37,6 +37,7 @@ from ..utils import (
     start_bit,
     type_sort_signals,
     unencodable_value_error,
+    zero_scale_error,
 )
 
 if TYPE_CHECKING:
@@ -784,6 +785,9 @@ class Message:
                     signal = self.get_signal_by_name(signal_name)
                     mux = signal.conversion.numeric_scaled_to_raw(mux)
                 return int(mux)
+            except ZeroDivisionError:
+                signal = self.get_signal_by_name(signal_name)
+                raise zero_scale_error(signal) from None
             except (OverflowError, ValueError):
                 signal = self.get_signal_by_name(signal_name)
                 raise unencodable_value_error(signal, mux) from None
@@ -827,6 +831,10 @@ class Message:
             # Range checks are the only reason to convert values or
             # inspect the value table. Skip both if there are no bounds.
             if minimum is None and maximum is None:
+                # A zero scale cannot be inverted even without bounds
+                # to check; the range-check shortcut must not skip it.
+                if scaling and conversion.scale == 0:
+                    raise zero_scale_error(signal)
                 continue
 
             if scaling:
@@ -834,6 +842,8 @@ class Message:
                 if choices:
                     try:
                         raw_value = conversion.numeric_scaled_to_raw(scaled_value)
+                    except ZeroDivisionError:
+                        raise zero_scale_error(signal) from None
                     except (OverflowError, ValueError):
                         raise unencodable_value_error(signal, signal_value) from None
                     if raw_value in choices:

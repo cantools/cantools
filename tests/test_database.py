@@ -1350,6 +1350,71 @@ BO_ 100 Msg: 8 Node
                             f"Unable to encode signal 'Bad' with value {value}, "
                             f"as it does not fit into {message.signals[0].length} bits.")
 
+    def test_encode_zero_scale_signal(self):
+        """A signal with a zero scale cannot be encoded with scaling, and
+        the EncodeError must name the zero scale as the reason instead of
+        claiming the value does not fit.
+
+        """
+
+        message = Message(1, 'Msg', 1, [
+            Signal('Bad', 0, 8,
+                   conversion=BaseConversion.factory(0, 10, None, False))
+        ])
+
+        for strict in (True, False):
+            with self.subTest(strict=strict):
+                with self.assertRaises(EncodeError) as cm:
+                    message.encode({'Bad': 10}, strict=strict)
+
+                self.assertEqual(
+                    str(cm.exception),
+                    "Unable to encode signal 'Bad' because its scale is zero.")
+
+        with self.assertRaises(EncodeError) as cm:
+            message.assert_signals_encodable({'Bad': 10}, scaling=True)
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Bad' because its scale is zero.")
+
+        # Without scaling the raw value is encoded as-is.
+        self.assertEqual(message.encode({'Bad': 1}, scaling=False), b'\x01')
+
+    def test_encode_zero_scale_mux_and_choices(self):
+        mux_message = Message(1, 'Msg', 2, [
+            Signal('Mux', 0, 8, is_multiplexer=True,
+                   conversion=BaseConversion.factory(0, 0, None, False)),
+            Signal('Payload', 8, 8, multiplexer_ids=[1],
+                   multiplexer_signal='Mux')
+        ])
+
+        with self.assertRaises(EncodeError) as cm:
+            mux_message.encode({'Mux': 1, 'Payload': 1})
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Mux' because its scale is zero.")
+
+        # A named choice is a raw value and does not go through the
+        # scaled conversion, so it still encodes; an out-of-range choice
+        # is a bit-width error, not a zero-scale one.
+        choice_message = Message(1, 'Msg', 1, [
+            Signal('Sig', 0, 4,
+                   conversion=BaseConversion.factory(
+                       0, 0, {1: 'On', 999: 'OutOfRange'}, False))
+        ])
+
+        self.assertEqual(choice_message.encode({'Sig': 'On'}), b'\x01')
+
+        with self.assertRaises(EncodeError) as cm:
+            choice_message.encode({'Sig': 'OutOfRange'})
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Sig' with value OutOfRange, "
+            "as it does not fit into 4 bits.")
+
     def test_encode_value_that_does_not_fit_next_to_a_wide_signal(self):
         """Test that the signal is named if the message has a signal of more
         than 64 bits. Such a message is packed by the pure Python

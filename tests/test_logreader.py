@@ -476,6 +476,17 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(frame.timestamp, datetime.datetime(1970, 1, 1, 0, 0, 1,
                                                             tzinfo=datetime.UTC))
 
+    def test_candump_timestamped_padded_epoch(self):
+        parser = cantools.logreader.Parser(tz=datetime.UTC)
+        frame = parser.parse('(0000000001.125000)  vcan0  123   [1]  01')
+        self.assertEqual(frame.timestamp_format, cantools.logreader.TimestampFormat.ABSOLUTE)
+        self.assertEqual(frame.timestamp, datetime.datetime(1970, 1, 1, 0, 0, 1, 125000,
+                                                            tzinfo=datetime.UTC))
+
+        relative = parser.parse('(001.125000)  vcan0  123   [1]  01')
+        self.assertEqual(relative.timestamp_format, cantools.logreader.TimestampFormat.RELATIVE)
+        self.assertEqual(relative.timestamp, datetime.timedelta(seconds=1.125))
+
     def test_candump_log_absolute_timestamp_with_nanoseconds(self):
         parser = cantools.logreader.Parser()
         frame = parser.parse('(2020-12-19 12:04:45.485261999)  vcan0  0C8  [1]  F0')

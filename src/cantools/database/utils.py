@@ -6,6 +6,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from typing import (
     TYPE_CHECKING,
+    Any,
     Final,
     Literal,
     Union,
@@ -170,12 +171,34 @@ def decode_data(data: bytes,
     try:
         # Each layer holds a different subset of the signals (see
         # _pack_formats()), so merging the results yields all of them.
-        unpacked = {}
-        for big_endian in formats.big_endian_layers:
-            unpacked.update(big_endian.unpack(data))
-        reversed_data = data[::-1]
-        for little_endian in formats.little_endian_layers:
-            unpacked.update(little_endian.unpack(reversed_data))
+        # A single layer is used directly to avoid copying its result.
+        be_layers = formats.big_endian_layers
+        le_layers = formats.little_endian_layers
+        unpacked: dict[str, Any] | None = None
+
+        if len(be_layers) == 1:
+            unpacked = be_layers[0].unpack(data)
+        elif be_layers:
+            unpacked = {}
+            for big_endian in be_layers:
+                unpacked.update(big_endian.unpack(data))
+
+        if le_layers:
+            reversed_data = data[::-1]
+            if len(le_layers) == 1:
+                little_endian_values = le_layers[0].unpack(reversed_data)
+                if unpacked is None:
+                    unpacked = little_endian_values
+                else:
+                    unpacked.update(little_endian_values)
+            else:
+                if unpacked is None:
+                    unpacked = {}
+                for little_endian in le_layers:
+                    unpacked.update(little_endian.unpack(reversed_data))
+
+        if unpacked is None:
+            unpacked = {}
     except (bitstruct.Error, ValueError) as e:
         # bitstruct returns different errors in PyPy and cpython
         raise DecodeError("unpacking failed") from e
@@ -344,16 +367,17 @@ def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], num
     be_signals = [signal for signal in signals if signal.byte_order == "big_endian"]
     le_signals = [signal for signal in signals if signal.byte_order != "big_endian"]
 
-    # Always compile at least one (possibly empty) layer per byte
-    # order. Its format then consists of padding only, which keeps
-    # the length check done by bitstruct when unpacking.
+    # Only compile layers that contain signals. decode_data() checks
+    # the data length before unpacking, and every non-empty layer
+    # still covers the full message length so bitstruct keeps its
+    # length check.
     be_layers = [
         compile_be_layer(layer)
-        for layer in _group_non_overlapping_signals(be_signals, start_bit) or [[]]
+        for layer in _group_non_overlapping_signals(be_signals, start_bit)
     ]
     le_layers = [
         compile_le_layer(layer)
-        for layer in _group_non_overlapping_signals(le_signals, lambda signal: signal.start) or [[]]
+        for layer in _group_non_overlapping_signals(le_signals, lambda signal: signal.start)
     ]
 
     # The padding mask marks the bits which are not used by any
@@ -361,7 +385,8 @@ def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], num
     # unused bit pattern. Each layer only knows about its own signals,
     # so a bit is padding only if it is padding in all layers. Using
     # the mask of a single layer would fill bits of signals in other
-    # layers and corrupt their values.
+    # layers and corrupt their values. If there are no layers at all,
+    # the initial all-ones mask is correct.
     padding = (1 << format_length) - 1
     for _, layer_padding_mask in be_layers + le_layers:
         padding &= layer_padding_mask

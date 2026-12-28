@@ -51,6 +51,9 @@ def _print_message(message: Message,
     if message.senders:
         print(f'{indent}  Sending ECUs: {", ".join(sorted(message.senders))}')
 
+    if receivers := message.receivers:
+        print(f'{indent}  Receiving ECUs: {", ".join(sorted(receivers))}')
+
     if message.header_id is None:
         print(f'{indent}  Frame ID: 0x{message.frame_id:x} ({message.frame_id})')
         if message.is_container:

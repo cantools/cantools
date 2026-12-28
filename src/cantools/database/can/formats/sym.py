@@ -122,7 +122,7 @@ class SymParser60(Parser):
 
         token_specs = [
             ('SKIP',               r'[ \r\n\t]+'),
-            ('COMMENT',            r'//.*?\n'),
+            ('COMMENT',            r'//.*?(?:\n|\Z)'),
             ('HEXNUMBER',          r'-?\d+\.?[0-9A-F]*([eE][+-]?\d+)?(h)'),
             ('NUMBER',             r'-?\d+(\.\d+)?([eE][+-]?\d+)?'),
             ('STRING',             re_string),

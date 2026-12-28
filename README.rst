@@ -246,6 +246,7 @@ Dump given database in a human readable format:
      Length:     8 bytes
      Cycle time: - ms
      Senders:    PCM1
+     Receivers:  FOO and PCM1
      Layout:
 
                              Bit

@@ -84,6 +84,7 @@ ExampleMessage
 ExampleMessage:
   Comment[None]: Example message used as template in MotoHawk models.
   Sending ECUs: PCM1
+  Receiving ECUs: FOO, PCM1
   Frame ID: 0x1f0 (496)
   Size: 8 bytes
   Is extended frame: False
@@ -207,6 +208,7 @@ Guard:
 Message2:
   Bus: Cluster0
   Sending ECUs: Dancer
+  Receiving ECUs: DJ
   Frame ID: 0x6 (6)
   Size: 7 bytes
   Is extended frame: True
@@ -267,6 +269,7 @@ Message2:
 AlarmStatus:
   Bus: Cluster0
   Sending ECUs: Guard
+  Receiving ECUs: DJ, Dancer
   Frame ID: 0x3e9 (1001)
   Size: 1 bytes
   Is extended frame: False
@@ -359,6 +362,7 @@ Message1:
   Comment[DE]: Kommentar1
   Bus: Cluster0
   Sending ECUs: DJ
+  Receiving ECUs: Dancer
   Frame ID: 0x5 (5)
   Size: 9 bytes
   Is extended frame: False
@@ -450,6 +454,7 @@ Message1:
 Message3:
   Bus: Cluster0
   Sending ECUs: Dancer
+  Receiving ECUs: DJ
   Frame ID: 0x64 (100)
   Size: 6 bytes
   Is extended frame: False
@@ -549,6 +554,7 @@ Cluster0:
 Message1:
   Bus: Bus
   Sending ECUs: Node1
+  Receiving ECUs: Node2, Node3
   Frame ID: 0x1 (1)
   Size: 5 bytes
   Is extended frame: False
@@ -580,6 +586,7 @@ Message2:
   Comment[None]: Note message 2.
   Bus: Bus
   Sending ECUs: Node2, Node3
+  Receiving ECUs: Node1
   Frame ID: 0x2 (2)
   Size: 4 bytes
   Is extended frame: False
@@ -749,6 +756,47 @@ Message3:
 
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
+
+    def test_message_level_receivers(self):
+        msg_no_signals = cantools.database.can.Message(
+            frame_id=0x10,
+            name='DiagReq',
+            length=8,
+            signals=[],
+            senders=['TX_ECU'],
+            receivers=['RX_B', 'RX_A'],
+        )
+        stdout = StringIO()
+        with patch('sys.stdout', stdout):
+            list_module._print_message(msg_no_signals)
+        self.assertIn('  Sending ECUs: TX_ECU\n  Receiving ECUs: RX_A, RX_B\n', stdout.getvalue())
+
+        sig = cantools.database.can.Signal(
+            name='Sig1', start=0, length=8, receivers=['RX_A']
+        )
+        msg_partial = cantools.database.can.Message(
+            frame_id=0x11,
+            name='PartialRx',
+            length=8,
+            signals=[sig],
+            receivers=['RX_A', 'RX_B'],
+        )
+        stdout = StringIO()
+        with patch('sys.stdout', stdout):
+            list_module._print_message(msg_partial)
+        self.assertIn('PartialRx:\n  Receiving ECUs: RX_A, RX_B\n', stdout.getvalue())
+
+        msg_covered = cantools.database.can.Message(
+            frame_id=0x12,
+            name='CoveredRx',
+            length=8,
+            signals=[sig],
+            receivers=['RX_A'],
+        )
+        stdout = StringIO()
+        with patch('sys.stdout', stdout):
+            list_module._print_message(msg_covered)
+        self.assertIn('CoveredRx:\n  Receiving ECUs: RX_A\n', stdout.getvalue())
 
 if __name__ == '__main__':
     unittest.main()

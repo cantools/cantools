@@ -353,8 +353,8 @@ class Monitor(can.Listener):
         data = raw_message.data
         timestamp = raw_message.timestamp - self._basetime
 
-        # Neither carries the signals of a message, and the id of an error
-        # frame is an error class, not a frame id.
+        # Error and remote frames carry no signal values to decode. In an error
+        # frame the arbitration id is an error class, not a frame id.
         if raw_message.is_error_frame or raw_message.is_remote_frame:
             return MessageFormattingResult.UnknownMessage
 

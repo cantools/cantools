@@ -813,9 +813,11 @@ class Message:
             minimum = signal.minimum
             maximum = signal.maximum
 
-            # Convert to the raw value only if needed to check the value
-            # table, and convert to the scaled value only if needed for
-            # range checks.
+            # Range checks are the only reason to convert values or
+            # inspect the value table. Skip both if there are no bounds.
+            if minimum is None and maximum is None:
+                continue
+
             if scaling:
                 scaled_value = signal_value
                 if choices:
@@ -826,14 +828,10 @@ class Message:
                     if raw_value in choices:
                         # skip range check if raw value exists in value table
                         continue
-            elif choices and signal_value in choices:
-                # skip range check if raw value exists in value table
-                continue
-
-            if minimum is None and maximum is None:
-                continue
-
-            if not scaling:
+            else:
+                if choices and signal_value in choices:
+                    # skip range check if raw value exists in value table
+                    continue
                 scaled_value = cast(
                     'int | float',
                     conversion.raw_to_scaled(raw_value=signal_value, decode_choices=False)

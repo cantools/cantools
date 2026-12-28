@@ -1092,29 +1092,51 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
             8,
             conversion=BaseConversion.factory(scale=2, offset=3),
         )
-        message = Message(1, 'Msg', 2, [scaled, no_range])
+        enum_no_range = Signal(
+            'EnumNoRange',
+            16,
+            8,
+            conversion=BaseConversion.factory(choices={0: 'Off', 1: 'On'}),
+        )
+        message = Message(1, 'Msg', 3, [scaled, no_range, enum_no_range])
 
-        with unittest.mock.patch.object(
-            no_range.conversion,
-            'numeric_scaled_to_raw',
-            wraps=no_range.conversion.numeric_scaled_to_raw,
-        ) as scaled_to_raw:
+        with (
+            unittest.mock.patch.object(
+                no_range.conversion,
+                'numeric_scaled_to_raw',
+                wraps=no_range.conversion.numeric_scaled_to_raw,
+            ) as scaled_to_raw,
+            unittest.mock.patch.object(
+                enum_no_range.conversion,
+                'numeric_scaled_to_raw',
+                wraps=enum_no_range.conversion.numeric_scaled_to_raw,
+            ) as enum_scaled_to_raw,
+        ):
             message.assert_signals_encodable(
-                {'Scaled': 30, 'NoRange': 5},
+                {'Scaled': 30, 'NoRange': 5, 'EnumNoRange': 1},
                 scaling=True,
             )
             scaled_to_raw.assert_not_called()
+            enum_scaled_to_raw.assert_not_called()
 
-        with unittest.mock.patch.object(
-            no_range.conversion,
-            'raw_to_scaled',
-            wraps=no_range.conversion.raw_to_scaled,
-        ) as raw_to_scaled:
+        with (
+            unittest.mock.patch.object(
+                no_range.conversion,
+                'raw_to_scaled',
+                wraps=no_range.conversion.raw_to_scaled,
+            ) as raw_to_scaled,
+            unittest.mock.patch.object(
+                enum_no_range.conversion,
+                'raw_to_scaled',
+                wraps=enum_no_range.conversion.raw_to_scaled,
+            ) as enum_raw_to_scaled,
+        ):
             message.assert_signals_encodable(
-                {'Scaled': 10, 'NoRange': 5},
+                {'Scaled': 10, 'NoRange': 5, 'EnumNoRange': 1},
                 scaling=False,
             )
             raw_to_scaled.assert_not_called()
+            enum_raw_to_scaled.assert_not_called()
 
     def test_assert_signals_encodable_rejects_unknown_signals(self):
         signal = Signal('Known', 0, 8)

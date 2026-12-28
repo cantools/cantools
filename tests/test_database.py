@@ -9508,6 +9508,9 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
             db,
             'tests/files/dbc/issue_184_extended_mux_cascaded_dumped.dbc')
 
+        # a multiplexer which is itself multiplexed has both markers
+        self.assertIn(' SG_ muxed_A_2_MUX_B m2M : ', db.as_dbc_string())
+
     def test_database_comment(self):
         filename = 'tests/files/dbc/bus_comment.dbc'
         db = cantools.database.load_file(filename)

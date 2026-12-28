@@ -36,6 +36,10 @@ DEFAULT_BUS_NAME = 'Bus'
 DEFAULT_BAUDRATE = 500000
 
 
+def _xml_token(value):
+    return value.strip(' \t\r\n')
+
+
 def _start_bit(offset, byte_order):
     if byte_order == 'big_endian':
         return (8 * (offset // 8) + (7 - (offset % 8)))
@@ -104,7 +108,7 @@ def _load_signal_element(signal, nodes):
         elif key == 'length':
             length = _parse_int_attribute(signal, key, value)
         elif key == 'endianess':
-            byte_order = f'{value}_endian'
+            byte_order = f'{_xml_token(value)}_endian'
         else:
             LOGGER.debug("Ignoring unsupported signal attribute '%s'.", key)
 
@@ -127,8 +131,9 @@ def _load_signal_element(signal, nodes):
             elif key == 'unit':
                 unit = _value
             elif key == 'type':
-                is_signed = (_value == 'signed')
-                is_float = (_value in ['single', 'double'])
+                value_type = _xml_token(_value)
+                is_signed = (value_type == 'signed')
+                is_float = (value_type in ['single', 'double'])
             else:
                 LOGGER.debug("Ignoring unsupported signal value attribute '%s'.",
                              key)
@@ -226,12 +231,12 @@ def _load_message_element(message, bus_name, nodes, strict, sort_signals):
         elif key == 'id':
             frame_id = _parse_int_attribute(message, key, value, base=0)
         elif key == 'format':
-            is_extended_frame = (value == 'extended')
+            is_extended_frame = (_xml_token(value) == 'extended')
         elif key == 'fd':
             # An xs:boolean: 'true' and '1' are true.
-            is_fd = value in ('true', '1')
+            is_fd = _xml_token(value) in ('true', '1')
         elif key == 'length':
-            length = value  # 'auto' needs additional processing after knowing all signals
+            length = _xml_token(value)  # 'auto' needs additional processing after knowing all signals
         elif key == 'interval':
             interval = _parse_int_attribute(message, key, value)
         else:

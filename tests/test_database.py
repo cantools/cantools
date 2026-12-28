@@ -2349,6 +2349,30 @@ BO_ 100 Msg: 2 Node
 
         self.assertEqual(db.messages[0].length, 8)
 
+    def test_kcd_attribute_whitespace(self):
+        db = cantools.database.load_string(
+            '<NetworkDefinition xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '  <Bus name="Bus">'
+            '    <Message id="0x1" name=" Msg " format=" extended&#x9;"'
+            '             fd="&#xD;true " length=" auto ">'
+            '      <Signal name="Temp" offset="0" length="16" endianess=" big&#xA;">'
+            '        <Value type=" signed " unit=" degC "/>'
+            '      </Signal>'
+            '      <Signal name="Speed" offset="16" length="32">'
+            '        <Value type="single&#x9;"/>'
+            '      </Signal>'
+            '    </Message>'
+            '  </Bus>'
+            '</NetworkDefinition>', 'kcd')
+
+        message = db.get_message_by_name(' Msg ')
+        self.assertTrue(message.is_extended_frame)
+        self.assertTrue(message.is_fd)
+        self.assertEqual(message.length, 6)
+        self.assertEqual(message.decode(bytes.fromhex('ff fe 00 00 80 3f')),
+                         {'Temp': -2, 'Speed': 1.0})
+        self.assertEqual(message.get_signal_by_name('Temp').unit, ' degC ')
+
     def test_kcd_fd_message(self):
         """The fd attribute of a KCD message marks it as a CAN FD
         message.

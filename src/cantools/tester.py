@@ -87,23 +87,33 @@ class Listener(can.Listener):
         self._messages = messages
         self._input_queue = input_queue
         self._on_message = on_message
+        # Only the messages of the tested bus. Another bus of the database
+        # may use the same frame id, so the database cannot be asked.
+        self._frame_id_to_name = {
+            self._frame_key(message.database.frame_id,
+                            message.database.is_extended_frame): name
+            for name, message in messages.items()
+        }
+
+    def _frame_key(self, frame_id, is_extended_frame):
+        return (frame_id & self._database._frame_id_mask, is_extended_frame)
 
     def on_message_received(self, msg):
         if msg.is_error_frame or msg.is_remote_frame:
             return
 
-        try:
-            database_message = self._database.get_message_by_frame_id(msg.arbitration_id, msg.is_extended_id)
-        except KeyError:
+        key = self._frame_key(msg.arbitration_id, msg.is_extended_id)
+        name = self._frame_id_to_name.get(key)
+
+        if name is None:
             return
 
-        if database_message.name not in self._messages:
-            return
-
-        message = self._messages[database_message.name]
+        message = self._messages[name]
 
         if not message.enabled:
             return
+
+        database_message = message.database
 
         try:
             signals = database_message.decode(msg.data,

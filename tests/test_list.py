@@ -53,6 +53,20 @@ class CanToolsListTest(unittest.TestCase):
         lines = [line for line in stdout.getvalue().splitlines() if line and not line[0].isspace()]
         self.assertEqual(lines, expected)
 
+    @parameterized.expand([
+        (['--all'],),
+        (['Message2'],),
+    ])
+    def test_messages_with_the_same_name(self, options):
+        argv = ['cantools', 'list', 'tests/files/sym/jopp-6.0.sym', *options]
+        with patch('sys.argv', argv), patch('sys.stdout', new_callable=StringIO) as stdout:
+            cantools._main()
+
+        output = stdout.getvalue()
+        self.assertEqual(output.count('Message2:\n'), 2)
+        self.assertIn('Frame ID: 0x22 (34)', output)
+        self.assertIn('Frame ID: 0x23 (35)', output)
+
     def test_dbc(self):
         # Prepare mocks.
         args = Args('tests/files/dbc/motohawk.dbc')

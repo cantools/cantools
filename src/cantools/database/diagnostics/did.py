@@ -28,7 +28,8 @@ class Did:
                  identifier: int,
                  name: str,
                  length: int,
-                 datas: list[Data]) -> None:
+                 datas: list[Data],
+                 metadata: object = None) -> None:
         warnings.warn(
             "cantools.database.diagnostics.Did is deprecated and will be removed in a future version. "
             "Export your CDD data to PDX/ODX format and use odxtools (https://github.com/mercedes-benz/odxtools) instead.",
@@ -39,6 +40,7 @@ class Did:
         self._name = name
         self._length = length
         self._datas = datas
+        self._metadata = metadata
         self.refresh()
 
     @property
@@ -88,6 +90,18 @@ class Did:
     @datas.setter
     def datas(self, value: list[Data]) -> None:
         self._datas = value
+
+    @property
+    def metadata(self) -> object:
+        """The metadata as object.
+
+        """
+
+        return self._metadata
+
+    @metadata.setter
+    def metadata(self, value: object) -> None:
+        self._metadata = value
 
     def get_data_by_name(self, name: str) -> Data:
         for data in self._datas:

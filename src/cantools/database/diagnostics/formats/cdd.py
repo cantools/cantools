@@ -1,6 +1,7 @@
 # Load and dump a diagnostics database in CDD format.
 import logging
 from collections import OrderedDict
+from dataclasses import dataclass
 from xml.etree import ElementTree
 
 from cantools.typechecking import ByteOrder, Choices
@@ -14,6 +15,30 @@ from ..did import Did
 from ..internal_database import InternalDatabase
 
 LOGGER = logging.getLogger(__name__)
+
+@dataclass(frozen=True)
+class ProtocolService:
+    identifier: str
+    description: str
+    service_id: int
+    sub_service_id: int | None
+
+@dataclass(frozen=True)
+class ServiceTemplate:
+    identifier: str
+    protocol_service: ProtocolService
+
+@dataclass(frozen=True)
+class Template:
+    identifier: str
+    name: str
+    service_template: ServiceTemplate | None
+
+@dataclass(frozen=True)
+class DidMetadata:
+    service_id: int | None
+    sub_service_id: int | None
+    template: Template
 
 
 class DataType:
@@ -70,6 +95,44 @@ def _load_choices(data_type: ElementTree.Element) -> Choices | None:
         return None
 
     return choices
+
+
+def _load_protocol_services(ecu_doc: ElementTree.Element) -> dict[str, ProtocolService]:
+    services = {}
+    for xml_service in ecu_doc.findall('PROTOCOLSERVICES/PROTOCOLSERVICE'):
+        # Read mandatory fields
+        identifier = xml_service.attrib['id']
+        description = xml_service.findtext('NAME/TUV') or ''
+        service_id_elem = xml_service.find('REQ/CONSTCOMP[@spec="sid"]')
+        service_id = int(service_id_elem.attrib['v']) if service_id_elem is not None else 0
+
+        # Read optional subservice id
+        sub_elem = xml_service.find('REQ/CONSTCOMP[@spec="sub"]')
+        sub_service_id = int(sub_elem.attrib['v']) if sub_elem is not None else None
+        services[identifier] = ProtocolService(identifier, description, service_id, sub_service_id)
+    return services
+
+
+def _load_service_template(xml_template: ElementTree.Element, protocol_services: dict[str, ProtocolService]) -> ServiceTemplate | None:
+    tmpl_ref = xml_template.find('DCLSRVTMPL')
+    if tmpl_ref is None:
+        return None
+    return ServiceTemplate(
+        identifier=tmpl_ref.attrib['id'],
+        protocol_service=protocol_services[tmpl_ref.attrib['tmplref']]
+    )
+
+
+def _load_templates(ecu_doc: ElementTree.Element, protocol_services: dict[str, ProtocolService]) -> dict[str, Template]:
+    templates = {}
+    for xml_template in ecu_doc.findall('DCLTMPLS/DCLTMPL'):
+        template = Template(
+            identifier=xml_template.attrib['id'],
+            name=xml_template.findtext('NAME/TUV') or '',
+            service_template=_load_service_template(xml_template, protocol_services)
+        )
+        templates[template.identifier] = template
+    return templates
 
 
 def _load_data_types(ecu_doc: ElementTree.Element | None) -> dict[str, DataType]:
@@ -200,7 +263,7 @@ def _load_data_element(data: ElementTree.Element, offset: int, data_types: dict[
                 unit=data_type.unit)
 
 
-def _load_did_element(did: ElementTree.Element, data_types: dict[str, DataType], did_data_lib: dict[str, ElementTree.Element]) -> Did:
+def _load_did_element(did: ElementTree.Element, data_types: dict[str, DataType], did_data_lib: dict[str, ElementTree.Element], templates: dict[str, Template]) -> Did:
     """Load given DID element and return a did object.
 
     """
@@ -242,10 +305,24 @@ def _load_did_element(did: ElementTree.Element, data_types: dict[str, DataType],
         raise ParseError(f"Could not get QUAL text in DID with id={did.attrib.get('id')}!")
     length = (offset + 7) // 8
 
+    # Attach metadata if available
+    metadata = None
+    tmplref = did.attrib.get('tmplref')
+    if tmplref and tmplref in templates:
+        template = templates[tmplref]
+        service_id = template.service_template.protocol_service.service_id if template.service_template else None
+        subservice_id = template.service_template.protocol_service.sub_service_id if template.service_template else None
+        metadata = DidMetadata(
+            service_id=service_id,
+            sub_service_id=subservice_id,
+            template=template
+        )
+
     return Did(identifier=identifier,
                name=name,
                length=length,
-               datas=datas)
+               datas=datas,
+               metadata=metadata)
 
 
 def _load_did_data_refs(ecu_doc: ElementTree.Element | None) -> dict[str, ElementTree.Element]:
@@ -276,6 +353,8 @@ def load_string(string: str) -> InternalDatabase:
     ecu_doc = root.find('ECUDOC')
     if ecu_doc is None:
         raise ParseError("Could not find ECUDOC root element!")
+    protocol_services = _load_protocol_services(ecu_doc)
+    templates = _load_templates(ecu_doc, protocol_services)
     data_types = _load_data_types(ecu_doc)
     did_data_lib = _load_did_data_refs(ecu_doc)
     ecu = ecu_doc.find('ECU')
@@ -290,7 +369,8 @@ def load_string(string: str) -> InternalDatabase:
         for diag_inst in diag_class.findall('DIAGINST'):
             did = _load_did_element(diag_inst,
                                     data_types,
-                                    did_data_lib)
+                                    did_data_lib,
+                                    templates)
             dids.append(did)
 
     return InternalDatabase(dids)

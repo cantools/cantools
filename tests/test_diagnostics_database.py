@@ -503,6 +503,41 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
         db = cantools.database.load_file('tests/files/cdd/example-diddatarefs.cdd', encoding = 'iso-8859-1')
         self.assertEqual(len(db.dids[-1].datas), 2)
 
+    def test_cdd_did_metadata(self):
+        db = cantools.database.load_file('tests/files/cdd/example.cdd',
+                                         encoding='iso-8859-1')
+        metadata = db.get_did_by_name('DEFAULT_SESSION').metadata
+
+        self.assertEqual(metadata.service_id, 0x10)
+        self.assertIsNone(metadata.sub_service_id)
+        self.assertEqual(metadata.template.identifier, '_0x01dce558')
+        self.assertEqual(metadata.template.name, 'Start Session')
+        self.assertEqual(metadata.template.service_template.identifier,
+                         '_0x01dce630')
+        self.assertEqual(
+            metadata.template.service_template.protocol_service.identifier,
+            '_0x01da7310')
+        self.assertEqual(
+            metadata.template.service_template.protocol_service.description,
+            '$10 StartDiagnosticSession')
+
+    def test_filter_dids_refreshes_lookups(self):
+        db = cantools.database.load_file('tests/files/cdd/example.cdd',
+                                         encoding='iso-8859-1')
+
+        filtered_dids = db.filter_dids(
+            lambda did: did.name in {'ECU_Identification', 'Coding'})
+
+        self.assertEqual([did.name for did in filtered_dids],
+                         ['ECU_Identification', 'Coding'])
+        self.assertIs(db.get_did_by_name('ECU_Identification'),
+                      filtered_dids[0])
+        self.assertIs(db.get_did_by_identifier(0x00a0), filtered_dids[1])
+        with self.assertRaises(KeyError):
+            db.get_did_by_name('DEFAULT_SESSION')
+        with self.assertRaises(KeyError):
+            db.get_did_by_identifier(0x0081)
+
     def test_struct_data_objects(self):
         # without its DIDDATAREF, the data objects of Control_Digital_IO
         # are the ones of its STRUCT

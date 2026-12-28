@@ -1,5 +1,6 @@
 import logging
 import warnings
+from collections.abc import Callable
 from typing import TextIO
 
 from cantools.database.diagnostics.did import Did
@@ -123,6 +124,16 @@ class Database:
         for did in self._dids:
             did.refresh()
             self._add_did(did)
+
+    def filter_dids(self, filter_func:Callable[[Did], bool]) -> list[Did] | None:
+        """Applies a filter on internal dids.
+
+        This method must be called again after the list was
+        altered since the  last filtering.
+        """
+        self._dids = list(filter(filter_func, self._dids))
+        self.refresh()
+        return self._dids
 
     def __repr__(self) -> str:
         lines: list[str] = []

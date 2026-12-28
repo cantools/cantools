@@ -214,7 +214,7 @@ FUZZER_SOURCE_FMT = '''\
 static void assert_first_pack(int res)
 {{
     if (res < 0) {{
-        printf("First pack failed with %ld.\\n", res);
+        printf("First pack failed with %d.\\n", res);
         __builtin_trap();
     }}
 }}
@@ -222,7 +222,7 @@ static void assert_first_pack(int res)
 static void assert_second_unpack(int res)
 {{
     if (res < 0) {{
-        printf("Second unpack failed with %ld.\\n", res);
+        printf("Second unpack failed with %d.\\n", res);
         __builtin_trap();
     }}
 }}
@@ -240,8 +240,8 @@ static void assert_second_unpack_data(const void *unpacked_p,
 static void assert_second_pack(int res, int res2)
 {{
     if (res != res2) {{
-        printf("Second pack result %ld does not match first pack "
-               "result %ld.\\n",
+        printf("Second pack result %d does not match first pack "
+               "result %d.\\n",
                res,
                res2);
         __builtin_trap();
@@ -256,7 +256,7 @@ static void assert_second_pack_data(const uint8_t *packed_p,
 
     if (memcmp(packed_p, packed2_p, size) != 0) {{
         for (i = 0; i < size; i++) {{
-            printf("[%04ld]: 0x%02x 0x%02x\\n", i, packed_p[i], packed2_p[i]);
+            printf("[%04d]: 0x%02x 0x%02x\\n", i, packed_p[i], packed2_p[i]);
         }}
 
         __builtin_trap();

@@ -6606,7 +6606,21 @@ BO_ 287 Message01: 1 Vector__XXX
                  pdu_format=0,
                  pdu_specific=0,
                  source_address=256,
-                 message='Expected source address 0..255, but got 256.')
+                 message='Expected source address 0..255, but got 256.'),
+            Data(priority=-1,
+                 reserved=0,
+                 data_page=0,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 source_address=0,
+                 message='Expected priority 0..7, but got -1.'),
+            Data(priority=0,
+                 reserved=0,
+                 data_page=0,
+                 pdu_format=-1,
+                 pdu_specific=0,
+                 source_address=0,
+                 message='Expected PDU format 0..255, but got -1.')
         ]
 
         for data in datas:
@@ -6700,7 +6714,17 @@ BO_ 287 Message01: 1 Vector__XXX
                  pdu_format=0xef,
                  pdu_specific=1,
                  message=('Expected PDU specific 0 when PDU format is 0..239, '
-                          'but got 1.'))
+                          'but got 1.')),
+            Data(reserved=-1,
+                 data_page=0,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 message='Expected reserved 0..1, but got -1.'),
+            Data(reserved=0,
+                 data_page=0,
+                 pdu_format=0xf0,
+                 pdu_specific=-1,
+                 message='Expected PDU specific 0..255, but got -1.')
         ]
 
         for data in datas:

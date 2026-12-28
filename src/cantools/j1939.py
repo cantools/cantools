@@ -47,17 +47,17 @@ def frame_id_pack(priority,
                                 pdu_specific,
                                 source_address)
     except bitstruct.Error:
-        if priority > 7:
+        if priority < 0 or priority > 7:
             raise Error(f'Expected priority 0..7, but got {priority}.') from None
-        elif reserved > 1:
+        elif reserved < 0 or reserved > 1:
             raise Error(f'Expected reserved 0..1, but got {reserved}.') from None
-        elif data_page > 1:
+        elif data_page < 0 or data_page > 1:
             raise Error(f'Expected data page 0..1, but got {data_page}.') from None
-        elif pdu_format > 255:
+        elif pdu_format < 0 or pdu_format > 255:
             raise Error(f'Expected PDU format 0..255, but got {pdu_format}.') from None
-        elif pdu_specific > 255:
+        elif pdu_specific < 0 or pdu_specific > 255:
             raise Error(f'Expected PDU specific 0..255, but got {pdu_specific}.') from None
-        elif source_address > 255:
+        elif source_address < 0 or source_address > 255:
             raise Error(f'Expected source address 0..255, but got {source_address}.') from None
         else:
             raise Error('Internal error.') from None
@@ -96,13 +96,13 @@ def pgn_pack(reserved, data_page, pdu_format, pdu_specific=0):
                                 pdu_format,
                                 pdu_specific)
     except bitstruct.Error:
-        if reserved > 1:
+        if reserved < 0 or reserved > 1:
             raise Error(f'Expected reserved 0..1, but got {reserved}.') from None
-        elif data_page > 1:
+        elif data_page < 0 or data_page > 1:
             raise Error(f'Expected data page 0..1, but got {data_page}.') from None
-        elif pdu_format > 255:
+        elif pdu_format < 0 or pdu_format > 255:
             raise Error(f'Expected PDU format 0..255, but got {pdu_format}.') from None
-        elif pdu_specific > 255:
+        elif pdu_specific < 0 or pdu_specific > 255:
             raise Error(f'Expected PDU specific 0..255, but got {pdu_specific}.') from None
         else:
             raise Error('Internal error.') from None

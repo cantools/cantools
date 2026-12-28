@@ -91,6 +91,18 @@ class CanToolsDatabaseUtilsTest(unittest.TestCase):
             encode_data({'LeSignal': 42}, [le_signal], le_formats, True),
             int.from_bytes(le_data, 'big'))
 
+        with self.assertRaises(DecodeError):
+            decode_data(le_data[:7], 8, [le_signal], le_formats,
+                        True, True, False, True)
+        self.assertEqual(
+            decode_data(le_data[:7], 8, [le_signal], le_formats,
+                        True, True, True, False),
+            {'LeSignal': 42})
+        self.assertEqual(
+            decode_data(le_data + b'\x01', 8, [le_signal], le_formats,
+                        True, True, False, True),
+            {'LeSignal': 42})
+
         be_data = bytes([0x2a]) + bytes(7)
         self.assertEqual(
             decode_data(be_data, 8, [be_signal], be_formats, True, True, False, True),
@@ -127,6 +139,42 @@ class CanToolsDatabaseUtilsTest(unittest.TestCase):
             encode_data({'LeSignal': 42, 'OverlapSignal': 10},
                         [le_signal, overlap_signal], overlap_formats, True),
             int.from_bytes(le_data, 'big'))
+
+    def test_overlapping_big_endian_codec_layers(self):
+        full_signal = Signal('Full', start=7, length=8, byte_order='big_endian')
+        overlap_signal = Signal('Overlap', start=7, length=4,
+                                byte_order='big_endian')
+        signals = [full_signal, overlap_signal]
+        formats = create_encode_decode_formats(signals, 8)
+        self.assertEqual(len(formats.big_endian_layers), 2)
+        self.assertEqual(formats.little_endian_layers, [])
+
+        data = bytes([0x2a]) + bytes(7)
+        self.assertEqual(
+            decode_data(data, 8, signals, formats, True, True, False, True),
+            {'Full': 42, 'Overlap': 2})
+        self.assertEqual(
+            encode_data({'Full': 42, 'Overlap': 2}, signals, formats, True),
+            int.from_bytes(data, 'big'))
+
+    def test_mixed_endian_codec_layers_with_overlap(self):
+        le_full = Signal('LeFull', start=0, length=8, byte_order='little_endian')
+        le_overlap = Signal('LeOverlap', start=0, length=4,
+                            byte_order='little_endian')
+        be_full = Signal('BeFull', start=23, length=8, byte_order='big_endian')
+        signals = [le_full, le_overlap, be_full]
+        formats = create_encode_decode_formats(signals, 8)
+        self.assertEqual(len(formats.big_endian_layers), 1)
+        self.assertEqual(len(formats.little_endian_layers), 2)
+
+        data = bytes([0x2a, 0x00, 0x2a]) + bytes(5)
+        self.assertEqual(
+            decode_data(data, 8, signals, formats, True, True, False, True),
+            {'LeFull': 42, 'LeOverlap': 10, 'BeFull': 42})
+        self.assertEqual(
+            encode_data({'LeFull': 42, 'LeOverlap': 10, 'BeFull': 42},
+                        signals, formats, True),
+            int.from_bytes(data, 'big'))
 
 
 if __name__ == '__main__':

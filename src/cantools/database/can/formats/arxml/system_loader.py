@@ -1862,6 +1862,19 @@ class SystemLoader:
                 # dangling reference...
                 return None
 
+            if literal_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
+                const_spec = self._get_child(literal_spec, '&CONSTANT')
+                if const_spec is None:
+                    return None
+                value_wrapper = self._get_child(const_spec, 'VALUE')
+                if value_wrapper is None:
+                    return None
+                for literal_tag in ('INTEGER-LITERAL', 'REAL-LITERAL', 'BOOLEAN-LITERAL'):
+                    literal_value = self._get_child(value_wrapper, [literal_tag, 'VALUE'])
+                    if literal_value is not None:
+                        return literal_value.text
+                return None
+
             literal_value = \
                 literal_spec.find(f'./ns:VALUE', self._xml_namespaces)
             return None if literal_value is None else literal_value.text

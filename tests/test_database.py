@@ -7759,6 +7759,41 @@ BO_ 287 Message01: 1 Vector__XXX
                 sig = msg.get_signal_by_name('Movement')
                 self.assertEqual((sig.minimum, sig.maximum), expected)
 
+    def test_arxml_3_constant_reference_init_value(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra = """
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>ConstInit</SHORT-NAME>
+            <VALUE>
+              <INTEGER-LITERAL>
+                <SHORT-NAME>Lit</SHORT-NAME>
+                <VALUE>5</VALUE>
+              </INTEGER-LITERAL>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>ConstRefWrap</SHORT-NAME>
+            <VALUE>
+              <CONSTANT-REFERENCE>
+                <SHORT-NAME>RefInit</SHORT-NAME>
+                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstInit</CONSTANT-REF>
+              </CONSTANT-REFERENCE>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+"""
+        xml = re.sub(
+            r'(<SHORT-NAME>Constants</SHORT-NAME>\s*<ELEMENTS>)',
+            r'\1' + extra,
+            xml,
+            count=1,
+        ).replace(
+            '<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/Integer7/literal</INIT-VALUE-REF>',
+            '<INIT-VALUE-REF DEST="CONSTANT-REFERENCE">/Constants/ConstRefWrap/RefInit</INIT-VALUE-REF>',
+            1,
+        )
+        sig = cantools.database.load_string(xml, 'arxml').get_message_by_name('Multiplexed').get_signal_by_name('Hello')
+        self.assertEqual(sig.raw_initial, 5)
+
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

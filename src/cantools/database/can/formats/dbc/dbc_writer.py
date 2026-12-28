@@ -1104,11 +1104,15 @@ def _dump_attributes(database: InternalDatabase, sort_signals: type_sort_signals
 
         # synchronize the attribute for the message cycle time with
         # the cycle time specified by the message object
-        msg_cycle_time = message.cycle_time or 0
+        msg_cycle_time: float = message.cycle_time or 0
 
         gen_msg_cycle_time_def = database.dbc.attribute_definitions.get('GenMsgCycleTime')
 
         if gen_msg_cycle_time_def is not None and msg_cycle_time != gen_msg_cycle_time_def.default_value:
+            # keep writing e.g. 50.0 for a FLOAT attribute
+            if gen_msg_cycle_time_def.type_name == 'FLOAT' and msg_cycle_time:
+                msg_cycle_time = float(msg_cycle_time)
+
             msg_attributes['GenMsgCycleTime'] = DbcAttribute(
                 value=msg_cycle_time,
                 definition=dbc_assert_type(gen_msg_cycle_time_def, DbcAttributeDefinition),

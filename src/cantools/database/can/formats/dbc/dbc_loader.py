@@ -1161,12 +1161,18 @@ def _load_messages(tokens: DbcTokens,
         if gen_msg_cycle_time_def is None:
             return None
 
+        cycle_time = gen_msg_cycle_time_def.default_value
+
         if message_attributes:
             gen_msg_cycle_time_attr = message_attributes.get('GenMsgCycleTime')
             if gen_msg_cycle_time_attr:
-                return typing.cast('int | None', gen_msg_cycle_time_attr.value or None)
+                cycle_time = gen_msg_cycle_time_attr.value
 
-        return typing.cast('int | None', gen_msg_cycle_time_def.default_value or None)
+        # A FLOAT attribute gives e.g. 50.0, but KCD and C need 50.
+        if isinstance(cycle_time, float) and cycle_time.is_integer():
+            cycle_time = int(cycle_time)
+
+        return typing.cast('int | None', cycle_time or None)
 
 
     def get_message_frame_format(frame_id_dbc: int) -> str | None:

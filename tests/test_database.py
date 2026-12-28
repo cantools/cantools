@@ -1381,6 +1381,23 @@ BO_ 100 Msg: 8 Node
         # Without scaling the raw value is encoded as-is.
         self.assertEqual(message.encode({'Bad': 1}, scaling=False), b'\x01')
 
+        # Bounds without choices must not skip the zero-scale check:
+        # an in-range value still cannot be encoded with scaling.
+        bounded_message = Message(1, 'Msg', 1, [
+            Signal('Bad', 0, 8, minimum=0, maximum=20,
+                   conversion=BaseConversion.factory(0, 10, None, False))
+        ])
+
+        with self.assertRaises(EncodeError) as cm:
+            bounded_message.assert_signals_encodable({'Bad': 10}, scaling=True)
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Bad' because its scale is zero.")
+
+        with self.assertRaises(EncodeError):
+            bounded_message.encode({'Bad': 10})
+
     def test_encode_zero_scale_mux_and_choices(self):
         mux_message = Message(1, 'Msg', 2, [
             Signal('Mux', 0, 8, is_multiplexer=True,

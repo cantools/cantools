@@ -602,6 +602,64 @@ Foo(
             self.assertListEqual(subplots[0].mock_calls, expected_subplot_calls)
             self.assertEqual(stdout.getvalue(), "")
 
+    def assert_same_plot(self, input_data, reference, expected_output=""):
+        argv = ['cantools', 'plot', self.DBC_FILE]
+        calls = []
+
+        for data, output in [(reference, ""), (input_data, expected_output)]:
+            stdout = StringIO()
+            subplot = SubplotMock()
+            plt = PyplotMock()
+            plt.subplot.side_effect = [subplot]
+            with mock.patch('sys.stdin', StringIO(data)), mock.patch('sys.stdout', stdout), mock.patch('sys.argv', argv), plt:
+                cantools._main()
+            self.assertEqual(stdout.getvalue(), output)
+            calls.append(subplot.mock_calls)
+
+        # four signals and the x axis label
+        self.assertEqual(len(calls[0]), 5)
+        self.assertListEqual(calls[1], calls[0])
+
+    def test_plot_candump_extra_message_info_and_raw_dlc(self):
+        reference = """\
+ (000.000000)  vcan0  00000343   [8]  B5 04 CB 04 AE 04 BC 04
+ (001.001787)  vcan0  00000343   [8]  65 04 57 04 5E 04 74 04
+"""
+        # candump -x
+        self.assert_same_plot("""\
+ (000.000000)  vcan0  RX - -  00000343   [8]  B5 04 CB 04 AE 04 BC 04
+ (000.500000)  vcan0  RX - -  20000080   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
+ (001.001787)  vcan0  TX B E  00000343   [8]  65 04 57 04 5E 04 74 04
+""", reference)
+        # candump -8
+        self.assert_same_plot("""\
+ (000.000000)  vcan0  00000343   {8}  B5 04 CB 04 AE 04 BC 04
+ (001.001787)  vcan0  00000343   {C}  65 04 57 04 5E 04 74 04
+""", reference)
+        # candump -x -8 -a
+        self.assert_same_plot("""\
+ (000.000000)  vcan0  RX - -  00000343   {8}  B5 04 CB 04 AE 04 BC 04   '........'
+ (001.001787)  vcan0  RX - -  00000343   {F}  65 04 57 04 5E 04 74 04   'e.W.^.t.'
+""", reference)
+
+    def test_plot_l_raw_dlc(self):
+        # The remote frame has no payload and is reported like in 'cantools decode'.
+        # A raw DLC only belongs to eight data bytes of a Classical CAN frame.
+        self.assert_same_plot("""\
+(1609395080.446193) vcan0 00000343#B504CB04AE04BC04_C
+(1609395080.946193) vcan0 00000343#R8_F
+(1609395081.146193) vcan0 00000343#B504_C
+(1609395081.246193) vcan0 00000343##1B504CB04AE04BC04_C
+(1609395081.447989) vcan0 00000343#650457045E047404_9 R
+""", """\
+(1609395080.446193) vcan0 00000343#B504CB04AE04BC04
+(1609395081.447989) vcan0 00000343#650457045E047404 R
+""", """\
+Failed to parse data of frame id 835 (0x343): Wrong data size: 0 instead of 8 bytes
+Failed to parse line: '(1609395081.146193) vcan0 00000343#B504_C'
+Failed to parse line: '(1609395081.246193) vcan0 00000343##1B504CB04AE04BC04_C'
+""")
+
 
     # ------- test signal command line argument(s) -------
 

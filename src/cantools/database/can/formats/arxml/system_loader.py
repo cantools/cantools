@@ -2083,7 +2083,7 @@ class SystemLoader:
         if compu_method is not None:
             self._load_compu_method(compu_method, info)
 
-        if not self.autosar_version_newer(4) and (info.minimum is None or info.maximum is None):
+        if not self.autosar_version_newer(4) and (info.minimum is None or info.maximum is None or info.unit is None):
             constr = self._get_signal_property(i_signal, system_signal, ['&DATA-CONSTR'])
             if constr is not None:
                 self._load_ar3_data_constr(constr, info)
@@ -2128,6 +2128,10 @@ class SystemLoader:
         # Fill each missing bound independently, preferring physical limits.
         for tag in ('PHYS-CONSTRS', 'INTERNAL-CONSTRS'):
             for limits in self._get_arxml_children(rules, tag):
+                if tag == 'PHYS-CONSTRS' and info.unit is None:
+                    unit = self._get_text(limits, ['&UNIT', 'DISPLAY-NAME'])
+                    if unit != 'NoUnit':
+                        info.unit = unit
                 if info.minimum is not None and info.maximum is not None:
                     continue
                 lower, upper = self._load_scale_limits(limits)

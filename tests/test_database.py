@@ -7729,11 +7729,14 @@ BO_ 287 Message01: 1 Vector__XXX
             '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/TempType</DATA-TYPE-REF>',
             1,
         )
-        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
-        sig = msg.get_signal_by_name('Movement')
-        self.assertEqual(sig.unit, 'degC')
-        self.assertEqual(sig.minimum, -40)
-        self.assertEqual(sig.maximum, 85)
+        unit_ref = '<UNIT-REF DEST="UNIT">/DataTypes/Celsius</UNIT-REF>'
+        via_constraint = xml.replace(unit_ref, '').replace('</PHYS-CONSTRS>', unit_ref + '</PHYS-CONSTRS>')
+        for case in (xml, via_constraint):
+            msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+            sig = msg.get_signal_by_name('Movement')
+            self.assertEqual(sig.unit, 'degC')
+            self.assertEqual(sig.minimum, -40)
+            self.assertEqual(sig.maximum, 85)
 
     def test_arxml_3_internal_limits_supplement_linear_scale(self):
         xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')

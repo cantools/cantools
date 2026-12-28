@@ -7700,6 +7700,65 @@ BO_ 287 Message01: 1 Vector__XXX
                 else:
                     self.assertEqual(msg.decode(bytes.fromhex('0000e0'))['Movement'], -1)
 
+    def test_arxml_3_unit_and_data_constr(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra = """
+          <UNIT><SHORT-NAME>Celsius</SHORT-NAME><DISPLAY-NAME>degC</DISPLAY-NAME></UNIT>
+          <DATA-CONSTR>
+            <SHORT-NAME>PhysLimits</SHORT-NAME>
+            <DATA-CONSTR-RULES>
+              <DATA-CONSTR-RULE>
+                <PHYS-CONSTRS>
+                  <LOWER-LIMIT>-40</LOWER-LIMIT>
+                  <UPPER-LIMIT>85</UPPER-LIMIT>
+                </PHYS-CONSTRS>
+              </DATA-CONSTR-RULE>
+            </DATA-CONSTR-RULES>
+          </DATA-CONSTR>
+          <INTEGER-TYPE>
+            <SHORT-NAME>TempType</SHORT-NAME>
+            <SW-DATA-DEF-PROPS>
+              <DATA-CONSTR-REF DEST="DATA-CONSTR">/DataTypes/PhysLimits</DATA-CONSTR-REF>
+              <UNIT-REF DEST="UNIT">/DataTypes/Celsius</UNIT-REF>
+            </SW-DATA-DEF-PROPS>
+          </INTEGER-TYPE>
+"""
+        xml = xml.replace('<ELEMENTS>', '<ELEMENTS>' + extra, 1).replace(
+            '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/Movement</DATA-TYPE-REF>',
+            '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/TempType</DATA-TYPE-REF>',
+            1,
+        )
+        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
+        sig = msg.get_signal_by_name('Movement')
+        self.assertEqual(sig.unit, 'degC')
+        self.assertEqual(sig.minimum, -40)
+        self.assertEqual(sig.maximum, 85)
+
+    def test_arxml_3_internal_limits_supplement_linear_scale(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<ELEMENTS>', """<ELEMENTS>
+          <DATA-CONSTR>
+            <SHORT-NAME>Limits</SHORT-NAME>
+            <DATA-CONSTR-RULES>
+              <DATA-CONSTR-RULE>
+                <INTERNAL-CONSTRS>
+                  <LOWER-LIMIT>1</LOWER-LIMIT>
+                  <UPPER-LIMIT>2</UPPER-LIMIT>
+                </INTERNAL-CONSTRS>
+              </DATA-CONSTR-RULE>
+            </DATA-CONSTR-RULES>
+          </DATA-CONSTR>""", 1).replace(
+            '</COMPU-METHOD-REF>',
+            '</COMPU-METHOD-REF><DATA-CONSTR-REF DEST="DATA-CONSTR">/DataTypes/Limits</DATA-CONSTR-REF>',
+            1,
+        ).replace('<UPPER-LIMIT>3</UPPER-LIMIT>', '', 1)
+        for numerator, expected in ((10, (10, 15)), (-10, (5, 10))):
+            with self.subTest(numerator=numerator):
+                case = xml.replace('<V>10</V>', f'<V>{numerator}</V>', 1)
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                sig = msg.get_signal_by_name('Movement')
+                self.assertEqual((sig.minimum, sig.maximum), expected)
+
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

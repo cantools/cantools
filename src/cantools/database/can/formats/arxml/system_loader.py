@@ -1776,13 +1776,7 @@ class SystemLoader:
             if system_signal is None:
                 return None
 
-            invalid_val = \
-                self._get_child(system_signal,
-                                [
-                                    '&DATA-TYPE',
-                                    'SW-DATA-DEF-PROPS',
-                                    'INVALID-VALUE'
-                                ])
+            invalid_val = self._get_signal_property(i_signal, system_signal, ['INVALID-VALUE'])
 
             if invalid_val is None:
                 return None
@@ -1890,8 +1884,7 @@ class SystemLoader:
         system_signal: ElementTree.Element | None,
         compu_method: ElementTree.Element | None,
     ) -> str | None:
-        res = self._get_signal_property(i_signal, system_signal,
-                                        ['&UNIT', 'DISPLAY-NAME'])
+        res = self._get_signal_property(i_signal, system_signal, ['&UNIT', 'DISPLAY-NAME'])
 
         if res is None and compu_method is not None:
             # try to go via the compu_method
@@ -1990,11 +1983,17 @@ class SystemLoader:
                            f'factors. Expect spurious '
                            f'results!')
 
-        # convert interval of the domain to the interval of the range
-        minimum = None if lower_limit is None else lower_limit*factor + offset
-        maximum = None if upper_limit is None else upper_limit*factor + offset
-
+        minimum, maximum = self._scale_limits(lower_limit, upper_limit, factor, offset)
         return minimum, maximum, factor, offset
+
+    @staticmethod
+    def _scale_limits(
+        lower: float | None, upper: float | None, factor: float, offset: float
+    ) -> tuple[float | None, float | None]:
+        if factor < 0:
+            lower, upper = upper, lower
+        return (None if lower is None else lower * factor + offset,
+                None if upper is None else upper * factor + offset)
 
     def _load_coefficients(
         self, compu_rational_coeffs: ElementTree.Element, location: str
@@ -2033,23 +2032,28 @@ class SystemLoader:
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
     ) -> _SystemSignalInfo:
-        compu_method = self._get_compu_method(i_signal, system_signal)
+        compu_method = self._get_signal_property(i_signal, system_signal, ['&COMPU-METHOD'])
 
         info = _SystemSignalInfo(
             unit=self._load_signal_unit(i_signal, system_signal, compu_method),
             comments=(None if system_signal is None
                       else self._load_comments(system_signal)),
         )
-        if compu_method is None:
-            return info
+        if compu_method is not None:
+            self._load_compu_method(compu_method, info)
 
-        # some tools do not write the category. The mixed one covers the
-        # linear scales as well as the text tables.
-        category = (self._get_text(compu_method, 'CATEGORY')
-                    or 'SCALE_LINEAR_AND_TEXTTABLE')
+        if not self.autosar_version_newer(4) and (info.minimum is None or info.maximum is None):
+            constr = self._get_signal_property(i_signal, system_signal, ['&DATA-CONSTR'])
+            if constr is not None:
+                self._load_ar3_data_constr(constr, info)
+        return info
+
+    def _load_compu_method(self, compu_method: ElementTree.Element, info: _SystemSignalInfo) -> None:
+        # Some tools omit the category. The mixed one covers both kinds of scales.
+        category = self._get_text(compu_method, 'CATEGORY') or 'SCALE_LINEAR_AND_TEXTTABLE'
         if category not in ('LINEAR', 'TEXTTABLE', 'SCALE_LINEAR_AND_TEXTTABLE'):
             LOGGER.debug('Compu method category %s is not yet implemented.', category)
-            return info
+            return
 
         mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
         if category != 'LINEAR':
@@ -2075,7 +2079,23 @@ class SystemLoader:
             info.minimum, info.maximum, info.factor, info.offset = self._load_linear_scale(linear_scale)
         if mixed and not info.choices:
             info.choices = None
-        return info
+
+    def _load_ar3_data_constr(
+        self, constr: ElementTree.Element, info: _SystemSignalInfo
+    ) -> None:
+        rules = self._get_arxml_children(constr, ['DATA-CONSTR-RULES', '*DATA-CONSTR-RULE'])
+        # Fill each missing bound independently, preferring physical limits.
+        for tag in ('PHYS-CONSTRS', 'INTERNAL-CONSTRS'):
+            for limits in self._get_arxml_children(rules, tag):
+                if info.minimum is not None and info.maximum is not None:
+                    continue
+                lower, upper = self._load_scale_limits(limits)
+                if tag == 'INTERNAL-CONSTRS':
+                    lower, upper = self._scale_limits(lower, upper, info.factor, info.offset)
+                if info.minimum is None:
+                    info.minimum = lower
+                if info.maximum is None:
+                    info.maximum = upper
 
     def _load_signal_type(
         self,
@@ -2555,23 +2575,4 @@ class SystemLoader:
                 return res
 
         return None
-
-
-    def _get_compu_method(
-        self,
-        i_signal: ElementTree.Element,
-        system_signal: ElementTree.Element | None,
-    ) -> ElementTree.Element | None:
-        if self.autosar_version_newer(4):
-            return self._get_signal_property(i_signal, system_signal,
-                                             ['&COMPU-METHOD'])
-        elif system_signal is None:
-            return None
-        else:
-            return self._get_child(system_signal,
-                                   [
-                                       '&DATA-TYPE',
-                                       'SW-DATA-DEF-PROPS',
-                                       '&COMPU-METHOD'
-                                   ])
 

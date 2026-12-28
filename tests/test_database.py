@@ -3247,6 +3247,18 @@ Var="Wheel\"R" signed 8,8
         self.assertEqual(signal_5.is_multiplexer, False)
         self.assertEqual(signal_5.multiplexer_ids, None)
 
+    def test_sym_comment_on_last_line_without_newline(self):
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            '{SENDRECEIVE}\n'
+            '[Msg]\n'
+            'ID=100h\n'
+            'Len=8\n'
+            '// End of file',
+            database_format='sym')
+
+        self.assertEqual(db.get_message_by_name('Msg').length, 8)
+
     def test_add_bad_sym_string(self):
         db = cantools.database.Database()
 

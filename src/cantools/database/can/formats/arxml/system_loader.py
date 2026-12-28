@@ -814,7 +814,7 @@ class SystemLoader:
                 for frame in self._get_arxml_children(
                     channel, [triggering_tag, '*CAN-FRAME-TRIGGERING']
                 ):
-                    ports, triggerings = self._get_frame_routes(frame)
+                    ports, pdus, triggerings = self._get_frame_routes(frame)
                     if triggerings is not None:
                         receivers = self._load_signal_receivers(triggerings)
                     else:
@@ -826,7 +826,7 @@ class SystemLoader:
                                 )
                             )
                         receivers = channel_receivers
-                    messages.append(self._load_message(bus_name, frame, ports, receivers))
+                    messages.append(self._load_message(bus_name, frame, ports, pdus, receivers))
 
         return messages
 
@@ -850,8 +850,8 @@ class SystemLoader:
 
     def _get_frame_routes(
         self, frame: ElementTree.Element
-    ) -> tuple[list[ElementTree.Element], list[ElementTree.Element] | None]:
-        """Return frame/PDU ports and signal triggerings. Only absent links allow channel fallback."""
+    ) -> tuple[list[ElementTree.Element], list[ElementTree.Element], list[ElementTree.Element] | None]:
+        """Return ports, PDU triggerings and signal triggerings. Only absent links allow channel fallback."""
         if self.autosar_version_newer(4):
             pdu_path = 'ns:PDU-TRIGGERINGS/ns:PDU-TRIGGERING-REF-CONDITIONAL/ns:PDU-TRIGGERING-REF'
             signal_path = ('ns:I-SIGNAL-TRIGGERINGS/ns:I-SIGNAL-TRIGGERING-REF-CONDITIONAL/'
@@ -868,8 +868,8 @@ class SystemLoader:
             ports.extend(self._optional_refs(pdu, 'ns:I-PDU-PORT-REFS/ns:I-PDU-PORT-REF'))
             signal_refs.extend(pdu.findall(signal_path, self._xml_namespaces))
         if not signal_refs and len(pdus) == len(pdu_refs):
-            return ports, None
-        return ports, self._resolve_refs(signal_refs)
+            return ports, pdus, None
+        return ports, pdus, self._resolve_refs(signal_refs)
 
     def _load_signal_receivers(
         self, triggerings: list[ElementTree.Element]
@@ -900,6 +900,7 @@ class SystemLoader:
         bus_name: str,
         can_frame_triggering: ElementTree.Element,
         ports: list[ElementTree.Element],
+        pdu_triggerings: list[ElementTree.Element],
         receivers: _SignalReceivers,
     ) -> Message:
         """Load given message and return a message object.
@@ -977,6 +978,15 @@ class SystemLoader:
             autosar_specifics._pdu_paths.append(pdu_path)
 
         data = self._load_pdu(pdu, name, 1, receivers)
+        cycle_time = data.cycle_time
+        if cycle_time is None and not self.autosar_version_newer(4):
+            for pdu_trig in pdu_triggerings:
+                refs = pdu_trig.findall('ns:I-PDU-REF', self._xml_namespaces)
+                if refs and pdu not in self._resolve_refs(refs):
+                    continue
+                cycle_time = self._load_cycle_time(pdu_trig, 'TIMING-REQUIREMENT')
+                if cycle_time is not None:
+                    break
         autosar_specifics._pdu_paths.extend(data.child_paths)
         autosar_specifics._is_nm = \
             (pdu.tag == f'{{{self.xml_namespace}}}NM-PDU')
@@ -1018,7 +1028,7 @@ class SystemLoader:
                        length=length,
                        senders=senders,
                        send_type=None,
-                       cycle_time=data.cycle_time,
+                       cycle_time=cycle_time,
                        signals=data.signals,
                        contained_messages=data.contained_messages,
                        unused_bit_pattern=unused_bit_pattern,
@@ -1279,7 +1289,11 @@ class SystemLoader:
             child_paths=child_pdu_paths,
         )
 
-    def _load_cycle_time(self, pdu: ElementTree.Element) -> int | None:
+    def _load_cycle_time(
+        self,
+        pdu: ElementTree.Element,
+        ar3_timing_tag: str = 'I-PDU-TIMING-SPECIFICATION',
+    ) -> int | None:
         is_ar4 = self.autosar_version_newer(4)
         if is_ar4:
             timings = self._get_arxml_children(
@@ -1287,7 +1301,7 @@ class SystemLoader:
             )
             period = 'TIME-PERIOD'
         else:
-            timings = self._get_arxml_children(pdu, 'I-PDU-TIMING-SPECIFICATION')
+            timings = self._get_arxml_children(pdu, ar3_timing_tag)
             period = 'REPEATING-TIME'
 
         # AUTOSAR 3 can specify cyclic timing directly, without a mode declaration.

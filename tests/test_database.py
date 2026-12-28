@@ -7905,6 +7905,47 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(msg.senders, ['TxEcu'])
         self.assertEqual(msg.receivers, {'RxEcu'})
         self.assertEqual(msg.signals[0].receivers, ['RxEcu'])
+
+    def test_arxml_3_pdu_triggering_timing_requirement(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '/Frames/Status</FRAME-REF>',
+            '/Frames/Status</FRAME-REF>'
+            '<I-PDU-TRIGGERING-REFS>'
+            '<I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">'
+            '/Network/CanCluster/Network/Network/PT_Other'
+            '</I-PDU-TRIGGERING-REF>'
+            '<I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">'
+            '/Network/CanCluster/Network/Network/PT_Status'
+            '</I-PDU-TRIGGERING-REF>'
+            '</I-PDU-TRIGGERING-REFS>',
+            1,
+        ).replace(
+            '</FRAME-TRIGGERINGSS>',
+            '</FRAME-TRIGGERINGSS>'
+            '<I-PDU-TRIGGERINGS>'
+            '<I-PDU-TRIGGERING>'
+            '<SHORT-NAME>PT_Other</SHORT-NAME>'
+            '<I-PDU-REF DEST="MULTIPLEXED-I-PDU">/Network/CanCluster/CAN/PDUs/Multiplexed</I-PDU-REF>'
+            '<TIMING-REQUIREMENT>'
+            '<CYCLIC-TIMING><REPEATING-TIME><VALUE>0.1</VALUE></REPEATING-TIME></CYCLIC-TIMING>'
+            '</TIMING-REQUIREMENT>'
+            '</I-PDU-TRIGGERING>'
+            '<I-PDU-TRIGGERING>'
+            '<SHORT-NAME>PT_Status</SHORT-NAME>'
+            '<I-PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</I-PDU-REF>'
+            '<TIMING-REQUIREMENT>'
+            '<CYCLIC-TIMING><REPEATING-TIME><VALUE>0.25</VALUE></REPEATING-TIME></CYCLIC-TIMING>'
+            '</TIMING-REQUIREMENT>'
+            '</I-PDU-TRIGGERING>'
+            '</I-PDU-TRIGGERINGS>',
+            1,
+        )
+        self.assertEqual(cantools.database.load_string(xml, 'arxml').get_message_by_name('Status').cycle_time, 500)
+        xml = re.sub(r'<I-PDU-TIMING-SPECIFICATION>.*?</I-PDU-TIMING-SPECIFICATION>', '', xml, flags=re.DOTALL)
+        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
+        self.assertEqual(msg.cycle_time, 250)
+
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

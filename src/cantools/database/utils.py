@@ -108,6 +108,26 @@ def _encode_signal_values(signals: Sequence[Union["Signal", "Data"]],
     return raw_values
 
 
+def unencodable_value_error(signal: Union["Signal", "Data"],
+                            value: SignalValueType) -> EncodeError:
+    return EncodeError(f"Unable to encode signal '{signal.name}' with value {value}, "
+                       f"as it does not fit into {signal.length} bits.")
+
+
+def _assert_value_fits(signal: Union["Signal", "Data"],
+                       signal_values: SignalMappingType,
+                       scaling: bool) -> None:
+    """Raise an EncodeError if the value of a signal cannot be packed."""
+    try:
+        raw_values = _encode_signal_values([signal], signal_values, scaling)
+        # The pure Python implementation rejects all values that the C one
+        # does. It also packs the messages with a signal of more than 64
+        # bits, so it has to be used here even if the C one is available.
+        bitstruct.pack(_get_format_string(signal), raw_values[signal.name])
+    except (OverflowError, ValueError, bitstruct.Error):
+        raise unencodable_value_error(signal, signal_values[signal.name]) from None
+
+
 def _pack_formats(formats: Formats, raw_signal_values: dict[str, int | float]) -> int:
     """Pack raw signal values into the payload, returned as an integer.
 
@@ -137,8 +157,17 @@ def encode_data(signal_values: SignalMappingType,
     if len(signals) == 0:
         return 0
 
-    raw_signal_values = _encode_signal_values(signals, signal_values, scaling)
-    return _pack_formats(formats, raw_signal_values)
+    try:
+        raw_signal_values = _encode_signal_values(signals, signal_values, scaling)
+        return _pack_formats(formats, raw_signal_values)
+    except (OverflowError, ValueError, bitstruct.Error):
+        # NaN and infinity cannot be rounded to an integer, and the C
+        # implementation of bitstruct raises other exceptions than the
+        # pure Python one. None of them tells which signal is affected.
+        for signal in signals:
+            _assert_value_fits(signal, signal_values, scaling)
+
+        raise
 
 
 def decode_data(data: bytes,
@@ -255,16 +284,17 @@ def _compile_bitstruct(fmt: str, names: list[str]) -> CompiledFormatDict:
         return bitstruct.compile(fmt, names)
 
 
+def _get_format_string(signal: Union["Data", "Signal"]) -> str:
+    if signal.conversion.is_float:
+        return f'f{signal.length}'
+    elif signal.is_signed:
+        return f's{signal.length}'
+    else:
+        return f'u{signal.length}'
+
+
 def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], number_of_bytes: int) -> Formats:
     format_length = (8 * number_of_bytes)
-
-    def get_format_string_type(signal: Union["Data", "Signal"]) -> str:
-        if signal.conversion.is_float:
-            return 'f'
-        elif signal.is_signed:
-            return 's'
-        else:
-            return 'u'
 
     def padding_item(length: int) -> tuple[str, str, None]:
         fmt = f'p{length}'
@@ -273,7 +303,7 @@ def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], num
         return fmt, padding_mask, None
 
     def data_item(signal: Union["Data", "Signal"]) -> tuple[str, str, str]:
-        fmt = f'{get_format_string_type(signal)}{signal.length}'
+        fmt = _get_format_string(signal)
         padding_mask = '0' * signal.length
 
         return fmt, padding_mask, signal.name

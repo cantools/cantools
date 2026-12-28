@@ -35,6 +35,7 @@ from ..utils import (
     sort_signals_by_start_bit,
     start_bit,
     type_sort_signals,
+    unencodable_value_error,
 )
 
 if TYPE_CHECKING:
@@ -762,10 +763,16 @@ class Message:
         elif not isinstance(mux, (int, float)):
             raise EncodeError(f"Unable to encode signal '{signal_name}' "
                               f"with type '{mux.__class__.__name__}'.")
-        elif scaling:
-            # The multiplexer ids are raw values.
-            signal = self.get_signal_by_name(signal_name)
-            mux = signal.conversion.numeric_scaled_to_raw(mux)
+        else:
+            try:
+                if scaling:
+                    # The multiplexer ids are raw values.
+                    signal = self.get_signal_by_name(signal_name)
+                    mux = signal.conversion.numeric_scaled_to_raw(mux)
+                return int(mux)
+            except (OverflowError, ValueError):
+                signal = self.get_signal_by_name(signal_name)
+                raise unencodable_value_error(signal, mux) from None
         return int(mux)
 
     def _assert_signal_values_valid(self,
@@ -792,7 +799,10 @@ class Message:
             # retrieve the signal's raw value to check if exists in value table
             if scaling:
                 scaled_value = signal_value
-                raw_value = signal.conversion.numeric_scaled_to_raw(scaled_value)
+                try:
+                    raw_value = signal.conversion.numeric_scaled_to_raw(scaled_value)
+                except (OverflowError, ValueError):
+                    raise unencodable_value_error(signal, signal_value) from None
             else:
                 scaled_value = cast(
                     'int | float',

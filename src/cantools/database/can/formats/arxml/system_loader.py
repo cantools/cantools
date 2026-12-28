@@ -2162,6 +2162,17 @@ class SystemLoader:
         is_ar4 = self.autosar_version_newer(4)
         # In AUTOSAR 4 only the network representation determines the wire type.
         base_type = self._get_signal_property(i_signal, None if is_ar4 else system_signal, ['&BASE-TYPE'])
+        if not is_ar4:
+            visited = set()
+            while base_type is not None:
+                if base_type in visited:
+                    raise ParseError('Circular BASE-TYPE-REF in signal data type.')
+                visited.add(base_type)
+                target = self._get_child(base_type, '&BASE-TYPE')
+                if target is None:
+                    break
+                base_type = target
+
         if base_type is not None:
             encoding = self._get_child(base_type, 'BASE-TYPE-ENCODING')
             if encoding is not None:

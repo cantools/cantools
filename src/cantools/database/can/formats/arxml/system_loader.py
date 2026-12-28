@@ -1,7 +1,7 @@
 # Load a CAN database in ARXML format.
 import logging
 import re
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from copy import deepcopy
 from dataclasses import dataclass
 from xml.etree import ElementTree
@@ -403,34 +403,61 @@ class SystemLoader:
         ####
         # load senders and receivers of "normal" messages
         ####
-        if self.autosar_version_newer(4):
+        is_ar4 = self.autosar_version_newer(4)
+        if is_ar4:
             pdu_groups_spec = [
                 'ASSOCIATED-COM-I-PDU-GROUP-REFS',
                 '*&ASSOCIATED-COM-I-PDU-GROUP'
+            ]
+            contained_groups_spec: list[str] | None = None
+            pdu_spec = [
+                'I-SIGNAL-I-PDUS',
+                '*I-SIGNAL-I-PDU-REF-CONDITIONAL',
+                '&I-SIGNAL-I-PDU'
             ]
         else: # AUTOSAR 3
             pdu_groups_spec = [
                 'ASSOCIATED-I-PDU-GROUP-REFS',
                 '*&ASSOCIATED-I-PDU-GROUP'
             ]
+            contained_groups_spec = [
+                'CONTAINED-I-PDU-GROUPS-REFS',
+                '*&CONTAINED-I-PDU-GROUPS'
+            ]
+            pdu_spec = [
+                'I-PDU-REFS',
+                '*&I-PDU'
+            ]
 
-        for pdu_group in self._get_arxml_children(ecu_instance,
-                                                  pdu_groups_spec):
-            comm_dir = self._get_text(
-                pdu_group, 'COMMUNICATION-DIRECTION'
-            )
+        # Traverse the ECU's PDU groups breadth-first to support arbitrary
+        # nesting via CONTAINED-I-PDU-GROUPS-REFS.
+        pending: deque[tuple[ElementTree.Element, str | None]] = deque(
+            (group, self._get_text(group, 'COMMUNICATION-DIRECTION'))
+            for group in self._get_arxml_children(ecu_instance, pdu_groups_spec)
+        )
+        # Track (group, direction) pairs rather than groups alone: this breaks
+        # cycles while still revisiting a child group that was first seen
+        # without a direction if a parent group later supplies one.
+        visited: set[tuple[int, str | None]] = set()
 
-            if self.autosar_version_newer(4):
-                pdu_spec = [
-                    'I-SIGNAL-I-PDUS',
-                    '*I-SIGNAL-I-PDU-REF-CONDITIONAL',
-                    '&I-SIGNAL-I-PDU'
-                ]
-            else: # AUTOSAR 3
-                pdu_spec = [
-                    'I-PDU-REFS',
-                    '*&I-PDU'
-                ]
+        while pending:
+            pdu_group, comm_dir = pending.popleft()
+            state = (id(pdu_group), comm_dir)
+            if state in visited:
+                continue
+            visited.add(state)
+
+            # Enqueue nested PDU groups, inheriting the enclosing group's
+            # direction when the child omits COMMUNICATION-DIRECTION.
+            if contained_groups_spec is not None:
+                for child in self._get_arxml_children(pdu_group, contained_groups_spec):
+                    child_dir = self._get_text(child, 'COMMUNICATION-DIRECTION') or comm_dir
+                    pending.append((child, child_dir))
+
+            # Skip PDU lookups when the group has no usable direction; its
+            # children were already queued above in case they define their own.
+            if comm_dir not in ('IN', 'OUT'):
+                continue
 
             for pdu in self._get_arxml_children(pdu_group, pdu_spec):
                 pdu_path = self._node_to_arxml_path.get(pdu)
@@ -443,7 +470,7 @@ class SystemLoader:
                         for signal in pdu_message.signals:
                             if ecu_name not in signal.receivers:
                                 signal.receivers.append(ecu_name)
-                elif comm_dir == 'OUT':
+                else:
                     for pdu_message in pdu_messages:
                         if ecu_name not in pdu_message.senders:
                             pdu_message.senders.append(ecu_name)

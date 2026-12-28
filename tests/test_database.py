@@ -7794,6 +7794,46 @@ BO_ 287 Message01: 1 Vector__XXX
         sig = cantools.database.load_string(xml, 'arxml').get_message_by_name('Multiplexed').get_signal_by_name('Hello')
         self.assertEqual(sig.raw_initial, 5)
 
+    def test_arxml_3_nested_pdu_groups(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        groups = """
+    <AR-PACKAGE>
+      <SHORT-NAME>PduGroups</SHORT-NAME>
+      <ELEMENTS>
+        <I-PDU-GROUP>
+          <SHORT-NAME>OuterRx</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-PDU-GROUPS-REFS>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/MidRx</CONTAINED-I-PDU-GROUPS-REF>
+          </CONTAINED-I-PDU-GROUPS-REFS>
+        </I-PDU-GROUP>
+        <I-PDU-GROUP>
+          <SHORT-NAME>MidRx</SHORT-NAME>
+          <CONTAINED-I-PDU-GROUPS-REFS>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/InnerRx</CONTAINED-I-PDU-GROUPS-REF>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/OuterRx</CONTAINED-I-PDU-GROUPS-REF>
+          </CONTAINED-I-PDU-GROUPS-REFS>
+        </I-PDU-GROUP>
+        <I-PDU-GROUP>
+          <SHORT-NAME>InnerRx</SHORT-NAME>
+          <I-PDU-REFS>
+            <I-PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</I-PDU-REF>
+          </I-PDU-REFS>
+        </I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </TOP-LEVEL-PACKAGES>"""
+        xml = xml.replace('</TOP-LEVEL-PACKAGES>', groups, 1).replace(
+            '</ECU-INSTANCE>',
+            '<ASSOCIATED-I-PDU-GROUP-REFS>'
+            '<ASSOCIATED-I-PDU-GROUP-REF DEST="I-PDU-GROUP">/PduGroups/InnerRx</ASSOCIATED-I-PDU-GROUP-REF>'
+            '<ASSOCIATED-I-PDU-GROUP-REF DEST="I-PDU-GROUP">/PduGroups/OuterRx</ASSOCIATED-I-PDU-GROUP-REF>'
+            '</ASSOCIATED-I-PDU-GROUP-REFS></ECU-INSTANCE>',
+            1,
+        )
+        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
+        self.assertEqual(msg.receivers, {'Driver'})
+
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

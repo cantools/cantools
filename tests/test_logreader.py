@@ -14,6 +14,23 @@ def utc_plus(offset: int) -> datetime.timezone:
 
 @freeze_time(tz_offset=0)
 class TestLogreaderFormats(unittest.TestCase):
+    def test_invalid_candump_timestamps(self):
+        for invalid, valid in [
+            ('(2025-02-29 12:00:00.000000) can0 123 [1] AA',
+             '(2024-02-29 12:00:00.000000) can0 123 [1] AA'),
+            ('(1.2.3) can0 123#AA', '(001.200000) can0 123#AA'),
+            ('(999999999999999999999.0) can0 123#AA', '(001.200000) can0 123#AA'),
+        ]:
+            with self.subTest(invalid=invalid):
+                text = f'{invalid}\n{valid}\n{invalid}\n{valid}'
+                rows = list(cantools.logreader.Parser(io.StringIO(text)).iterlines(keep_unknowns=True))
+                self.assertEqual(len(rows), 4)
+                self.assertEqual(rows[0], (invalid, None))
+                self.assertEqual(rows[2], (invalid, None))
+                self.assertEqual(rows[1][1].data, b'\xaa')
+                self.assertEqual(rows[3][1].data, b'\xaa')
+                self.assertEqual(len(list(cantools.logreader.Parser(io.StringIO(text)))), 2)
+
     def test_empty_line(self):
         parser = cantools.logreader.Parser()
         outp = parser.parse("")

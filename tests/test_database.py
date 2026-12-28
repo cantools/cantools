@@ -7651,6 +7651,55 @@ BO_ 287 Message01: 1 Vector__XXX
             loader._get_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         self.assertEqual(str(cm.exception), "['AR-PACKAGES', '*AR-PACKAGE'] does not resolve into a unique node")
 
+    def test_arxml_3_signal_types(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra_types = """
+          <SW-BASE-TYPE><SHORT-NAME>Signed</SHORT-NAME><BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>IEEE32</SHORT-NAME><BASE-TYPE-ENCODING>IEEE754</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>NoEnc</SHORT-NAME></SW-BASE-TYPE>
+          <INTEGER-TYPE><SHORT-NAME>SignedViaBase</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/Signed</BASE-TYPE-REF></SW-DATA-DEF-PROPS></INTEGER-TYPE>
+          <REAL-TYPE><SHORT-NAME>FloatViaBase</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/IEEE32</BASE-TYPE-REF></SW-DATA-DEF-PROPS><ENCODING>SINGLE</ENCODING></REAL-TYPE>
+          <INTEGER-TYPE><SHORT-NAME>SignedViaLimit</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/NoEnc</BASE-TYPE-REF></SW-DATA-DEF-PROPS><LOWER-LIMIT>-4</LOWER-LIMIT><UPPER-LIMIT>3</UPPER-LIMIT></INTEGER-TYPE>
+          <REAL-TYPE><SHORT-NAME>FloatViaReal</SHORT-NAME><ENCODING>SINGLE</ENCODING></REAL-TYPE>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>Initial</SHORT-NAME>
+            <VALUE><REAL-LITERAL><SHORT-NAME>literal</SHORT-NAME><VALUE>1.25</VALUE></REAL-LITERAL></VALUE>
+          </CONSTANT-SPECIFICATION>
+"""
+        xml = xml.replace('<ELEMENTS>', '<ELEMENTS>' + extra_types, 1)
+        for dest, dt, expected in (
+            ('INTEGER-TYPE', '/DataTypes/SignedViaBase', (True, False)),
+            ('REAL-TYPE', '/DataTypes/FloatViaBase', (False, True)),
+            ('INTEGER-TYPE', '/DataTypes/SignedViaLimit', (True, False)),
+            ('REAL-TYPE', '/DataTypes/FloatViaReal', (False, True)),
+        ):
+            with self.subTest(data_type=dt):
+                case = xml.replace(
+                    '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/Movement</DATA-TYPE-REF>',
+                    f'<DATA-TYPE-REF DEST="{dest}">{dt}</DATA-TYPE-REF>',
+                    1,
+                )
+                if dest == 'REAL-TYPE':
+                    case = re.sub(
+                        r'<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/MovementStop/literal</INIT-VALUE-REF>'
+                        r'\s*<LENGTH>3</LENGTH>',
+                        '<INIT-VALUE-REF DEST="REAL-LITERAL">/DataTypes/Initial/literal</INIT-VALUE-REF>'
+                        '<LENGTH>32</LENGTH>',
+                        case,
+                    )
+                    case = case.replace('<START-POSITION>21</START-POSITION>', '<START-POSITION>24</START-POSITION>')
+                    case = case.replace('<FRAME-LENGTH>3</FRAME-LENGTH>', '<FRAME-LENGTH>7</FRAME-LENGTH>')
+                    case = re.sub(r'<LENGTH>3</LENGTH>(?=\s*<I-PDU-TIMING-SPECIFICATION>)',
+                                  '<LENGTH>7</LENGTH>', case)
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                sig = msg.get_signal_by_name('Movement')
+                self.assertEqual((sig.is_signed, sig.is_float), expected)
+                if sig.is_float:
+                    self.assertEqual(sig.raw_initial, 1.25)
+                    self.assertEqual(msg.decode(bytes.fromhex('0000000000a03f'))['Movement'], 1.25)
+                else:
+                    self.assertEqual(msg.decode(bytes.fromhex('0000e0'))['Movement'], -1)
+
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

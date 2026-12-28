@@ -1626,7 +1626,7 @@ class SystemLoader:
             return None
 
         # Default values.
-        raw_initial: int | None = None
+        raw_initial: int | float | None = None
 
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
@@ -1639,7 +1639,7 @@ class SystemLoader:
         byte_order = self._load_signal_byte_order(i_signal_to_i_pdu_mapping)
 
         # Type.
-        is_signed, is_float = self._load_signal_type(i_signal)
+        is_signed, is_float = self._load_signal_type(i_signal, system_signal)
 
         metadata = self._load_system_signal(i_signal, system_signal)
 
@@ -1648,7 +1648,7 @@ class SystemLoader:
         initial_string = self._load_arxml_init_value_string(i_signal, system_signal)
         if initial_string is not None:
             try:
-                raw_initial = parse_number_string(initial_string)
+                raw_initial = parse_number_string(initial_string, allow_float=is_float)
             except ParseError:
                 LOGGER.warning(f'The initial value ("{initial_string}") of signal '
                                f'{name} does not represent a number')
@@ -2077,38 +2077,35 @@ class SystemLoader:
             info.choices = None
         return info
 
-    def _load_signal_type(self, i_signal: ElementTree.Element) -> tuple[bool, bool]:
-        is_signed = False
-        is_float = False
-
-        base_type = self._get_sw_base_type(i_signal)
-
+    def _load_signal_type(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+    ) -> tuple[bool, bool]:
+        is_ar4 = self.autosar_version_newer(4)
+        # In AUTOSAR 4 only the network representation determines the wire type.
+        base_type = self._get_signal_property(i_signal, None if is_ar4 else system_signal, ['&BASE-TYPE'])
         if base_type is not None:
-            base_type_encoding_elem = \
-                self._get_child(base_type, 'BASE-TYPE-ENCODING')
+            encoding = self._get_child(base_type, 'BASE-TYPE-ENCODING')
+            if encoding is not None:
+                encoding_text = (encoding.text or '').strip()
+                # As in AUTOSAR 4, approximate 1C and SM as two's complement.
+                return encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754'
+            if is_ar4:
+                name = self._get_text(base_type, 'SHORT-NAME')
+                raise ParseError(f'BASE-TYPE-ENCODING in base type "{name}" does not exist.')
 
-            if base_type_encoding_elem is None:
-                btt_elem = base_type.find('./ns:SHORT-NAME', self._xml_namespaces)
-                btt = btt_elem.text if btt_elem is not None else None
-                raise ParseError(
-                    f'BASE-TYPE-ENCODING in base type "{btt}" does not exist.')
+        if not is_ar4 and system_signal is not None:
+            data_type = self._get_child(system_signal, '&DATA-TYPE')
+            if data_type is not None:
+                if data_type.tag == f'{{{self.xml_namespace}}}REAL-TYPE':
+                    return False, True
+                if data_type.tag == f'{{{self.xml_namespace}}}INTEGER-TYPE':
+                    lower = self._get_text(data_type, 'LOWER-LIMIT')
+                    if lower and lower.strip():
+                        return parse_number_string(lower, allow_float=True) < 0, False
 
-            base_type_encoding = base_type_encoding_elem.text
-
-            if base_type_encoding in ('2C', '1C', 'SM'):
-                # types which use two-complement, one-complement or
-                # sign+magnitude encodings are signed. TODO (?): The
-                # fact that if anything other than two complement
-                # notation is used for negative numbers is not
-                # reflected anywhere. In practice this should not
-                # matter, though, since two-complement notation is
-                # basically always used for systems build after
-                # ~1970...
-                is_signed = True
-            elif base_type_encoding == 'IEEE754':
-                is_float = True
-
-        return is_signed, is_float
+        return False, False
 
     def _get_absolute_arxml_path(
         self,
@@ -2532,10 +2529,16 @@ class SystemLoader:
     ) -> ElementTree.Element | None:
         """Get a data definition property of a signal.
 
-        The property can be part of the physical representation of the
+        AUTOSAR 3 stores properties on the system signal's data type.
+        In AUTOSAR 4 the property can be part of the physical representation of the
         system signal or of the network representation of the I-signal.
         If both specify it, the physical representation is used.
         """
+        if not self.autosar_version_newer(4):
+            if system_signal is None:
+                return None
+            return self._get_child(system_signal, ['&DATA-TYPE', 'SW-DATA-DEF-PROPS', *location])
+
         for elem, props in ((system_signal, 'PHYSICAL-PROPS'),
                             (i_signal, 'NETWORK-REPRESENTATION-PROPS')):
             if elem is None:
@@ -2552,6 +2555,7 @@ class SystemLoader:
                 return res
 
         return None
+
 
     def _get_compu_method(
         self,
@@ -2570,15 +2574,4 @@ class SystemLoader:
                                        'SW-DATA-DEF-PROPS',
                                        '&COMPU-METHOD'
                                    ])
-
-    def _get_sw_base_type(
-        self, i_signal: ElementTree.Element
-    ) -> ElementTree.Element | None:
-        return self._get_child(i_signal,
-                               [
-                                  'NETWORK-REPRESENTATION-PROPS',
-                                  'SW-DATA-DEF-PROPS-VARIANTS',
-                                  '*SW-DATA-DEF-PROPS-CONDITIONAL',
-                                  '&BASE-TYPE'
-                               ])
 

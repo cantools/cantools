@@ -17,6 +17,7 @@ from itertools import product
 from pathlib import Path
 from xml.etree import ElementTree
 
+import bitstruct  # type: ignore[import-untyped, unused-ignore]
 import pytest
 from parameterized import parameterized  # type: ignore
 
@@ -35,7 +36,11 @@ from cantools.database.errors import (
     ParseError,
     UnsupportedDatabaseFormatError,
 )
-from cantools.database.utils import sort_choices_by_value, sort_signals_by_name
+from cantools.database.utils import (
+    _compile_bitstruct,
+    sort_choices_by_value,
+    sort_signals_by_name,
+)
 
 
 class CanToolsDatabaseTest(unittest.TestCase):
@@ -1084,6 +1089,89 @@ BO_ 100 Msg: 8 Node
                             str(cm.exception),
                             f"Unable to encode signal '{signal_name}' "
                             f"with type '{value.__class__.__name__}'.")
+
+    def test_encode_value_that_does_not_fit(self):
+        """Test that a value which does not fit into its signal raises an
+        EncodeError with the name of the signal, with both implementations
+        of bitstruct.
+
+        """
+
+        def conversion(scale=1, choices=None, is_float=False):
+            return BaseConversion.factory(scale, 0, choices, is_float)
+
+        unsigned = (256, -1, 2 ** 70, math.nan, math.inf, -math.inf)
+        datas = [
+            ({'length': 8}, unsigned),
+            ({'length': 8, 'conversion': conversion(scale=0.5)}, unsigned),
+            ({'length': 8, 'conversion': conversion(choices={0: 'Off'})}, unsigned),
+            ({'length': 8, 'is_signed': True}, (128, -129, 2 ** 70, math.nan)),
+            ({'length': 16, 'conversion': conversion(is_float=True)}, (1e6, -1e6)),
+        ]
+
+        for compile_bitstruct in (_compile_bitstruct, bitstruct.compile):
+            with unittest.mock.patch('cantools.database.utils._compile_bitstruct',
+                                     compile_bitstruct):
+                messages = [
+                    (Message(1, 'Msg', 3, [Signal('Good', 16, 8), Signal('Bad', 0, **kwargs)]),
+                     values)
+                    for kwargs, values in datas
+                ]
+
+            for message, values in messages:
+                for value, strict, scaling in product(values, (True, False), (True, False)):
+                    with self.subTest(signal=message.signals[0], value=value,
+                                      strict=strict, scaling=scaling):
+                        with self.assertRaises(EncodeError) as cm:
+                            message.encode({'Good': 1, 'Bad': value},
+                                           strict=strict,
+                                           scaling=scaling)
+
+                        self.assertEqual(
+                            str(cm.exception),
+                            f"Unable to encode signal 'Bad' with value {value}, "
+                            f"as it does not fit into {message.signals[0].length} bits.")
+
+    def test_encode_value_that_does_not_fit_next_to_a_wide_signal(self):
+        """Test that the signal is named if the message has a signal of more
+        than 64 bits. Such a message is packed by the pure Python
+        implementation of bitstruct, which rejects floats that the C one
+        turns into infinity.
+
+        """
+
+        message = Message(1, 'Msg', 16, [
+            Signal('Bad', 0, 32, conversion=BaseConversion.factory(1, 0, None, True)),
+            Signal('Wide', 40, 72)
+        ])
+
+        with self.assertRaises(EncodeError) as cm:
+            message.encode({'Bad': 1e39, 'Wide': 1}, strict=False)
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Bad' with value 1e+39, "
+            "as it does not fit into 32 bits.")
+
+    def test_encode_mux_value_that_does_not_fit(self):
+        message = Message(1, 'Msg', 2, [
+            Signal('Mux', 0, 8, is_multiplexer=True),
+            Signal('Payload', 8, 8, multiplexer_ids=[1], multiplexer_signal='Mux')
+        ])
+
+        for value, strict, scaling in product((math.nan, math.inf),
+                                              (True, False),
+                                              (True, False)):
+            with self.subTest(value=value, strict=strict, scaling=scaling):
+                with self.assertRaises(EncodeError) as cm:
+                    message.encode({'Mux': value, 'Payload': 1},
+                                   strict=strict,
+                                   scaling=scaling)
+
+                self.assertEqual(
+                    str(cm.exception),
+                    f"Unable to encode signal 'Mux' with value {value}, "
+                    f"as it does not fit into 8 bits.")
 
     def test_encode_unsupported_mux_value_type(self):
         dbc = '''VERSION ""

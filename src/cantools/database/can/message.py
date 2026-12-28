@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import MutableSequence, Sequence
+from collections.abc import Iterable, MutableSequence, Sequence
 from typing import (
     TYPE_CHECKING,
     cast,
@@ -57,6 +57,10 @@ class Message:
     If `strict` is ``True`` an exception is raised if any signals are
     overlapping or if they don't fit in the message.
 
+    ``receivers`` names the nodes receiving the frame directly. C generation
+    and DBC/KCD export use these nodes for signals without explicit receivers.
+    DBC and KCD cannot store frame-only receivers on a signal-less message.
+
     By default signals are sorted by their start bit when their Message object is created.
     If you don't want them to be sorted pass `sort_signals = None`.
     If you want the signals to be sorted in another way pass something like
@@ -88,6 +92,8 @@ class Message:
                  strict: bool = True,
                  protocol: str | None = None,
                  sort_signals: type_sort_signals = sort_signals_by_start_bit,
+                 *,
+                 receivers: Iterable[str] | None = None,
                  ) -> None:
         frame_id_bit_length = frame_id.bit_length()
 
@@ -132,6 +138,9 @@ class Message:
             self._comments = comment
 
         self._senders = senders or []
+        if isinstance(receivers, str):
+            receivers = (receivers,)
+        self._receivers = set(receivers) if receivers is not None else set()
         self._send_type = send_type
         self._cycle_time = cycle_time
         self._dbc = dbc_specifics
@@ -425,22 +434,26 @@ class Message:
         return self._senders
 
     @property
+    def message_receivers(self) -> set[str]:
+        """Mutable set of receivers assigned directly to this message."""
+        return self._receivers
+
+    @property
     def receivers(self) -> set[str]:
-        """A set of all receiver nodes of this message.
+        """A snapshot of all receiver nodes of this message.
 
-        This is equivalent to the set of nodes which receive at least
-        one of the signals contained in the message.
-
+        Includes direct receivers, signal receivers and receivers of
+        contained messages. Use ``.message_receivers`` for the direct
+        receivers of the message.
         """
-        result: set[str] = set()
+        result = self.message_receivers.copy()
 
         for sig in self.signals:
             result.update(sig.receivers)
 
         if self.is_container:
             for cmsg in self.contained_messages:
-                for sig in cmsg.signals:
-                    result.update(sig.receivers)
+                result.update(cmsg.receivers)
 
         return result
 

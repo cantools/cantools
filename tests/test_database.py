@@ -8335,6 +8335,163 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertTrue(db.messages[2].is_extended_frame)
         self.assertFalse(db.messages[2].is_fd)
 
+    def test_message_receiver_compatibility(self):
+        msg = Message(5, 'Demo', 8, [], None, None, 'big_endian', 0, None,
+                      ['TX'], 'cyclic', 100)
+        self.assertEqual(msg.send_type, 'cyclic')
+        self.assertEqual(msg.cycle_time, 100)
+        self.assertEqual(msg.receivers, set())
+        msg.message_receivers.add('RX')
+        container = Message(6, 'Container', 16, [], contained_messages=[msg],
+                            receivers=('Other',))
+        self.assertEqual(container.receivers, {'RX', 'Other'})
+        msg.message_receivers.remove('RX')
+        self.assertEqual(container.receivers, {'Other'})
+
+    def test_message_receiver_single_name(self):
+        msg = Message(1, 'Diag', 1, [], receivers='RX')
+        self.assertEqual(msg.receivers, {'RX'})
+
+    def test_dbc_message_receiver_name_collisions(self):
+        prefix = 'A' * 32
+        long_name = prefix + '_Long'
+        inherited = Message(1, 'Inherited', 1, [Signal('Data', 0, 8)],
+                            receivers=[prefix, long_name])
+        explicit = Message(2, 'Explicit', 1, [Signal('Data', 0, 8, receivers=['Sig-Rx'])],
+                           receivers=['Sig_Rx'])
+        db = cantools.database.Database(messages=[inherited, explicit],
+                                        nodes=[cantools.database.Node(long_name)])
+        reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(reloaded.get_message_by_name('Inherited').receivers, {prefix, long_name})
+        self.assertEqual(reloaded.get_message_by_name('Explicit').receivers, {'Sig_Rx'})
+        self.assertEqual(explicit.message_receivers, {'Sig_Rx'})
+
+    def test_dbc_message_receivers_export_fallback(self):
+        signals = [
+            Signal('Inherited', 0, 8),
+            Signal('Explicit', 8, 8, receivers=['SigRx']),
+        ]
+        msg = Message(0x10, 'Diag', 2, signals, receivers={'Msg-Rx', 'MsgRx2'})
+        db = cantools.database.Database(messages=[msg])
+
+        dbc_reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        dbc_msg = dbc_reloaded.get_message_by_name('Diag')
+        self.assertEqual(
+            dbc_msg.get_signal_by_name('Inherited').receivers, ['MsgRx2', 'Msg_Rx']
+        )
+        self.assertEqual(dbc_msg.get_signal_by_name('Explicit').receivers, ['SigRx'])
+
+    def test_kcd_message_receivers_export_fallback(self):
+        signals = [
+            Signal('Inherited', 0, 8),
+            Signal('Explicit', 8, 8, receivers=['SigRx']),
+        ]
+        msg = Message(0x10, 'Diag', 2, signals, receivers={'Msg-Rx', 'MsgRx2'})
+        db = cantools.database.Database(messages=[msg])
+
+        kcd_reloaded = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+        kcd_msg = kcd_reloaded.get_message_by_name('Diag')
+        self.assertEqual(
+            kcd_msg.get_signal_by_name('Inherited').receivers, ['Msg-Rx', 'MsgRx2']
+        )
+        self.assertEqual(kcd_msg.get_signal_by_name('Explicit').receivers, ['SigRx'])
+
+    def test_arxml_signal_less_message_receivers(self):
+        xml = """<?xml version="1.0" encoding="utf-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Cluster</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-CLUSTER>
+          <SHORT-NAME>Bus</SHORT-NAME>
+          <CAN-CLUSTER-VARIANTS>
+            <CAN-CLUSTER-CONDITIONAL>
+              <PHYSICAL-CHANNELS>
+                <CAN-PHYSICAL-CHANNEL>
+                  <SHORT-NAME>Ch</SHORT-NAME>
+                  <FRAME-TRIGGERINGS>
+                    <CAN-FRAME-TRIGGERING>
+                      <SHORT-NAME>FT_Diag</SHORT-NAME>
+                      <FRAME-REF DEST="CAN-FRAME">/Frames/DiagFrame</FRAME-REF>
+                      <IDENTIFIER>100</IDENTIFIER>
+                    </CAN-FRAME-TRIGGERING>
+                  </FRAME-TRIGGERINGS>
+                </CAN-PHYSICAL-CHANNEL>
+              </PHYSICAL-CHANNELS>
+            </CAN-CLUSTER-CONDITIONAL>
+          </CAN-CLUSTER-VARIANTS>
+        </CAN-CLUSTER>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Frames</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-FRAME>
+          <SHORT-NAME>DiagFrame</SHORT-NAME>
+          <FRAME-LENGTH>8</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <SHORT-NAME>Map</SHORT-NAME>
+              <PDU-REF DEST="I-SIGNAL-I-PDU">/Pdus/DiagPdu</PDU-REF>
+              <START-POSITION>0</START-POSITION>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </CAN-FRAME>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Pdus</SHORT-NAME>
+      <ELEMENTS>
+        <I-SIGNAL-I-PDU>
+          <SHORT-NAME>DiagPdu</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+        </I-SIGNAL-I-PDU>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxGroup</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/Pdus/DiagPdu</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxGroup</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/Pdus/DiagPdu</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Ecus</SHORT-NAME>
+      <ELEMENTS>
+        <ECU-INSTANCE>
+          <SHORT-NAME>TX_ECU</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/Pdus/TxGroup</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>RX_ECU</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/Pdus/RxGroup</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>"""
+        db = cantools.database.load_string(xml, 'arxml')
+        msg = db.get_message_by_name('DiagFrame')
+        self.assertEqual(msg.signals, [])
+        self.assertEqual(msg.senders, ['TX_ECU'])
+        self.assertEqual(msg.receivers, {'RX_ECU'})
+
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
         db.add_arxml_file('tests/files/arxml/ecu-extract-4.2.arxml')
@@ -8517,6 +8674,7 @@ BO_ 287 Message01: 1 Vector__XXX
         db = cantools.database.load_file(filename)
         message = db.get_message_by_frame_id(1)
         self.assertEqual(message.senders, ['FOO', 'BAR', 'FIE'])
+        self.assertIn('BO_ 1 ' + message.name + f': {message.length} FOO\r\n', db.as_dbc_string())
         self.assert_dbc_dump(db, filename)
 
     def test_issue_168_upper_case_file_extension(self):
@@ -9002,6 +9160,18 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
         self.assertEqual(definition.type_name, 'STRING')
         self.assertEqual(definition.default_value, 'MyVar')
         self.assert_dbc_dump(db, filename)
+
+    def test_message_receivers_reparse_legacy_cache(self):
+        filename = 'tests/files/dbc/motohawk.dbc'
+        legacy = cantools.database.load_file(filename)
+        del legacy.messages[0]._receivers
+        legacy_key = ('dbc', 'cp1252', None, False, True,
+                      cantools.database.utils.sort_signals_by_start_bit,
+                      filename, os.path.getmtime(filename), 'database-comments')
+        with cantools.database.diskcache.Cache(self.cache_dir) as cache:
+            cache[legacy_key] = legacy
+        db = cantools.database.load_file(filename, cache_dir=self.cache_dir)
+        self.assertEqual(db.messages[0].receivers, {'FOO', 'PCM1'})
 
     def test_database_comment_reparses_legacy_cache(self):
         filename = 'tests/files/dbc/bus_comment.dbc'

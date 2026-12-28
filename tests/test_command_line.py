@@ -25,6 +25,7 @@ import cantools
 import cantools.database
 from cantools.database.can.c_source import generate
 from cantools.subparsers.__utils__ import format_container_message
+from cantools.subparsers.dump import _dump_can_message
 
 
 def with_fake_screen_width(screen_width):
@@ -1052,6 +1053,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1122,6 +1124,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1199,6 +1202,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1275,6 +1279,16 @@ BATTERY_VT(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_dump_preserves_senders(self):
+        message = cantools.database.Message(42, 'Diag', 8, [])
+        with patch('sys.stdout', StringIO()) as stdout:
+            _dump_can_message(message)
+            self.assertEqual(message.senders, [])
+            message.senders.extend(['Z', 'A'])
+            _dump_can_message(message)
+        self.assertIn('  Senders:        Z and A\n', stdout.getvalue())
+        self.assertEqual(message.senders, ['Z', 'A'])
+
     def test_dump_no_sender(self):
         argv = [
             'cantools',
@@ -1293,6 +1307,7 @@ BATTERY_VT(
   Length:         1 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1337,6 +1352,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node0
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1419,6 +1435,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node1
+  Receivers:      Node2
   Layout:
 
                           Bit
@@ -1461,6 +1478,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node2
+  Receivers:      Node1
   Layout:
 
                           Bit
@@ -1643,6 +1661,49 @@ BATTERY_VT(
                     self.assertIn(f'{raw_type} {name}_encode({physical_type} value);', header)
                     self.assertIn(f'{physical_type} {name}_decode({raw_type} value);', header)
                     self.assertIn(f'{name}_is_in_phys_range({physical_type} value);', header)
+
+    def test_generate_c_source_receiver_fallback(self):
+        signals = [
+            cantools.database.Signal('Data', 0, 8),
+            cantools.database.Signal('Other', 8, 8, receivers=['OtherNode']),
+        ]
+        message = cantools.database.Message(42, 'Diag', 2, signals, receivers=['RX'])
+        database = cantools.database.Database(messages=[message])
+        header, source, _, _ = generate(
+            database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name='RX')
+        self.assertIn('dst_p->data =', source)
+        self.assertNotIn('dst_p->other =', source)
+        for code in (header, source):
+            self.assertIn('bus_diag_data_decode(', code)
+            self.assertNotIn('bus_diag_other_decode(', code)
+
+    def test_generate_c_source_message_receiver_mux(self):
+        for receivers in (['Other'], []):
+            with self.subTest(receivers=receivers):
+                signals = [
+                    cantools.database.Signal('Mux', 0, 8, is_multiplexer=True, receivers=['Other']),
+                    cantools.database.Signal('Data', 8, 8, multiplexer_signal='Mux',
+                                             multiplexer_ids=[1], receivers=receivers),
+                ]
+                message = cantools.database.Message(42, 'Diag', 2, signals, receivers=['RX'])
+                database = cantools.database.Database(messages=[message])
+                _, source, _, _ = generate(
+                    database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name='RX')
+                self.assertIn('bus_diag_unpack(', source)
+                self.assertEqual('dst_p->mux =' in source, not receivers)
+                self.assertEqual('dst_p->data =' in source, not receivers)
+
+    def test_generate_c_source_message_receiver(self):
+        message = cantools.database.Message(42, 'Diag', 8, [], receivers=['RX'])
+        database = cantools.database.Database(messages=[message])
+        for node in ('RX', 'Other'):
+            with self.subTest(node=node):
+                header, source, _, _ = generate(
+                    database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name=node)
+                self.assertEqual('BUS_DIAG_FRAME_ID' in header, node == 'RX')
+                for code in (header, source):
+                    self.assertEqual('bus_diag_unpack(' in code, node == 'RX')
+                    self.assertNotIn('bus_diag_pack(', code)
 
     def test_generate_c_source_comment_delimiters(self):
         database = cantools.database.load_file('tests/files/dbc/motohawk.dbc')

@@ -1846,66 +1846,40 @@ class SystemLoader:
     def _load_arxml_init_value_string_helper(
         self, signal_elem: ElementTree.Element
     ) -> str | None:
-        """"Helper function for loading thge initial value of a signal
+        """Helper function for loading the initial value of a signal.
 
         This function avoids code duplication between loading the
         initial signal value from the ISignal and the
         SystemSignal. (The latter is only supported by AUTOSAR 3.)
         """
-        if self.autosar_version_newer(4):
-            value_elem = \
-                self._get_child(signal_elem,
-                                [
-                                   'INIT-VALUE',
-                                   'NUMERICAL-VALUE-SPECIFICATION',
-                                   'VALUE'
-                                ])
-
-            if value_elem is not None:
-                # initial value is specified directly.
-                return value_elem.text
-
-            value_elem = \
-                self._get_child(signal_elem,
-                                [
-                                   'INIT-VALUE',
-                                   'CONSTANT-REFERENCE',
-                                   '&CONSTANT',
-                                   'VALUE-SPEC',
-                                   'NUMERICAL-VALUE-SPECIFICATION',
-                                   'VALUE'
-                                ])
-
-            if value_elem is not None:
-                # initial value is specified via a reference to a constant.
-                return value_elem.text
-
-            # no initial value specified or specified in a way which we
-            # don't recognize
-            return None
-
+        is_ar4 = self.autosar_version_newer(4)
+        if is_ar4:
+            value_spec = signal_elem.find('ns:INIT-VALUE/*', self._xml_namespaces)
+            const_value_path = 'ns:VALUE-SPEC/*'
         else:
             ref = signal_elem.find('ns:INIT-VALUE-REF', self._xml_namespaces)
             if ref is None:
                 return None
+            value_spec = self._follow_arxml_reference(
+                signal_elem, ref.text, ref.get('DEST'), ref.get('BASE')
+            )
+            const_value_path = 'ns:VALUE/*'
 
-            literal = self._follow_arxml_reference(signal_elem, ref.text, ref.get('DEST'), ref.get('BASE'))
-            if literal is None:
+        visited = set()
+        while value_spec is not None and value_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
+            if value_spec in visited:
+                raise ParseError('Circular CONSTANT-REFERENCE in signal initial value.')
+            visited.add(value_spec)
+            constant = self._get_child(value_spec, '&CONSTANT')
+            if constant is None:
                 return None
-            visited = set()
-            while literal.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
-                if literal in visited:
-                    raise ParseError('Circular CONSTANT-REFERENCE in signal initial value.')
-                visited.add(literal)
-                constant = self._get_child(literal, '&CONSTANT')
-                if constant is None:
-                    return None
-                value = constant.find('ns:VALUE/*', self._xml_namespaces)
-                if value is None:
-                    return None
-                literal = value
+            value_spec = constant.find(const_value_path, self._xml_namespaces)
 
-            return self._get_text(literal, 'VALUE')
+        if value_spec is None:
+            return None
+        if is_ar4 and value_spec.tag != f'{{{self.xml_namespace}}}NUMERICAL-VALUE-SPECIFICATION':
+            return None
+        return self._get_text(value_spec, 'VALUE')
 
     def _load_signal_byte_order(
         self, i_signal_to_i_pdu_mapping: ElementTree.Element

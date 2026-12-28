@@ -7809,6 +7809,44 @@ BO_ 287 Message01: 1 Vector__XXX
         with self.assertRaisesRegex(ParseError, 'Circular CONSTANT-REFERENCE'):
             arxml.load_string(xml.replace('/Constants/ConstInit', '/Constants/ConstRefWrap'))
 
+    def test_arxml_4_chained_constant_reference_init_value(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        constants = """
+    <AR-PACKAGE>
+      <SHORT-NAME>Constants</SHORT-NAME>
+      <ELEMENTS>
+        <CONSTANT-SPECIFICATION>
+          <SHORT-NAME>ConstWrap</SHORT-NAME>
+          <VALUE-SPEC>
+            <CONSTANT-REFERENCE>
+              <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstLeaf</CONSTANT-REF>
+            </CONSTANT-REFERENCE>
+          </VALUE-SPEC>
+        </CONSTANT-SPECIFICATION>
+        <CONSTANT-SPECIFICATION>
+          <SHORT-NAME>ConstLeaf</SHORT-NAME>
+          <VALUE-SPEC>
+            <NUMERICAL-VALUE-SPECIFICATION>
+              <VALUE>3</VALUE>
+            </NUMERICAL-VALUE-SPECIFICATION>
+          </VALUE-SPEC>
+        </CONSTANT-SPECIFICATION>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>"""
+        xml = xml.replace('</AR-PACKAGES>', constants, 1).replace(
+            '<LENGTH>3</LENGTH>',
+            '<INIT-VALUE><CONSTANT-REFERENCE>'
+            '<CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstWrap</CONSTANT-REF>'
+            '</CONSTANT-REFERENCE></INIT-VALUE>'
+            '<LENGTH>3</LENGTH>',
+            1,
+        )
+        sig = arxml.load_string(xml).messages[0].signals[0]
+        self.assertEqual(sig.raw_initial, 3)
+        with self.assertRaisesRegex(ParseError, 'Circular CONSTANT-REFERENCE'):
+            arxml.load_string(xml.replace('/Constants/ConstLeaf', '/Constants/ConstWrap'))
+
     def test_arxml_3_nested_pdu_groups(self):
         xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
         groups = """

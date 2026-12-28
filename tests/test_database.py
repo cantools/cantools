@@ -2833,6 +2833,28 @@ Var="Wheel\"R" signed 8,8
         self.assertEqual(str(decoded['"Door"']), 'Open')
         self.assertEqual(str(decoded['_Door_']), 'Locked')
 
+    def test_as_sym_enum_identifiers(self):
+        signals = [
+            Signal(name=name, start=8 * i, length=8,
+                   conversion=BaseConversion.factory(choices={1: choice}))
+            for i, (name, choice) in enumerate([('Gear-State', 'Park'),
+                                                ('Gear_State', 'Drive'),
+                                                ('12V', 'On'),
+                                                ('Door(FL)', 'Open'),
+                                                ('Gear.State', 'Reverse')])
+        ]
+        message = Message(frame_id=0x100, name='Msg', length=5, signals=signals)
+        db = cantools.database.Database(messages=[message])
+
+        sym = db.as_sym_string()
+        self.assertIn('Enum=Gear_StateE3(', sym)
+        reloaded = cantools.database.load_string(sym, 'sym')
+        decoded = reloaded.decode_message(0x100, b'\x01' * 5)
+        self.assertEqual({key: str(value) for key, value in decoded.items()},
+                         {'Gear-State': 'Park', 'Gear_State': 'Drive',
+                          '12V': 'On', 'Door(FL)': 'Open',
+                          'Gear.State': 'Reverse'})
+
     def test_as_sym_string_dbc_multiline_comment(self):
         db = cantools.database.load_file('tests/files/dbc/abs.dbc')
 

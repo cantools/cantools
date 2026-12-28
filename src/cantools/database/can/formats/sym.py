@@ -868,7 +868,9 @@ def _get_enum_name(signal: Signal) -> str:
     store enum names, unlike the SYM file
     """
     # Enum names are unquoted identifiers, unlike signal names.
-    name = _get_signal_name(signal).replace(' ', '_').replace('/', '_').replace('"', '_')
+    name = re.sub(r'[^0-9A-Za-z_]', '_', _get_signal_name(signal))
+    if name[:1].isdecimal():
+        name = '_' + name
     return name[:MAX_SIGNAL_NAME_LENGTH - 1] + 'E'
 
 class _SymSignals:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterable, MutableSequence, Sequence
 from typing import (
     TYPE_CHECKING,
@@ -793,7 +794,7 @@ class Message:
                                     scaling: bool) -> None:
 
         for signal_name, signal_value in data.items():
-            signal = self.get_signal_by_name(signal_name)
+            signal = self._signal_dict[signal_name]
             conversion = signal.conversion
             choices = conversion.choices
 
@@ -809,6 +810,16 @@ class Message:
             if not isinstance(signal_value, (int, float)):
                 raise EncodeError(f"Unable to encode signal '{signal.name}' "
                                   f"with type '{signal_value.__class__.__name__}'.")
+
+            # NaN and infinity do not fit into integer signals, but NaN
+            # bypasses the range checks below because comparisons with it
+            # are always false.
+            if (
+                isinstance(signal_value, float)
+                and not conversion.is_float
+                and not math.isfinite(signal_value)
+            ):
+                raise unencodable_value_error(signal, signal_value)
 
             minimum = signal.minimum
             maximum = signal.maximum

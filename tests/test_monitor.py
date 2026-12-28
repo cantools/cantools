@@ -2192,6 +2192,65 @@ class CanToolsMonitorTest(unittest.TestCase):
         self.assert_called(bus, [call(single_handle=True, interface='socketcand', channel='can0',
                                       host='192.168.0.10', port=29536, bitrate=None, fd=False)])
 
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized')
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_error_and_remote_frames_are_discarded(self,
+                                                   _use_default_colors,
+                                                   _curs_set,
+                                                   _init_pair,
+                                                   is_term_resized,
+                                                   color_pair,
+                                                   _create_bus,
+                                                   _notifier):
+        # Prepare mocks.
+        stdscr = StdScr()
+        args = Args('tests/files/dbc/motohawk.dbc')
+        color_pair.side_effect = lambda i: self.color_pair_side_effect[i]
+        is_term_resized.return_value = False
+
+        # Run monitor.
+        monitor = Monitor(stdscr, args)
+        monitor.on_message_received(can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            data=b'\xc0\x06\xe0\x00\x00\x00\x00\x00'))
+        monitor.on_message_received(can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            is_error_frame=True,
+            data=bytes(8)))
+        monitor.on_message_received(can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            is_remote_frame=True,
+            dlc=8))
+        monitor.run(1)
+
+        # Check mocks.
+        self.assert_called(
+            stdscr.addstr,
+            [
+                call(0, 0, 'Received: 3, Discarded: 2, Errors: 0'),
+                call(1,
+                     0,
+                     '   TIMESTAMP  MESSAGE                                           ',
+                     'green'),
+                call(2, 0, '       0.000  ExampleMessage('),
+                call(3, 0, "                  Enable: Enabled,"),
+                call(4, 0, '                  AverageRadius: 3.2 m,'),
+                call(5, 0, '                  Temperature: 250.55 degK'),
+                call(6, 0, '              )'),
+                call(29,
+                     0,
+                     'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ',
+                     'cyan')
+            ])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -353,6 +353,11 @@ class Monitor(can.Listener):
         data = raw_message.data
         timestamp = raw_message.timestamp - self._basetime
 
+        # Neither carries the signals of a message, and the id of an error
+        # frame is an error class, not a frame id.
+        if raw_message.is_error_frame or raw_message.is_remote_frame:
+            return MessageFormattingResult.UnknownMessage
+
         try:
             message = self._dbase.get_message_by_frame_id(raw_message.arbitration_id, raw_message.is_extended_id) # type: ignore[union-attr]
         except KeyError:

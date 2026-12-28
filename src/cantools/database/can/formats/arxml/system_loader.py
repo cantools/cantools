@@ -403,13 +403,15 @@ class SystemLoader:
         ####
         # load senders and receivers of "normal" messages
         ####
-        is_ar4 = self.autosar_version_newer(4)
-        if is_ar4:
+        if self.autosar_version_newer(4):
             pdu_groups_spec = [
                 'ASSOCIATED-COM-I-PDU-GROUP-REFS',
                 '*&ASSOCIATED-COM-I-PDU-GROUP'
             ]
-            contained_groups_spec: list[str] | None = None
+            contained_groups_spec = [
+                'CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS',
+                '*&CONTAINED-I-SIGNAL-I-PDU-GROUP'
+            ]
             pdu_spec = [
                 'I-SIGNAL-I-PDUS',
                 '*I-SIGNAL-I-PDU-REF-CONDITIONAL',
@@ -430,7 +432,7 @@ class SystemLoader:
             ]
 
         # Traverse the ECU's PDU groups breadth-first to support arbitrary
-        # nesting via CONTAINED-I-PDU-GROUPS-REFS.
+        # nesting via CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS / CONTAINED-I-PDU-GROUPS-REFS.
         pending: deque[tuple[ElementTree.Element, str | None]] = deque(
             (group, self._get_text(group, 'COMMUNICATION-DIRECTION'))
             for group in self._get_arxml_children(ecu_instance, pdu_groups_spec)
@@ -449,10 +451,9 @@ class SystemLoader:
 
             # Enqueue nested PDU groups, inheriting the enclosing group's
             # direction when the child omits COMMUNICATION-DIRECTION.
-            if contained_groups_spec is not None:
-                for child in self._get_arxml_children(pdu_group, contained_groups_spec):
-                    child_dir = self._get_text(child, 'COMMUNICATION-DIRECTION') or comm_dir
-                    pending.append((child, child_dir))
+            for child in self._get_arxml_children(pdu_group, contained_groups_spec):
+                child_dir = self._get_text(child, 'COMMUNICATION-DIRECTION') or comm_dir
+                pending.append((child, child_dir))
 
             # Skip PDU lookups when the group has no usable direction; its
             # children were already queued above in case they define their own.

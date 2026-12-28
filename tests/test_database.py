@@ -7834,6 +7834,77 @@ BO_ 287 Message01: 1 Vector__XXX
         msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
         self.assertEqual(msg.receivers, {'Driver'})
 
+    def test_arxml_4_nested_pdu_groups(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        extra = """
+    <AR-PACKAGE>
+      <SHORT-NAME>PduGroups</SHORT-NAME>
+      <ELEMENTS>
+        <ECU-INSTANCE>
+          <SHORT-NAME>TxEcu</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxOuter</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>RxEcu</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxInner</ASSOCIATED-COM-I-PDU-GROUP-REF>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxOuter</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxOuter</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxMid</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxMid</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxInner</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxOuter</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxInner</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/ISignalIPdu/message1</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxOuter</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxMid</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxMid</SHORT-NAME>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxInner</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxInner</SHORT-NAME>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/ISignalIPdu/message1</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>"""
+        msg = arxml.load_string(xml.replace('</AR-PACKAGES>', extra, 1)).messages[0]
+        self.assertEqual(msg.senders, ['TxEcu'])
+        self.assertEqual(msg.receivers, {'RxEcu'})
+        self.assertEqual(msg.signals[0].receivers, ['RxEcu'])
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

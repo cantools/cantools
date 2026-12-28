@@ -1885,43 +1885,27 @@ class SystemLoader:
             return None
 
         else:
-            # AUTOSAR3: AR3 seems to specify initial values by means
-            # of INIT-VALUE-REF elements. Unfortunately, these are not
-            # standard references so we have to go down a separate
-            # code path...
-            ref_elem = signal_elem.find(f'./ns:INIT-VALUE-REF',
-                                        self._xml_namespaces)
-
-            if ref_elem is None:
-                # no initial value found here
+            ref = signal_elem.find('ns:INIT-VALUE-REF', self._xml_namespaces)
+            if ref is None:
                 return None
 
-            literal_spec = \
-                self._follow_arxml_reference(
-                    base_elem=signal_elem,
-                    arxml_path=ref_elem.text,
-                    dest_tag_name=ref_elem.attrib.get('DEST'),
-                    refbase_name=ref_elem.attrib.get('BASE'))
-            if literal_spec is None:
-                # dangling reference...
+            literal = self._follow_arxml_reference(signal_elem, ref.text, ref.get('DEST'), ref.get('BASE'))
+            if literal is None:
                 return None
-
-            if literal_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
-                const_spec = self._get_child(literal_spec, '&CONSTANT')
-                if const_spec is None:
+            visited = set()
+            while literal.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
+                if literal in visited:
+                    raise ParseError('Circular CONSTANT-REFERENCE in signal initial value.')
+                visited.add(literal)
+                constant = self._get_child(literal, '&CONSTANT')
+                if constant is None:
                     return None
-                value_wrapper = self._get_child(const_spec, 'VALUE')
-                if value_wrapper is None:
+                value = constant.find('ns:VALUE/*', self._xml_namespaces)
+                if value is None:
                     return None
-                for literal_tag in ('INTEGER-LITERAL', 'REAL-LITERAL', 'BOOLEAN-LITERAL'):
-                    literal_value = self._get_child(value_wrapper, [literal_tag, 'VALUE'])
-                    if literal_value is not None:
-                        return literal_value.text
-                return None
+                literal = value
 
-            literal_value = \
-                literal_spec.find(f'./ns:VALUE', self._xml_namespaces)
-            return None if literal_value is None else literal_value.text
+            return self._get_text(literal, 'VALUE')
 
     def _load_signal_byte_order(
         self, i_signal_to_i_pdu_mapping: ElementTree.Element

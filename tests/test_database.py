@@ -7773,11 +7773,20 @@ BO_ 287 Message01: 1 Vector__XXX
             </VALUE>
           </CONSTANT-SPECIFICATION>
           <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>Alias</SHORT-NAME>
+            <VALUE>
+              <CONSTANT-REFERENCE>
+                <SHORT-NAME>Ref</SHORT-NAME>
+                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstInit</CONSTANT-REF>
+              </CONSTANT-REFERENCE>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+          <CONSTANT-SPECIFICATION>
             <SHORT-NAME>ConstRefWrap</SHORT-NAME>
             <VALUE>
               <CONSTANT-REFERENCE>
                 <SHORT-NAME>RefInit</SHORT-NAME>
-                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstInit</CONSTANT-REF>
+                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/Alias</CONSTANT-REF>
               </CONSTANT-REFERENCE>
             </VALUE>
           </CONSTANT-SPECIFICATION>
@@ -7794,6 +7803,8 @@ BO_ 287 Message01: 1 Vector__XXX
         )
         sig = cantools.database.load_string(xml, 'arxml').get_message_by_name('Multiplexed').get_signal_by_name('Hello')
         self.assertEqual(sig.raw_initial, 5)
+        with self.assertRaisesRegex(ParseError, 'Circular CONSTANT-REFERENCE'):
+            arxml.load_string(xml.replace('/Constants/ConstInit', '/Constants/ConstRefWrap'))
 
     def test_arxml_3_nested_pdu_groups(self):
         xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')

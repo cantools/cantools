@@ -94,6 +94,21 @@ class TestConversions(unittest.TestCase):
                     value = center + delta * (1 if scale > 0 else -1)
                     self.assertEqual(conversion.scaled_to_raw(value), even + expected)
 
+    def test_zero_scale_scaled_to_raw(self):
+        # A zero scale still decodes to the offset, but encoding a scaled
+        # value cannot be inverted. The encode paths turn the
+        # ZeroDivisionError into an EncodeError naming the zero scale.
+        for conversion in (
+            LinearIntegerConversion(scale=0, offset=10),
+            LinearConversion(scale=0.0, offset=10, is_float=False),
+            LinearConversion(scale=0.0, offset=10, is_float=True),
+            BaseConversion.factory(scale=0, offset=10, choices={0: "Off"}),
+        ):
+            with self.subTest(conversion=conversion):
+                self.assertEqual(conversion.raw_to_scaled(5), 10)
+                with self.assertRaises(ZeroDivisionError):
+                    conversion.scaled_to_raw(10)
+
     def test_linear_conversion(self):
         conversion = LinearConversion(scale=1.5, offset=10, is_float=True)
         self.assertEqual(conversion.scale, 1.5)

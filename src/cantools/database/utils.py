@@ -114,6 +114,11 @@ def unencodable_value_error(signal: Union["Signal", "Data"],
                        f"as it does not fit into {signal.length} bits.")
 
 
+def zero_scale_error(signal: Union["Signal", "Data"]) -> EncodeError:
+    return EncodeError(f"Unable to encode signal '{signal.name}' "
+                       f"because its scale is zero.")
+
+
 def _assert_value_fits(signal: Union["Signal", "Data"],
                        signal_values: SignalMappingType,
                        scaling: bool) -> None:
@@ -124,6 +129,8 @@ def _assert_value_fits(signal: Union["Signal", "Data"],
         # does. It also packs the messages with a signal of more than 64
         # bits, so it has to be used here even if the C one is available.
         bitstruct.pack(_get_format_string(signal), raw_values[signal.name])
+    except ZeroDivisionError:
+        raise zero_scale_error(signal) from None
     except (OverflowError, ValueError, bitstruct.Error):
         raise unencodable_value_error(signal, signal_values[signal.name]) from None
 
@@ -160,7 +167,7 @@ def encode_data(signal_values: SignalMappingType,
     try:
         raw_signal_values = _encode_signal_values(signals, signal_values, scaling)
         return _pack_formats(formats, raw_signal_values)
-    except (OverflowError, ValueError, bitstruct.Error):
+    except (OverflowError, ValueError, ZeroDivisionError, bitstruct.Error):
         # NaN and infinity cannot be rounded to an integer, and the C
         # implementation of bitstruct raises other exceptions than the
         # pure Python one. None of them tells which signal is affected.

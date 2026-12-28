@@ -37,6 +37,7 @@ from ..utils import (
     start_bit,
     type_sort_signals,
     unencodable_value_error,
+    zero_scale_error,
 )
 
 if TYPE_CHECKING:
@@ -784,6 +785,9 @@ class Message:
                     signal = self.get_signal_by_name(signal_name)
                     mux = signal.conversion.numeric_scaled_to_raw(mux)
                 return int(mux)
+            except ZeroDivisionError:
+                signal = self.get_signal_by_name(signal_name)
+                raise zero_scale_error(signal) from None
             except (OverflowError, ValueError):
                 signal = self.get_signal_by_name(signal_name)
                 raise unencodable_value_error(signal, mux) from None
@@ -820,6 +824,11 @@ class Message:
                 and not math.isfinite(signal_value)
             ):
                 raise unencodable_value_error(signal, signal_value)
+
+            # A zero scale cannot be inverted, with or without bounds
+            # or choices to check.
+            if scaling and conversion.scale == 0:
+                raise zero_scale_error(signal)
 
             minimum = signal.minimum
             maximum = signal.maximum

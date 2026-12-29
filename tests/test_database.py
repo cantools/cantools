@@ -9272,6 +9272,46 @@ BO_ 287 Message01: 1 Vector__XXX
         db = cantools.database.load_file(filename)
         self.assert_dbc_dump(db, filename_dumped)
 
+    def test_dbc_shared_receiver_list_with_long_node_name(self):
+        long_name = 'A' * 33
+        receivers = [long_name]
+        messages = [Message(i, f'Msg{i}', 1, [Signal('Data', 0, 8, receivers=receivers)])
+                    for i in (1, 2)]
+        db = cantools.database.Database(messages=messages,
+                                        nodes=[cantools.database.Node(long_name)])
+        reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        for message in reloaded.messages:
+            self.assertEqual(message.signals[0].receivers, [long_name])
+        self.assertEqual(receivers, [long_name])
+
+    def test_long_node_references(self):
+        short_name = 'PowertrainControlModuleWithAVery'
+        long_name = short_name + 'LongName'
+        dbc = f'''VERSION ""
+BS_:
+BU_: ECU Gateway
+BO_ 101 GearData: 8 Gateway
+ SG_ Gear : 0|8@1+ (1,0) [0|0] "" ECU
+EV_ Mode: 0 [0|1] "" 0 1 DUMMY_NODE_VECTOR0 ECU,Gateway;
+BA_DEF_ BU_ "SystemNodeLongSymbol" STRING ;
+BA_DEF_REL_ BU_BO_REL_ "RxTimeout" INT 0 65535;
+BA_DEF_DEF_ "SystemNodeLongSymbol" "";
+BA_DEF_DEF_REL_ "RxTimeout" 0;
+BA_ "SystemNodeLongSymbol" BU_ ECU "{long_name}";
+BA_REL_ "RxTimeout" BU_BO_REL_ ECU 101 500;
+'''
+        db = cantools.database.load_string(dbc, 'dbc')
+        for shorten, name in [(True, short_name), (False, long_name)]:
+            dumped = db.as_dbc_string(shorten_long_names=shorten)
+            self.assertIn(f'BU_: {name} Gateway', dumped)
+            self.assertIn(f'BA_REL_ "RxTimeout" BU_BO_REL_ {name} 101 500;', dumped)
+            self.assertIn(f'DUMMY_NODE_VECTOR0 {name},Gateway;', dumped)
+            reloaded = cantools.database.load_string(dumped, 'dbc')
+            relations = reloaded.dbc.relation_attributes.node_message_relations
+            self.assertEqual(relations[101][long_name]['RxTimeout'].value, 500)
+            self.assertEqual(reloaded.dbc.environment_variables['Mode'].access_nodes,
+                             [long_name, 'Gateway'])
+
     def test_issue_784_ba_rel_uses_shortened_signal_name(self):
         """Test that BA_REL_ entries use the shortened signal name."""
 
@@ -9279,6 +9319,7 @@ BO_ 287 Message01: 1 Vector__XXX
         db = cantools.database.load_file(filename)
         dumped = db.as_dbc_string()
 
+        self.assertIn('BU_: ECU2_123456789012345678901234567 ECU1', dumped)
         self.assertIn(
             'BA_REL_ "SigTimeoutTime" BU_SG_REL_ '
             'ECU2_123456789012345678901234567 SG_ 82 '

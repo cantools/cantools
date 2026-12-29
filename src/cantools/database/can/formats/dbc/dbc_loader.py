@@ -598,7 +598,9 @@ def _load_attributes(tokens: DbcTokens, definitions: OrderedDict[str, DbcAttribu
     return attributes
 
 
-def _load_relation_attributes(tokens: DbcTokens, definitions: OrderedDict[str, DbcAttributeDefinitionType]) -> DbcRelationAttributes:
+def _load_relation_attributes(tokens: DbcTokens,
+                              definitions: OrderedDict[str, DbcAttributeDefinitionType],
+                              attributes: DbcAttributes) -> DbcRelationAttributes:
     relation_attributes = DbcRelationAttributes()
 
     def to_relation_attribute_object(attribute_tokens: TokenList, value: DbcAttributeValue) -> DbcAttributeType:
@@ -618,7 +620,7 @@ def _load_relation_attributes(tokens: DbcTokens, definitions: OrderedDict[str, D
         relation_attribute_tokens = dbc_assert_type(_relation_attribute_tokens, list)
         attribute_name = dbc_assert_type(relation_attribute_tokens[1], str)
         relation_type = dbc_assert_type(relation_attribute_tokens[2], str)
-        node_name = dbc_assert_type(relation_attribute_tokens[3], str)
+        node_name = _get_node_long_name(attributes, dbc_assert_type(relation_attribute_tokens[3], str))
 
         if relation_type == 'BU_SG_REL_':
             frame_id_dbc = parse_int(dbc_assert_type(relation_attribute_tokens[5], str),
@@ -691,7 +693,7 @@ def _load_environment_variables(tokens: DbcTokens, comments: DbcComments, attrib
                              f'the id of EV_ {short_name}'),
             access_type=dbc_assert_type(envvar_tokens[12], str),
             access_nodes=[
-                dbc_assert_type(access_node, str)
+                _get_node_long_name(attributes, dbc_assert_type(access_node, str))
                 for access_node in dbc_assert_type(envvar_tokens[13], list)
             ],
             comment=comments.envvars.get(short_name),
@@ -1472,7 +1474,7 @@ def load_string(string: str, strict: bool = True,
     attribute_definitions_dict = get_attribute_definitions_dict(attribute_definitions, defaults)
     attributes = _load_attributes(tokens, attribute_definitions_dict)
     relation_attribute_definitions = get_relation_definitions_dict(relation_definitions, relation_defaults)
-    relation_attributes = _load_relation_attributes(tokens, relation_attribute_definitions)
+    relation_attributes = _load_relation_attributes(tokens, relation_attribute_definitions, attributes)
     bus = _load_bus(attributes)
     value_tables = _load_value_tables(tokens)
     choices = _load_choices(tokens)

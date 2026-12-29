@@ -5,6 +5,7 @@ import unittest
 import warnings
 
 from cantools.database.can import Database, Message, Signal, c_source
+from cantools.database.conversion import BaseConversion
 
 
 def _database_with(messages):
@@ -152,6 +153,40 @@ class CSourceEmptyMessageTest(unittest.TestCase):
 
             self.assertEqual(re.findall(pattern, header, re.MULTILINE), expected)
             self.assertEqual(re.findall(pattern, source, re.MULTILINE), expected)
+
+
+class CSourceRangeTest(unittest.TestCase):
+    """The range check must fit the values that a signal can hold."""
+
+    def _check_of(self, length, minimum, maximum, is_signed=False, factor=1, offset=0):
+        signal = Signal(name='value',
+                        start=0,
+                        length=length,
+                        is_signed=is_signed,
+                        conversion=BaseConversion.factory(factor, offset),
+                        minimum=minimum,
+                        maximum=maximum)
+        source = _generate(_database_with([_message(1, 'msg', [signal])]))[1]
+
+        return re.search(r'_value_is_in_range\(.*?return \((.*?)\);\n\}', source, re.DOTALL).group(1)
+
+    def test_no_value_is_in_an_unreachable_range(self):
+        """`value <= -10u` would accept every value."""
+
+        self.assertEqual(self._check_of(8, -50, -10), 'false')
+        self.assertEqual(self._check_of(8, 0, 5, factor=0.5, offset=10), 'false')
+        self.assertEqual(self._check_of(6, -100, -50, is_signed=True), 'false')
+        self.assertEqual(self._check_of(6, 80, 100), 'false')
+        self.assertEqual(self._check_of(6, 0, 20, factor=-1, offset=100), 'false')
+
+    def test_limits_do_not_exceed_the_bits_of_the_signal(self):
+        """A 6 bits signal in a `uint8_t` must not accept 64."""
+
+        self.assertEqual(self._check_of(6, 10, 100), '(value >= 10u) && (value <= 63u)')
+        self.assertEqual(self._check_of(6, None, 100), 'value <= 63u')
+        self.assertEqual(self._check_of(6, -50, 10, is_signed=True), '(value >= -32) && (value <= 10)')
+        self.assertEqual(self._check_of(6, None, 50, is_signed=True, factor=-1), '(value >= -32) && (value <= 31)')
+        self.assertEqual(self._check_of(8, -10, 300), 'true')
 
 
 if __name__ == '__main__':

@@ -576,7 +576,7 @@ double open_actuator_control_status_torque_actual_decode(int16_t value)
 
 bool open_actuator_control_status_torque_actual_is_in_range(int16_t value)
 {
-    return ((value >= -512) && (value <= 512));
+    return ((value >= -512) && (value <= 511));
 }
 
 bool open_actuator_control_status_torque_actual_is_in_phys_range(double value)
@@ -596,7 +596,7 @@ double open_actuator_control_status_torque_close_loop_actual_decode(uint8_t valu
 
 bool open_actuator_control_status_torque_close_loop_actual_is_in_range(uint8_t value)
 {
-    return (value <= 64u);
+    return (value <= 63u);
 }
 
 bool open_actuator_control_status_torque_close_loop_actual_is_in_phys_range(double value)

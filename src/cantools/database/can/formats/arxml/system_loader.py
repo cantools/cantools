@@ -1674,12 +1674,13 @@ class SystemLoader:
         start_position, byte_order = self._load_bit_layout(
             i_signal_to_i_pdu_mapping, 'START-POSITION', 'PACKING-BYTE-ORDER'
         )
-        length = self._load_signal_length(i_signal, system_signal)
+        base_type = self._get_sw_base_type(i_signal, system_signal)
+        length = self._load_signal_length(i_signal, system_signal, base_type)
         if length is None:
             raise ParseError(f"Signal '{name}' does not specify a length.")
 
         # Type.
-        is_signed, is_float = self._load_signal_type(i_signal, system_signal)
+        is_signed, is_float = self._load_signal_type(base_type, system_signal)
 
         metadata = self._load_system_signal(i_signal, system_signal)
 
@@ -1738,23 +1739,14 @@ class SystemLoader:
         self,
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
+        base_type: ElementTree.Element | None,
     ) -> int | None:
-        i_signal_length = self._get_child(i_signal, 'LENGTH')
-
-        if i_signal_length is not None:
-            return parse_number_string(i_signal_length.text)
-
-        if not self.autosar_version_newer(4) and system_signal is not None:
-            # AUTOSAR3 supports specifying the signal length via the
-            # system signal. (AR4 does not.)
-            system_signal_length = \
-                self._get_child(system_signal, 'LENGTH')
-
-            if system_signal_length is not None:
-                # get the length from the system signal.
-                return parse_number_string(system_signal_length.text)
-
-        return None # error?!
+        length = self._get_int(i_signal, 'LENGTH')
+        if length is None and not self.autosar_version_newer(4) and system_signal is not None:
+            length = self._get_int(system_signal, 'LENGTH')
+        if length is None and base_type is not None:
+            length = self._get_int(base_type, 'BASE-TYPE-SIZE')
+        return length
 
     def _load_arxml_init_value_string(
         self,
@@ -2098,23 +2090,9 @@ class SystemLoader:
 
     def _load_signal_type(
         self,
-        i_signal: ElementTree.Element,
+        base_type: ElementTree.Element | None,
         system_signal: ElementTree.Element | None,
     ) -> tuple[bool, bool]:
-        is_ar4 = self.autosar_version_newer(4)
-        # In AUTOSAR 4 only the network representation determines the wire type.
-        base_type = self._get_signal_property(i_signal, None if is_ar4 else system_signal, ['&BASE-TYPE'])
-        if not is_ar4:
-            visited = set()
-            while base_type is not None:
-                if base_type in visited:
-                    raise ParseError('Circular BASE-TYPE-REF in signal data type.')
-                visited.add(base_type)
-                target = self._get_child(base_type, '&BASE-TYPE')
-                if target is None:
-                    break
-                base_type = target
-
         if base_type is not None:
             encoding = self._get_child(base_type, 'BASE-TYPE-ENCODING')
             if encoding is not None:
@@ -2122,7 +2100,7 @@ class SystemLoader:
                 # As in AUTOSAR 4, approximate 1C and SM as two's complement.
                 return encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754'
 
-        if not is_ar4 and system_signal is not None:
+        if not self.autosar_version_newer(4) and system_signal is not None:
             data_type = self._get_child(system_signal, '&DATA-TYPE')
             if data_type is not None:
                 if data_type.tag == f'{{{self.xml_namespace}}}REAL-TYPE':
@@ -2587,3 +2565,23 @@ class SystemLoader:
 
         return None
 
+    def _get_sw_base_type(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+    ) -> ElementTree.Element | None:
+        if self.autosar_version_newer(4):
+            # The physical data type need not match the wire representation.
+            return self._get_signal_property(i_signal, None, ['&BASE-TYPE'])
+
+        base_type = self._get_signal_property(i_signal, system_signal, ['&BASE-TYPE'])
+        visited: set[ElementTree.Element] = set()
+        while base_type is not None:
+            if base_type in visited:
+                raise ParseError('Circular BASE-TYPE-REF in signal data type.')
+            visited.add(base_type)
+            target = self._get_child(base_type, '&BASE-TYPE')
+            if target is None:
+                break
+            base_type = target
+        return base_type

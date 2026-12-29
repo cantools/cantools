@@ -8043,7 +8043,7 @@ BO_ 287 Message01: 1 Vector__XXX
     def test_arxml_3_signal_types(self):
         xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
         extra_types = """
-          <SW-BASE-TYPE><SHORT-NAME>Signed</SHORT-NAME><BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>Signed</SHORT-NAME><BASE-TYPE-SIZE>3</BASE-TYPE-SIZE><BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING></SW-BASE-TYPE>
           <SW-BASE-TYPE><SHORT-NAME>Alias</SHORT-NAME><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/Signed</BASE-TYPE-REF></SW-BASE-TYPE>
           <SW-BASE-TYPE><SHORT-NAME>IEEE32</SHORT-NAME><BASE-TYPE-ENCODING>IEEE754</BASE-TYPE-ENCODING></SW-BASE-TYPE>
           <SW-BASE-TYPE><SHORT-NAME>NoEnc</SHORT-NAME></SW-BASE-TYPE>
@@ -8069,6 +8069,8 @@ BO_ 287 Message01: 1 Vector__XXX
                     f'<DATA-TYPE-REF DEST="{dest}">{dt}</DATA-TYPE-REF>',
                     1,
                 )
+                if dt == '/DataTypes/SignedViaBase':
+                    case = re.sub(r'(MovementStop/literal</INIT-VALUE-REF>)\s*<LENGTH>3</LENGTH>', r'\1', case)
                 if dest == 'REAL-TYPE':
                     case = re.sub(
                         r'<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/MovementStop/literal</INIT-VALUE-REF>'
@@ -9567,6 +9569,19 @@ BO_ 287 Message01: 1 Vector__XXX
         )
         db_fd = cantools.database.load_string(xml_rx_only_fd, 'arxml')
         self.assertTrue(db_fd.messages[0].is_fd)
+
+    def test_arxml_signal_length_base_type_size_fallback(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<BASE-TYPE-SIZE>1', '<BASE-TYPE-SIZE>8')
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].length, 1)
+        xml = xml.replace('<LENGTH>1</LENGTH>', '', 1)
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].length, 8)
+
+        # A physical base type alone cannot determine the wire layout.
+        ref = '<BASE-TYPE-REF DEST="SW-BASE-TYPE">/BaseType/BT_MY_SIGNAL</BASE-TYPE-REF>'
+        xml = xml.replace(ref, '').replace('<COMPU-METHOD-REF', ref + '<COMPU-METHOD-REF')
+        with self.assertRaisesRegex(ParseError, 'does not specify a length'):
+            arxml.load_string(xml)
 
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()

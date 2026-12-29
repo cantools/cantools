@@ -317,28 +317,36 @@ def _remove_special_chars_nodes(database: InternalDatabase) -> None:
     node_name_map = dict(
         zip(all_node_names, _make_unique_dbc_names(all_node_names), strict=True)
     )
+    _rename_nodes(database, node_name_map)
+
+
+def _rename_nodes(database: InternalDatabase, node_name_map: dict[str, str]) -> None:
+    """Apply the same name mapping to declarations and all node references."""
+    def rename(name: str) -> str:
+        # A shared sender or receiver list can already contain the new name.
+        return node_name_map.get(name, name)
 
     for node in database.nodes:
-        node.name = node_name_map[node.name]
+        node.name = rename(node.name)
 
     # Mutate sender/receiver lists in place to preserve caller list aliases.
     for message in database.messages:
-        message.senders[:] = [node_name_map[sender] for sender in message.senders]
+        message.senders[:] = [rename(sender) for sender in message.senders]
         if message.message_receivers:
             mapped_receivers = {
-                node_name_map[receiver] for receiver in message.message_receivers
+                rename(receiver) for receiver in message.message_receivers
             }
             message.message_receivers.clear()
             message.message_receivers.update(mapped_receivers)
         for signal in message.signals:
             signal.receivers[:] = [
-                node_name_map[receiver] for receiver in signal.receivers
+                rename(receiver) for receiver in signal.receivers
             ]
 
     if database.dbc is not None:
         for envvar in database.dbc.environment_variables.values():
             envvar.access_nodes[:] = [
-                node_name_map[node_name] for node_name in envvar.access_nodes
+                rename(node_name) for node_name in envvar.access_nodes
             ]
 
         # Re-key node relation attribute maps (BU_BO_REL_ and BU_SG_REL_).
@@ -346,14 +354,14 @@ def _remove_special_chars_nodes(database: InternalDatabase) -> None:
             relation_attributes = database.dbc.relation_attributes
             for frame_id, node_map in relation_attributes.node_message_relations.items():
                 relation_attributes.node_message_relations[frame_id] = OrderedDict(
-                    (node_name_map[node_name], attrs)
+                    (rename(node_name), attrs)
                     for node_name, attrs in node_map.items()
                 )
 
             for signal_map in relation_attributes.node_signal_relations.values():
                 for signal_name, node_map in signal_map.items():
                     signal_map[signal_name] = OrderedDict(
-                        (node_name_map[node_name], attrs)
+                        (rename(node_name), attrs)
                         for node_name, attrs in node_map.items()
                     )
 
@@ -440,6 +448,7 @@ def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
 def make_node_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:
     # Undeclared receivers can already occupy a declared node's short name.
     converter = LongNamesConverter(_collect_node_names(database))
+    node_name_map: dict[str, str] = {}
 
     for node in database.nodes:
         long_name = node.name
@@ -449,27 +458,16 @@ def make_node_names_unique(database: InternalDatabase, shorten_long_names: bool)
         if (long_name == short_name) or not shorten_long_names:
             continue
 
-        for message in database.messages:
-            for index, sender in enumerate(message.senders):
-                if sender == node.name:
-                    message.senders[index] = short_name
-
-            if node.name in message.message_receivers:
-                message.message_receivers.remove(node.name)
-                message.message_receivers.add(short_name)
-
-            for signal in message.signals:
-                for index, receiver in enumerate(signal.receivers):
-                    if receiver == node.name:
-                        signal.receivers[index] = short_name
-
         if node.dbc is None:
             node.dbc = DbcSpecifics()
 
         node.dbc.attributes['SystemNodeLongSymbol'] = DbcAttribute(
             long_name,
             get_long_node_name_attribute_definition(database))
-        node.name = short_name
+        node_name_map[long_name] = short_name
+
+    if node_name_map:
+        _rename_nodes(database, node_name_map)
 
 
 def make_message_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:

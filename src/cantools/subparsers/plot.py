@@ -711,7 +711,8 @@ class Signals:
                 plt_func = getattr(splot, sgo.plt_func)
                 if self.global_subplot_args.show_units and self.subplot_args[(sgo.subplot, sgo.axis)].show_units:
                     unit = self.get_signal_unit(signal_name)
-                    signal_name = f"{signal_name} [{unit}]"
+                    if unit:
+                        signal_name = f"{signal_name} [{unit}]"
                 color = self.subplot_args[(sgo.subplot, sgo.axis)].color
                 no_color = self.contains_no_color(sgo.fmt)
                 if any(isinstance(v, str) for v in y) and None in y:

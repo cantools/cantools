@@ -5929,6 +5929,102 @@ SG_MUL_VAL_ 100 B Inner 3-3;
             self.assertEqual(str(cm.exception),
                              'The signal S does not fit in message M.')
 
+    def test_strict_unaligned_signal_layouts(self):
+        # Little endian signals spanning bytes occupy byte-swapped bit
+        # offsets; together they fill the two-byte message exactly.
+        signals = [
+            cantools.database.Signal('S0', 0, 4, 'little_endian'),
+            cantools.database.Signal('S1', 4, 8, 'little_endian'),
+            cantools.database.Signal('S2', 12, 4, 'little_endian')
+        ]
+        message = cantools.database.Message(1, 'M', 2, signals, strict=True)
+        self.assertEqual([signal.name for signal in message.signals],
+                         ['S0', 'S1', 'S2'])
+
+        # Big endian signals starting at bit 7 and bit 13 fill the two-byte
+        # message without overlap.
+        signals = [
+            cantools.database.Signal('S0', 7, 10, 'big_endian'),
+            cantools.database.Signal('S1', 13, 6, 'big_endian')
+        ]
+        message = cantools.database.Message(1, 'M', 2, signals, strict=True)
+        self.assertEqual([signal.name for signal in message.signals],
+                         ['S0', 'S1'])
+
+        # Overlap errors must name the first conflict in message bit order.
+        overlap_cases = [
+            (
+                [
+                    cantools.database.Signal('S0', 4, 4, 'little_endian'),
+                    cantools.database.Signal('S1', 8, 4, 'little_endian'),
+                    cantools.database.Signal('S2', 4, 8, 'little_endian')
+                ],
+                'The signals S2 and S0 are overlapping in message M.'
+            ),
+            (
+                [
+                    cantools.database.Signal('S0', 8, 4, 'little_endian'),
+                    cantools.database.Signal('S1', 4, 8, 'little_endian')
+                ],
+                'The signals S0 and S1 are overlapping in message M.'
+            ),
+            (
+                [
+                    cantools.database.Signal('S0', 7, 10, 'big_endian'),
+                    cantools.database.Signal('S1', 0, 2, 'big_endian')
+                ],
+                'The signals S1 and S0 are overlapping in message M.'
+            )
+        ]
+
+        for signals, expected in overlap_cases:
+            with self.subTest(expected=expected):
+                with self.assertRaises(cantools.database.Error) as cm:
+                    cantools.database.Message(1, 'M', 2, signals, strict=True)
+
+                self.assertEqual(str(cm.exception), expected)
+
+        # Signals that exceed the message length must still be rejected.
+        fit_errors = [
+            cantools.database.Signal('S', 8, 9, 'little_endian'),
+            cantools.database.Signal('S', 15, 9, 'big_endian')
+        ]
+
+        for signal in fit_errors:
+            with self.subTest(signal=signal):
+                with self.assertRaises(cantools.database.Error) as cm:
+                    cantools.database.Message(1, 'M', 2, [signal], strict=True)
+
+                self.assertEqual(
+                    str(cm.exception),
+                    'The signal S does not fit in message M.')
+
+    def test_strict_unaligned_multiplexed_layout(self):
+        signals = [
+            cantools.database.Signal('Mux', 4, 4, 'little_endian',
+                                     is_multiplexer=True),
+            cantools.database.Signal('Child0', 0, 4, 'little_endian',
+                                     multiplexer_ids=[0],
+                                     multiplexer_signal='Mux'),
+            cantools.database.Signal('Child1', 0, 4, 'little_endian',
+                                     multiplexer_ids=[1],
+                                     multiplexer_signal='Mux'),
+            cantools.database.Signal('Other', 12, 4, 'little_endian')
+        ]
+        message = cantools.database.Message(1, 'M', 2, signals, strict=True)
+        self.assertTrue(message.is_multiplexed())
+        self.assertEqual({signal.name for signal in message.signals},
+                         {'Mux', 'Child0', 'Child1', 'Other'})
+
+        # A regular signal overlapping a multiplexed child must still fail.
+        signals[-1] = cantools.database.Signal('Other', 0, 4, 'little_endian')
+        with self.assertRaises(cantools.database.Error) as cm:
+            cantools.database.Message(1, 'M', 2, signals, strict=True)
+
+        self.assertEqual(
+            str(cm.exception),
+            'The signals Child0 and Other are overlapping in message M.')
+
     def test_strict_multiplexer(self):
         # Signals not overlapping.
         signals = [

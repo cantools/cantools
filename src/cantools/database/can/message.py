@@ -1349,38 +1349,62 @@ class Message:
         return bool(self._codecs['multiplexers'])
 
     def _check_signal(self, message_bits: MutableSequence[str | None], signal: Signal) -> None:
-        signal_bits: list[str | None] = cast('list[str | None]', signal.length * [signal.name])
+        # Compute the message bit range occupied by the signal, validate that
+        # it fits, then check for overlaps and mark the affected bits.
+        name = signal.name
+        message_name = self.name
+        length = signal.length
+        message_bit_length = len(message_bits)
 
         if signal.byte_order == 'big_endian':
-            padding = cast('list[str | None]', start_bit(signal) * [None])
-            signal_bits = padding + signal_bits
+            # Convert the big endian start bit to a message bit offset.
+            start = max(start_bit(signal), 0)
         else:
-            signal_bits = signal_bits + cast('list[str | None]', signal.start * [None])
+            # Little endian starts are already message bit offsets.
+            start = max(signal.start, 0)
 
-            if len(signal_bits) < len(message_bits):
-                padding = cast('list[str | None]', (len(message_bits) - len(signal_bits)) * [None])
-                reversed_signal_bits = padding + signal_bits
-            else:
-                reversed_signal_bits = signal_bits
+        end = start + max(length, 0)
 
-            signal_bits = []
+        if end > message_bit_length:
+            raise Error(f'The signal {name} does not fit in message {message_name}.')
 
-            for i in range(0, len(reversed_signal_bits), 8):
-                signal_bits = reversed_signal_bits[i:i + 8] + signal_bits
+        if length <= 0:
+            return
 
-        # Check that the signal fits in the message.
-        if len(signal_bits) > len(message_bits):
-            raise Error(f'The signal {signal.name} does not fit in message {self.name}.')
+        # Collect the occupied message bit spans. A big endian signal is a
+        # single contiguous span; a little endian signal may produce one span
+        # per byte because bit order is reversed within each byte.
+        if signal.byte_order == 'big_endian':
+            spans: list[tuple[int, int]] = [(start, end)]
+        else:
+            spans = []
+            first_byte = start // 8
+            last_byte = (end - 1) // 8
 
-        # Check that the signal does not overlap with other
-        # signals.
-        for offset, signal_bit in enumerate(signal_bits):
-            if signal_bit is not None:
-                if message_bits[offset] is not None:
+            for byte in range(first_byte, last_byte + 1):
+                low = start % 8 if byte == first_byte else 0
+                high = (end - 1) % 8 if byte == last_byte else 7
+                spans.append((byte * 8 + 7 - high, byte * 8 + 8 - low))
+
+        # Check each span in ascending message bit order, then mark it.
+        for low, high in spans:
+            if high - low == 1:
+                other = message_bits[low]
+                if other is not None:
                     raise Error(
-                        f'The signals {signal.name} and {message_bits[offset]} are overlapping in message {self.name}.')
+                        f'The signals {name} and {other} are overlapping in message {message_name}.')
 
-                message_bits[offset] = signal.name
+                message_bits[low] = name
+                continue
+
+            if message_bits[low:high].count(None) != high - low:
+                for offset in range(low, high):
+                    other = message_bits[offset]
+                    if other is not None:
+                        raise Error(
+                            f'The signals {name} and {other} are overlapping in message {message_name}.')
+
+            message_bits[low:high] = [name] * (high - low)
 
     def _check_mux(self, message_bits: MutableSequence[str | None], mux: dict[str, dict[int, Sequence[str]]]) -> None:
         signal_name, children = next(iter(mux.items()))

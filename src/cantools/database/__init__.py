@@ -182,7 +182,7 @@ def load_file(filename: StringPathLike,
                     prune_choices,
                     strict,
                     sort_signals,
-                    filename,
+                    os.path.realpath(filename),
                     os.path.getmtime(filename),
                     # Earlier cached messages lack explicit receivers.
                     'message-receivers',

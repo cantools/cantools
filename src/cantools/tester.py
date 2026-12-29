@@ -257,10 +257,9 @@ class Message(UserDict):
                 self._input_list.append(message)
 
             if timeout is not None:
-                remaining_time = end_time - time.time()
-
-                if remaining_time <= 0:
-                    return
+                # Messages which are already in the queue were received in
+                # time, so look at all of them even after the deadline.
+                remaining_time = max(0, end_time - time.time())
 
     def _filter_expected_message(self, message, signals):
         if message.name == self.database.name and all(
@@ -542,7 +541,8 @@ class Tester:
                timeout=None,
                discard_other_messages=True):
         """Expect given message `message_name` and signal values `signals`
-        within `timeout` seconds.
+        within `timeout` seconds. Messages which have already been
+        received are always checked, even if `timeout` is ``0``.
 
         Give `signals` as ``None`` to expect any signal values.
 

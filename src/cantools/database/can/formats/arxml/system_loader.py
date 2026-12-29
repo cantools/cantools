@@ -2075,9 +2075,7 @@ class SystemLoader:
         for tag in ('PHYS-CONSTRS', 'INTERNAL-CONSTRS'):
             for limits in self._get_arxml_children(rules, tag):
                 if tag == 'PHYS-CONSTRS' and info.unit is None:
-                    unit = self._get_text(limits, ['&UNIT', 'DISPLAY-NAME'])
-                    if unit != 'NoUnit':
-                        info.unit = unit
+                    info.unit = self._load_unit_name(self._get_child(limits, '&UNIT'))
                 if info.minimum is not None and info.maximum is not None:
                     continue
                 lower, upper = self._load_scale_limits(limits)

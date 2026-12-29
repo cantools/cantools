@@ -9553,13 +9553,35 @@ BO_ 287 Message01: 1 Vector__XXX
         xml = xml.replace('<CAN-ADDRESSING-MODE>STANDARD</CAN-ADDRESSING-MODE>',
                           '<CAN-ADDRESSING-MODE>MIXED</CAN-ADDRESSING-MODE>')
         db_std = cantools.database.load_string(xml, 'arxml')
-        self.assertFalse(db_std.messages[0].is_extended_frame)
+        mixed = db_std.messages[0]
+        self.assertFalse(mixed.is_extended_frame)
+        self.assertIs(db_std.get_message_by_frame_id(1520), mixed)
+        self.assertIs(db_std.get_message_by_frame_id(1520, force_extended_id=True), mixed)
+        values = {mixed.signals[0].name: 1}
+        data = db_std.encode_message(1520, values)
+        self.assertEqual(db_std.decode_message(1520, data, force_extended_id=True), values)
 
         db_ext = cantools.database.load_string(
             xml.replace('<IDENTIFIER>1520</IDENTIFIER>', '<IDENTIFIER>4096</IDENTIFIER>'),
             'arxml',
         )
         self.assertTrue(db_ext.messages[0].is_extended_frame)
+        self.assertIs(db_ext.get_message_by_frame_id(4096), db_ext.messages[0])
+        masked = cantools.database.Database(messages=db_ext.messages, frame_id_mask=0x7ff)
+        with self.assertRaises(KeyError):
+            masked.get_message_by_frame_id(0)
+
+    def test_arxml_mixed_addressing_prefers_explicit_format(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        mixed = arxml.load_string(xml.replace('>STANDARD<', '>MIXED<')).messages[0]
+        for extended, mixed_first in product((False, True), repeat=2):
+            with self.subTest(extended=extended, mixed_first=mixed_first):
+                explicit = Message(mixed.frame_id, 'Explicit', 8, [], is_extended_frame=extended)
+                messages = [mixed, explicit] if mixed_first else [explicit, mixed]
+                db = cantools.database.Database(messages=messages, frame_id_mask=0x7ff)
+                self.assertIs(db.get_message_by_frame_id(mixed.frame_id, extended), explicit)
+                self.assertIs(db.get_message_by_frame_id(mixed.frame_id, not extended), mixed)
+                self.assertIs(db.get_message_by_name(mixed.name), mixed)
 
     def test_arxml_can_frame_rx_behavior_any_no_warning(self):
         xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')

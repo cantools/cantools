@@ -28,6 +28,11 @@ def is_pdu_format_1(pdu_format):
     return (pdu_format < 240)
 
 
+def _check_range(name, value, maximum):
+    if not 0 <= value <= maximum:
+        raise Error(f'Expected {name} 0..{maximum}, but got {value}.')
+
+
 def frame_id_pack(priority,
                   reserved,
                   data_page,
@@ -38,31 +43,19 @@ def frame_id_pack(priority,
 
     """
 
-    try:
-        packed = bitstruct.pack('u3u1u1u8u8u8',
-                                priority,
-                                reserved,
-                                data_page,
-                                pdu_format,
-                                pdu_specific,
-                                source_address)
-    except bitstruct.Error:
-        if priority > 7:
-            raise Error(f'Expected priority 0..7, but got {priority}.') from None
-        elif reserved > 1:
-            raise Error(f'Expected reserved 0..1, but got {reserved}.') from None
-        elif data_page > 1:
-            raise Error(f'Expected data page 0..1, but got {data_page}.') from None
-        elif pdu_format > 255:
-            raise Error(f'Expected PDU format 0..255, but got {pdu_format}.') from None
-        elif pdu_specific > 255:
-            raise Error(f'Expected PDU specific 0..255, but got {pdu_specific}.') from None
-        elif source_address > 255:
-            raise Error(f'Expected source address 0..255, but got {source_address}.') from None
-        else:
-            raise Error('Internal error.') from None
+    _check_range('priority', priority, 7)
+    _check_range('reserved', reserved, 1)
+    _check_range('data page', data_page, 1)
+    _check_range('PDU format', pdu_format, 255)
+    _check_range('PDU specific', pdu_specific, 255)
+    _check_range('source address', source_address, 255)
 
-    return bitstruct.unpack('u29', packed)[0]
+    return ((priority << 26)
+            | (reserved << 25)
+            | (data_page << 24)
+            | (pdu_format << 16)
+            | (pdu_specific << 8)
+            | source_address)
 
 
 def frame_id_unpack(frame_id):
@@ -85,29 +78,19 @@ def pgn_pack(reserved, data_page, pdu_format, pdu_specific=0):
 
     """
 
+    _check_range('reserved', reserved, 1)
+    _check_range('data page', data_page, 1)
+    _check_range('PDU format', pdu_format, 255)
+    _check_range('PDU specific', pdu_specific, 255)
+
     if pdu_format < 240 and pdu_specific != 0:
         raise Error(
             f'Expected PDU specific 0 when PDU format is 0..239, but got {pdu_specific}.')
 
-    try:
-        packed = bitstruct.pack('u1u1u8u8',
-                                reserved,
-                                data_page,
-                                pdu_format,
-                                pdu_specific)
-    except bitstruct.Error:
-        if reserved > 1:
-            raise Error(f'Expected reserved 0..1, but got {reserved}.') from None
-        elif data_page > 1:
-            raise Error(f'Expected data page 0..1, but got {data_page}.') from None
-        elif pdu_format > 255:
-            raise Error(f'Expected PDU format 0..255, but got {pdu_format}.') from None
-        elif pdu_specific > 255:
-            raise Error(f'Expected PDU specific 0..255, but got {pdu_specific}.') from None
-        else:
-            raise Error('Internal error.') from None
-
-    return bitstruct.unpack('u18', packed)[0]
+    return ((reserved << 17)
+            | (data_page << 16)
+            | (pdu_format << 8)
+            | pdu_specific)
 
 
 def pgn_unpack(pgn):

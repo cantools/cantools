@@ -8921,6 +8921,72 @@ BO_ 287 Message01: 1 Vector__XXX
             cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time
         )
 
+    def test_arxml_network_representation_scale_linear(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        ref = '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>'
+        xml = xml.replace(ref, '').replace('</BASE-TYPE-REF>', '</BASE-TYPE-REF>' + ref)
+        xml = xml.replace('<BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>', '')
+        xml = xml.replace(
+            '<COMPU-INTERNAL-TO-PHYS>\n            <COMPU-SCALES/>\n          </COMPU-INTERNAL-TO-PHYS>',
+            '<CATEGORY>SCALE_LINEAR</CATEGORY>'
+            '<UNIT-REF DEST="UNIT">/Semantics/U_MY_SIGNAL</UNIT-REF>'
+            '<COMPU-INTERNAL-TO-PHYS><COMPU-SCALES><COMPU-SCALE>'
+            '<COMPU-RATIONAL-COEFFS>'
+            '<COMPU-NUMERATOR><V>10</V><V>2</V></COMPU-NUMERATOR>'
+            '<COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>'
+            '</COMPU-RATIONAL-COEFFS>'
+            '</COMPU-SCALE></COMPU-SCALES></COMPU-INTERNAL-TO-PHYS>',
+        )
+        xml = xml.replace(
+            '</COMPU-METHOD>',
+            '</COMPU-METHOD>'
+            '<UNIT><SHORT-NAME>U_MY_SIGNAL</SHORT-NAME>'
+            '<LONG-NAME><L-4 L="EN">rpm</L-4></LONG-NAME></UNIT>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        sig = db.messages[0].signals[0]
+        self.assertEqual(sig.scale, 2.0)
+        self.assertEqual(sig.offset, 10.0)
+        self.assertEqual(sig.unit, 'rpm')
+        self.assertFalse(sig.is_signed)
+        self.assertFalse(sig.is_float)
+
+    def test_arxml_compu_method_rat_func_and_identical(self):
+        base_xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        placeholder = '<COMPU-INTERNAL-TO-PHYS>\n            <COMPU-SCALES/>\n          </COMPU-INTERNAL-TO-PHYS>'
+
+        # Linear RAT_FUNC with trailing-zero denominator [2, 0]
+        xml_linear = base_xml.replace(
+            placeholder,
+            '<CATEGORY>RAT_FUNC</CATEGORY>'
+            '<COMPU-INTERNAL-TO-PHYS><COMPU-SCALES><COMPU-SCALE>'
+            '<COMPU-RATIONAL-COEFFS>'
+            '<COMPU-NUMERATOR><V>10</V><V>4</V><V>0</V></COMPU-NUMERATOR>'
+            '<COMPU-DENOMINATOR><V>2</V><V>0</V></COMPU-DENOMINATOR>'
+            '</COMPU-RATIONAL-COEFFS>'
+            '</COMPU-SCALE></COMPU-SCALES></COMPU-INTERNAL-TO-PHYS>',
+        )
+        sig = cantools.database.load_string(xml_linear, 'arxml').messages[0].signals[0]
+        self.assertEqual(sig.scale, 2.0)
+        self.assertEqual(sig.offset, 5.0)
+
+        piecewise = xml_linear.replace('</COMPU-SCALES>', '<COMPU-SCALE/></COMPU-SCALES>')
+        for variant in (
+            xml_linear.replace('<V>2</V><V>0</V>', '<V>0</V><V>2</V>'),
+            xml_linear.replace('<V>4</V><V>0</V>', '<V>4</V><V>1</V>'),
+            piecewise,
+            piecewise.replace('RAT_FUNC', 'SCALE_LINEAR'),
+        ):
+            with self.subTest(xml=variant), self.assertLogs('cantools.database.can.formats.arxml', 'WARNING'):
+                sig = arxml.load_string(variant).messages[0].signals[0]
+                self.assertEqual((sig.scale, sig.offset), (1, 0))
+
+        # IDENTICAL category
+        xml_ident = base_xml.replace(placeholder, '<CATEGORY>IDENTICAL</CATEGORY>')
+        sig_id = cantools.database.load_string(xml_ident, 'arxml').messages[0].signals[0]
+        self.assertEqual(sig_id.scale, 1)
+        self.assertEqual(sig_id.offset, 0)
+
     def test_arxml_multiplexed_without_repeated_selector(self):
         root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
         selector = "{*}I-SIGNAL-TO-I-PDU-MAPPING[{*}SHORT-NAME='multiplexed_message_selector']"

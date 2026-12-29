@@ -1925,26 +1925,29 @@ class SystemLoader:
         return NamedSignalValue(lower, vt.text, self._load_comments(scale))
 
     def _load_linear_scale(
-        self, compu_scale: ElementTree.Element
-    ) -> tuple[float | None, float | None, float, float]:
-        # load the scaling factor an offset
+        self, compu_scale: ElementTree.Element, info: _SystemSignalInfo, category: str
+    ) -> None:
         compu_rational_coeffs = \
             self._get_child(compu_scale, 'COMPU-RATIONAL-COEFFS')
 
         if compu_rational_coeffs is None:
+            if category == 'RAT_FUNC':
+                LOGGER.warning('Missing RAT_FUNC coefficients; using raw values.')
+                return
             factor = 1.0
             offset = 0.0
         else:
-            numerators = self._load_coefficients(compu_rational_coeffs,
-                                                 'COMPU-NUMERATOR')
+            numerators = self._load_coefficients(compu_rational_coeffs, 'COMPU-NUMERATOR', 2)
+            denominators = self._load_coefficients(compu_rational_coeffs, 'COMPU-DENOMINATOR', 1)
+
+            if category == 'RAT_FUNC' and (len(numerators) != 2 or len(denominators) != 1):
+                LOGGER.warning('Non-linear RAT_FUNC conversion is not supported; using raw values.')
+                return
 
             if len(numerators) != 2:
                 raise ParseError(
                     f'Expected 2 numerator values for linear scaling, but '
                     f'got {len(numerators)}.')
-
-            denominators = self._load_coefficients(compu_rational_coeffs,
-                                                   'COMPU-DENOMINATOR')
 
             if len(denominators) != 1:
                 raise ParseError(
@@ -1978,8 +1981,9 @@ class SystemLoader:
                            f'factors. Expect spurious '
                            f'results!')
 
-        minimum, maximum = self._scale_limits(lower_limit, upper_limit, factor, offset)
-        return minimum, maximum, factor, offset
+        info.minimum, info.maximum = self._scale_limits(lower_limit, upper_limit, factor, offset)
+        info.factor = factor
+        info.offset = offset
 
     @staticmethod
     def _scale_limits(
@@ -1991,14 +1995,18 @@ class SystemLoader:
                 None if upper is None else upper * factor + offset)
 
     def _load_coefficients(
-        self, compu_rational_coeffs: ElementTree.Element, location: str
+        self, compu_rational_coeffs: ElementTree.Element, location: str, expected: int
     ) -> list[int | float]:
         # some tools write an empty element for a coefficient without a value
-        return [
+        coeffs = [
             parse_number_string(v.text, True)
             for v in self._get_arxml_children(compu_rational_coeffs, [location, '*V'])
             if v.text and v.text.strip()
         ]
+        # Higher powers with zero coefficients do not change the polynomial.
+        while len(coeffs) > expected and coeffs[-1] == 0:
+            coeffs.pop()
+        return coeffs
 
     def _load_scale_limits(
         self, compu_scale: ElementTree.Element
@@ -2046,13 +2054,15 @@ class SystemLoader:
     def _load_compu_method(self, compu_method: ElementTree.Element, info: _SystemSignalInfo) -> None:
         # Some tools omit the category. The mixed one covers both kinds of scales.
         category = self._get_text(compu_method, 'CATEGORY') or 'SCALE_LINEAR_AND_TEXTTABLE'
-        if category not in ('LINEAR', 'TEXTTABLE', 'SCALE_LINEAR_AND_TEXTTABLE'):
+        if category == 'IDENTICAL':
+            return
+        mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
+        if mixed or category == 'TEXTTABLE':
+            info.choices = OrderedDict()
+        elif category not in ('LINEAR', 'SCALE_LINEAR', 'RAT_FUNC'):
             LOGGER.debug('Compu method category %s is not yet implemented.', category)
             return
 
-        mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
-        if category != 'LINEAR':
-            info.choices = OrderedDict()
         linear_scale = None
         for scale in self._get_arxml_children(
             compu_method, ['COMPU-INTERNAL-TO-PHYS', 'COMPU-SCALES', '*COMPU-SCALE']
@@ -2067,11 +2077,14 @@ class SystemLoader:
                     continue
 
             if linear_scale is not None:
+                if category in ('SCALE_LINEAR', 'RAT_FUNC'):
+                    LOGGER.warning('Piecewise %s conversion is not supported; using raw values.', category)
+                    return
                 raise ParseError(f'Multiple linear scales are not supported for {category}.')
             linear_scale = scale
 
         if linear_scale is not None:
-            info.minimum, info.maximum, info.factor, info.offset = self._load_linear_scale(linear_scale)
+            self._load_linear_scale(linear_scale, info, category)
         if mixed and not info.choices:
             info.choices = None
 

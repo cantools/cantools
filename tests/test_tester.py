@@ -7,7 +7,7 @@ import can
 from parameterized import parameterized
 
 import cantools
-from cantools.database.can import Message, Signal
+from cantools.database.can import Bus, Database, Message, Signal
 from cantools.database.conversion import BaseConversion
 
 
@@ -485,6 +485,33 @@ class UndecodableFrameTest(unittest.TestCase):
 
         self.assertEqual(tester.expect('Message1', timeout=2),
                          {'Signal1': 0, 'Signal2': 1})
+
+
+class SharedFrameIdTest(unittest.TestCase):
+
+    def test_frame_id_used_on_another_bus(self):
+        """A message of another bus with the same frame id does not hide the
+        one of the tested bus.
+
+        """
+
+        database = Database(
+            messages=[
+                Message(frame_id=1, name='Wanted', length=1, bus_name='Bus1',
+                        signals=[Signal('Signal1', 0, 8)]),
+                Message(frame_id=1, name='Other', length=1, bus_name='Bus2',
+                        signals=[Signal('Signal2', 0, 8)])
+            ],
+            buses=[Bus('Bus1'), Bus('Bus2')])
+        can_bus = CanBus()
+        tester = cantools.tester.Tester(None, database, can_bus, 'Bus1')
+
+        can_bus.input_message(can.Message(arbitration_id=1,
+                                          is_extended_id=False,
+                                          data=b'\x05'))
+
+        self.assertEqual(tester.expect('Wanted', timeout=2), {'Signal1': 5})
+        tester.stop()
 
 
 class InitialValuesTest(unittest.TestCase):

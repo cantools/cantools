@@ -1,3 +1,4 @@
+import codecs
 import functools
 import io
 import os
@@ -24,6 +25,7 @@ import cantools
 import cantools.database
 from cantools.database.can.c_source import generate
 from cantools.subparsers.__utils__ import format_container_message
+from cantools.subparsers.dump import _dump_can_message
 
 
 def with_fake_screen_width(screen_width):
@@ -467,6 +469,73 @@ IO_DEBUG(
                     output = raw.getvalue().decode(encoding)
                     self.assertIn(f'Gap: 16 {unit}', output)
                     self.assertIn('Speed: 32 km/h', output)
+
+    def test_decode_stdout_error_handlers(self):
+        """Undecodable bytes of the input are printed unchanged and
+        characters which the output encoding lacks are escaped, unless
+        the user has chosen another error handler.
+
+        """
+        dbc = (
+            'VERSION ""\n\nNS_ :\n\nBS_:\n\nBU_: N\n\n'
+            'BO_ 1 M: 8 N\n'
+            ' SG_ Gap : 0|16@1+ (1,0) [0|0] "µm" N\n')
+        frame = b'  vcan0  001   [8]  10 00 00 00 00 00 00 00'
+
+        # Python uses "surrogateescape" on Windows, in UTF-8 mode and in
+        # the C and POSIX locales.
+        datas = [
+            ('cp932', 'surrogateescape', b'\x81', b'\\xb5m'),
+            ('cp1252', 'surrogateescape', b'\x81', b'\xb5m'),
+            ('ascii', 'surrogateescape', b'\x81', b'\\xb5m'),
+            ('utf-8', 'surrogateescape', b'\x81', b'\xc2\xb5m'),
+            ('ascii', 'strict', b'\\udc81', b'\\xb5m'),
+            ('ascii', 'replace', b'?', b'?m'),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            infile = Path(tmpdir) / 'unit.dbc'
+            infile.write_text(dbc, encoding='utf-8')
+            argv = ['cantools', 'decode', '-e', 'utf-8', '-s', str(infile)]
+
+            for encoding, errors, comment, unit in datas:
+                with self.subTest(encoding=encoding, errors=errors):
+                    raw = io.BytesIO()
+                    stdin = io.TextIOWrapper(
+                        io.BytesIO(b'# \x81\n' + frame + b'\n'),
+                        encoding=encoding, errors='surrogateescape')
+                    stdout = io.TextIOWrapper(
+                        raw, encoding=encoding, errors=errors)
+
+                    with patch('sys.stdin', stdin), \
+                         patch('sys.stdout', stdout), \
+                         patch('sys.argv', argv):
+                        cantools._main()
+
+                    stdout.flush()
+                    self.assertEqual(
+                        raw.getvalue().splitlines(),
+                        [b'# ' + comment,
+                         frame + b' :: M(Gap: 16 ' + unit + b')'])
+
+    def test_escape_unencodable(self):
+        """Undecodable bytes and characters which the output encoding
+        lacks can be next to each other.
+
+        """
+        codecs.register_error('cantools.test',
+                              cantools._escape_unencodable)
+
+        datas = [
+            ('\udc80µ', b'\x80\\xb5'),
+            ('µ\udcff', b'\\xb5\xff'),
+            ('a\udc81\udc82µ€\udc83b', b'a\x81\x82\\xb5\\u20ac\x83b'),
+        ]
+
+        for text, expected in datas:
+            with self.subTest(text=ascii(text)):
+                self.assertEqual(text.encode('ascii', 'cantools.test'),
+                                 expected)
 
     def test_single_line_decode(self):
         argv = [
@@ -984,6 +1053,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1054,6 +1124,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1131,6 +1202,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1207,6 +1279,16 @@ BATTERY_VT(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_dump_preserves_senders(self):
+        message = cantools.database.Message(42, 'Diag', 8, [])
+        with patch('sys.stdout', StringIO()) as stdout:
+            _dump_can_message(message)
+            self.assertEqual(message.senders, [])
+            message.senders.extend(['Z', 'A'])
+            _dump_can_message(message)
+        self.assertIn('  Senders:        Z and A\n', stdout.getvalue())
+        self.assertEqual(message.senders, ['Z', 'A'])
+
     def test_dump_no_sender(self):
         argv = [
             'cantools',
@@ -1225,6 +1307,7 @@ BATTERY_VT(
   Length:         1 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1269,6 +1352,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node0
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1351,6 +1435,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node1
+  Receivers:      Node2
   Layout:
 
                           Bit
@@ -1393,6 +1478,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node2
+  Receivers:      Node1
   Layout:
 
                           Bit
@@ -1575,6 +1661,49 @@ BATTERY_VT(
                     self.assertIn(f'{raw_type} {name}_encode({physical_type} value);', header)
                     self.assertIn(f'{physical_type} {name}_decode({raw_type} value);', header)
                     self.assertIn(f'{name}_is_in_phys_range({physical_type} value);', header)
+
+    def test_generate_c_source_receiver_fallback(self):
+        signals = [
+            cantools.database.Signal('Data', 0, 8),
+            cantools.database.Signal('Other', 8, 8, receivers=['OtherNode']),
+        ]
+        message = cantools.database.Message(42, 'Diag', 2, signals, receivers=['RX'])
+        database = cantools.database.Database(messages=[message])
+        header, source, _, _ = generate(
+            database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name='RX')
+        self.assertIn('dst_p->data =', source)
+        self.assertNotIn('dst_p->other =', source)
+        for code in (header, source):
+            self.assertIn('bus_diag_data_decode(', code)
+            self.assertNotIn('bus_diag_other_decode(', code)
+
+    def test_generate_c_source_message_receiver_mux(self):
+        for receivers in (['Other'], []):
+            with self.subTest(receivers=receivers):
+                signals = [
+                    cantools.database.Signal('Mux', 0, 8, is_multiplexer=True, receivers=['Other']),
+                    cantools.database.Signal('Data', 8, 8, multiplexer_signal='Mux',
+                                             multiplexer_ids=[1], receivers=receivers),
+                ]
+                message = cantools.database.Message(42, 'Diag', 2, signals, receivers=['RX'])
+                database = cantools.database.Database(messages=[message])
+                _, source, _, _ = generate(
+                    database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name='RX')
+                self.assertIn('bus_diag_unpack(', source)
+                self.assertEqual('dst_p->mux =' in source, not receivers)
+                self.assertEqual('dst_p->data =' in source, not receivers)
+
+    def test_generate_c_source_message_receiver(self):
+        message = cantools.database.Message(42, 'Diag', 8, [], receivers=['RX'])
+        database = cantools.database.Database(messages=[message])
+        for node in ('RX', 'Other'):
+            with self.subTest(node=node):
+                header, source, _, _ = generate(
+                    database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name=node)
+                self.assertEqual('BUS_DIAG_FRAME_ID' in header, node == 'RX')
+                for code in (header, source):
+                    self.assertEqual('bus_diag_unpack(' in code, node == 'RX')
+                    self.assertNotIn('bus_diag_pack(', code)
 
     def test_generate_c_source_comment_delimiters(self):
         database = cantools.database.load_file('tests/files/dbc/motohawk.dbc')

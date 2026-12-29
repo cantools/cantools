@@ -122,7 +122,7 @@ class SymParser60(Parser):
 
         token_specs = [
             ('SKIP',               r'[ \r\n\t]+'),
-            ('COMMENT',            r'//.*?\n'),
+            ('COMMENT',            r'//.*?(?:\n|\Z)'),
             ('HEXNUMBER',          r'-?\d+\.?[0-9A-F]*([eE][+-]?\d+)?(h)'),
             ('NUMBER',             r'-?\d+(\.\d+)?([eE][+-]?\d+)?'),
             ('STRING',             re_string),
@@ -868,7 +868,9 @@ def _get_enum_name(signal: Signal) -> str:
     store enum names, unlike the SYM file
     """
     # Enum names are unquoted identifiers, unlike signal names.
-    name = _get_signal_name(signal).replace(' ', '_').replace('/', '_').replace('"', '_')
+    name = re.sub(r'[^0-9A-Za-z_]', '_', _get_signal_name(signal))
+    if name[:1].isdecimal():
+        name = '_' + name
     return name[:MAX_SIGNAL_NAME_LENGTH - 1] + 'E'
 
 class _SymSignals:

@@ -292,6 +292,7 @@ def _collect_node_names(database: InternalDatabase) -> list[str]:
 
     for message in database.messages:
         names.extend(message.senders)
+        names.extend(sorted(message.message_receivers))
         for signal in message.signals:
             names.extend(signal.receivers)
 
@@ -323,6 +324,12 @@ def _remove_special_chars_nodes(database: InternalDatabase) -> None:
     # Mutate sender/receiver lists in place to preserve caller list aliases.
     for message in database.messages:
         message.senders[:] = [node_name_map[sender] for sender in message.senders]
+        if message.message_receivers:
+            mapped_receivers = {
+                node_name_map[receiver] for receiver in message.message_receivers
+            }
+            message.message_receivers.clear()
+            message.message_receivers.update(mapped_receivers)
         for signal in message.signals:
             signal.receivers[:] = [
                 node_name_map[receiver] for receiver in signal.receivers
@@ -431,7 +438,8 @@ def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
 
 
 def make_node_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:
-    converter = LongNamesConverter([node.name for node in database.nodes])
+    # Undeclared receivers can already occupy a declared node's short name.
+    converter = LongNamesConverter(_collect_node_names(database))
 
     for node in database.nodes:
         long_name = node.name
@@ -445,6 +453,10 @@ def make_node_names_unique(database: InternalDatabase, shorten_long_names: bool)
             for index, sender in enumerate(message.senders):
                 if sender == node.name:
                     message.senders[index] = short_name
+
+            if node.name in message.message_receivers:
+                message.message_receivers.remove(node.name)
+                message.message_receivers.add(short_name)
 
             for signal in message.signals:
                 for index, receiver in enumerate(signal.receivers):
@@ -536,8 +548,13 @@ def make_signal_names_unique(database: InternalDatabase, shorten_long_names: boo
 
         if shorten_long_names and message.signal_groups:
             for signal_group in message.signal_groups:
-                signal_group.signal_names = [converter.long_to_short[long_name]
-                                             for long_name in signal_group.signal_names]
+                # A group may name a signal the message does not have
+                # (any more). Drop it, as there is nothing to refer to.
+                signal_group.signal_names = [
+                    converter.long_to_short[long_name]
+                    for long_name in signal_group.signal_names
+                    if long_name in converter.long_to_short
+                ]
 
 
 def make_envvar_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:
@@ -641,9 +658,10 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
         else:
             return ''
 
-    def format_receivers(signal: Signal) -> str:
-        if signal.receivers:
-            return ' ' + ','.join(signal.receivers)
+    def format_receivers(message: Message, signal: Signal) -> str:
+        receivers = signal.receivers or sorted(message.message_receivers)
+        if receivers:
+            return ' ' + ','.join(receivers)
         else:
             return 'Vector__XXX'
 
@@ -672,7 +690,7 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
                 mux=format_mux(signal),
                 start=signal.start,
                 length=signal.length,
-                receivers=format_receivers(signal),
+                receivers=format_receivers(message, signal),
                 byte_order=(0 if signal.byte_order == 'big_endian' else 1),
                 sign=('-' if signal.is_signed else '+'),
                 scale=signal.scale,
@@ -1429,6 +1447,11 @@ def dump_string(database: InternalDatabase,
     # Make a deep copy of the database as names and attributes will be
     # modified for items with long names.
     database = deepcopy(database)
+
+    # Only names written to SG_ lines should participate in receiver renaming.
+    for message in database.messages:
+        if message.message_receivers and all(signal.receivers for signal in message.signals):
+            message.message_receivers.clear()
 
     if database.dbc is None:
         database.dbc = DbcSpecifics()

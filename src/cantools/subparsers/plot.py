@@ -88,14 +88,16 @@ if plt is not None:
 
 
 # Matches 'candump' output, i.e. "vcan0  1F0   [8]  00 00 00 00 00 00 1B C1",
-# with the ASCII column of 'candump -a' and the ERRORFRAME marker of 'candump -e'.
-RE_CANDUMP = re.compile(r"^\s*(?:\((?P<time>.*?)\))?\s*\S+\s+(?P<frameid>[0-9A-F]+)\s*\[\d+\]\s*(?:remote request|(?P<data>(?:[0-9A-F]{2}(?: *[0-9A-F]{2})*)?))\s*(?:'.*'\s*)?(?:ERRORFRAME)?(?:::.*)?$")
+# with the ASCII column of 'candump -a' and the ERRORFRAME marker of 'candump -e',
+# the "RX - - " of 'candump -x' and the raw DLC in braces of 'candump -8'.
+RE_CANDUMP = re.compile(r"^\s*(?:\((?P<time>.*?)\))?\s*\S+\s+(?:[RT]X [B-] [E-]\s+)?(?P<frameid>[0-9A-F]+)\s*(?:\[\d+\]|\{[0-9A-F]\})\s*(?:remote request|(?P<data>(?:[0-9A-F]{2}(?: *[0-9A-F]{2})*)?))\s*(?:'.*'\s*)?(?:ERRORFRAME)?(?:::.*)?$")
 # Matches 'cantools decode' output, i.e. ")", "   voltage: 0 V," or "   state: Enabled,".
 RE_DECODE = re.compile(r'\w+\(|\s+\w+:\s.*|\)')
 # Matches 'candump -l' (or -L) output, i.e. "(1594172461.968006) vcan0 1F0#0000000000001BC1",
 # CAN FD frames "(1594172461.968006) vcan0 1F0##00000000000001BC1" and remote frames "1F0#R",
+# the raw DLC suffix "_C" of eight data bytes or of a remote frame "R8",
 # with the " :: ..." that 'cantools decode' appends.
-RE_CANDUMP_LOG = re.compile(r'^\((?P<time>\d+\.\d+)\)\s+\S+\s+(?P<frameid>[\dA-F]+)#(?:#[\dA-F])?(?:R[0-8]?|(?P<data>(?:[\dA-Fa-f]{2})*))(\s+[RT])?(?:\s+::.*)?$')
+RE_CANDUMP_LOG = re.compile(r'^\((?P<time>\d+\.\d+)\)\s+\S+\s+(?P<frameid>[\dA-F]+)#(?:#[\dA-F])?(?:R[0-8]?|(?P<data>(?:[\dA-Fa-f]{2})*))(?:(?:(?<=#R8)|(?<=#[\dA-Fa-f]{16}))_[9A-Fa-f])?(\s+[RT])?(?:\s+::.*)?$')
 
 
 def _mo_unpack(mo):
@@ -785,7 +787,8 @@ class Signals:
             return True
         # if the user bothers to type out a complete signal name without wildcards
         # he/she probably means to plot this signal even if it has been plotted already
-        return '.' not in current_signal.reo.pattern
+        # (a wildcard is an unescaped dot in the pattern)
+        return '.' not in current_signal.reo.pattern.replace(self.SEP_SG, '')
 
     def get_signal_unit(self, signal_name):
         msg, signal = re.split(self.SEP_SG, signal_name)

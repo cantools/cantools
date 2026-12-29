@@ -36,6 +36,10 @@ DEFAULT_BUS_NAME = 'Bus'
 DEFAULT_BAUDRATE = 500000
 
 
+def _xml_token(value):
+    return value.strip(' \t\r\n')
+
+
 def _start_bit(offset, byte_order):
     if byte_order == 'big_endian':
         return (8 * (offset // 8) + (7 - (offset % 8)))
@@ -104,7 +108,7 @@ def _load_signal_element(signal, nodes):
         elif key == 'length':
             length = _parse_int_attribute(signal, key, value)
         elif key == 'endianess':
-            byte_order = f'{value}_endian'
+            byte_order = f'{_xml_token(value)}_endian'
         else:
             LOGGER.debug("Ignoring unsupported signal attribute '%s'.", key)
 
@@ -127,8 +131,9 @@ def _load_signal_element(signal, nodes):
             elif key == 'unit':
                 unit = _value
             elif key == 'type':
-                is_signed = (_value == 'signed')
-                is_float = (_value in ['single', 'double'])
+                value_type = _xml_token(_value)
+                is_signed = (value_type == 'signed')
+                is_float = (value_type in ['single', 'double'])
             else:
                 LOGGER.debug("Ignoring unsupported signal value attribute '%s'.",
                              key)
@@ -226,12 +231,12 @@ def _load_message_element(message, bus_name, nodes, strict, sort_signals):
         elif key == 'id':
             frame_id = _parse_int_attribute(message, key, value, base=0)
         elif key == 'format':
-            is_extended_frame = (value == 'extended')
+            is_extended_frame = (_xml_token(value) == 'extended')
         elif key == 'fd':
             # An xs:boolean: 'true' and '1' are true.
-            is_fd = value in ('true', '1')
+            is_fd = _xml_token(value) in ('true', '1')
         elif key == 'length':
-            length = value  # 'auto' needs additional processing after knowing all signals
+            length = _xml_token(value)  # 'auto' needs additional processing after knowing all signals
         elif key == 'interval':
             interval = _parse_int_attribute(message, key, value)
         else:
@@ -315,7 +320,7 @@ def _dump_notes(parent, comment):
     notes.text = comment
 
 
-def _dump_signal(signal, node_refs, signal_element):
+def _dump_signal(signal, node_refs, signal_element, fallback_receivers=()):
     signal_element.set('name', signal.name)
 
     offset = _start_bit(signal.start, signal.byte_order)
@@ -334,10 +339,11 @@ def _dump_signal(signal, node_refs, signal_element):
         _dump_notes(signal_element, signal.comment)
 
     # Receivers.
-    if signal.receivers:
+    receivers = signal.receivers or fallback_receivers
+    if receivers:
         consumer = SubElement(signal_element, 'Consumer')
 
-        for receiver in signal.receivers:
+        for receiver in receivers:
             SubElement(consumer,
                        'NodeRef',
                        id=str(node_refs[receiver]))
@@ -387,7 +393,8 @@ def _dump_signal(signal, node_refs, signal_element):
 def _dump_mux_group(multiplexer_id,
                     multiplexed_signals,
                     node_refs,
-                    parent):
+                    parent,
+                    fallback_receivers=()):
     mux_group = SubElement(parent,
                            'MuxGroup',
                            count=str(multiplexer_id))
@@ -395,9 +402,10 @@ def _dump_mux_group(multiplexer_id,
     for signal in multiplexed_signals:
         _dump_signal(signal,
                      node_refs,
-                     SubElement(mux_group, 'Signal'))
+                     SubElement(mux_group, 'Signal'),
+                     fallback_receivers)
 
-def _dump_mux_groups(multiplexer_name, signals, node_refs, parent):
+def _dump_mux_groups(multiplexer_name, signals, node_refs, parent, fallback_receivers=()):
     signals_per_count = defaultdict(list)
 
     for signal in signals:
@@ -411,7 +419,8 @@ def _dump_mux_groups(multiplexer_name, signals, node_refs, parent):
         _dump_mux_group(multiplexer_id,
                         multiplexed_signals,
                         node_refs,
-                        parent)
+                        parent,
+                        fallback_receivers)
 
 
 def _dump_message(message, bus, node_refs, sort_signals):
@@ -450,20 +459,24 @@ def _dump_message(message, bus, node_refs, sort_signals):
     else:
         signals = message.signals
 
+    fallback_receivers = sorted(message.message_receivers)
     for signal in signals:
         if signal.is_multiplexer:
             signal_element = SubElement(message_element, 'Multiplex')
             _dump_signal(signal,
                          node_refs,
-                         signal_element)
+                         signal_element,
+                         fallback_receivers)
             _dump_mux_groups(signal.name,
                              signals,
                              node_refs,
-                             signal_element)
+                             signal_element,
+                             fallback_receivers)
         elif signal.multiplexer_ids is None:
             _dump_signal(signal,
                          node_refs,
-                         SubElement(message_element, 'Signal'))
+                         SubElement(message_element, 'Signal'),
+                         fallback_receivers)
 
 
 def _dump_nodes(nodes, messages, node_refs, parent):
@@ -475,10 +488,11 @@ def _dump_nodes(nodes, messages, node_refs, parent):
     undeclared = []
 
     for message in messages:
+        fallback_receivers = sorted(message.message_receivers)
         for name in [*message.senders,
                      *(receiver
                        for signal in message.signals
-                       for receiver in signal.receivers)]:
+                       for receiver in (signal.receivers or fallback_receivers))]:
             if name not in declared and name not in undeclared:
                 undeclared.append(name)
 

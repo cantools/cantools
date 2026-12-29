@@ -141,10 +141,10 @@ class EcuExtractLoader:
             raise ParseError('No ComPduIdRef reference found.')
 
         if direction == 'SEND':
-            frame_id, length, is_extended_frame = self.load_message_tx(
+            frame_id, length, is_extended_frame, is_fd = self.load_message_tx(
                 com_pdu_id_ref)
         elif direction == 'RECEIVE':
-            frame_id, length, is_extended_frame = self.load_message_rx(
+            frame_id, length, is_extended_frame, is_fd = self.load_message_rx(
                 com_pdu_id_ref)
         else:
             raise NotImplementedError(
@@ -185,6 +185,7 @@ class EcuExtractLoader:
 
         return Message(frame_id=frame_id,
                        is_extended_frame=is_extended_frame,
+                       is_fd=is_fd,
                        name=name,
                        length=length,
                        senders=senders,
@@ -198,7 +199,7 @@ class EcuExtractLoader:
 
     def load_message_tx(
         self, com_pdu_id_ref: str
-    ) -> tuple[int | None, int | None, bool | None]:
+    ) -> tuple[int | None, int | None, bool | None, bool]:
         return self.load_message_rx_tx(com_pdu_id_ref,
                                        'CanIfTxPduCanId',
                                        'CanIfTxPduDlc',
@@ -206,7 +207,7 @@ class EcuExtractLoader:
 
     def load_message_rx(
         self, com_pdu_id_ref: str
-    ) -> tuple[int | None, int | None, bool | None]:
+    ) -> tuple[int | None, int | None, bool | None, bool]:
         return self.load_message_rx_tx(com_pdu_id_ref,
                                        'CanIfRxPduCanId',
                                        'CanIfRxPduDlc',
@@ -218,11 +219,12 @@ class EcuExtractLoader:
         parameter_can_id: str,
         parameter_dlc: str,
         parameter_can_id_type: str,
-    ) -> tuple[int | None, int | None, bool | None]:
+    ) -> tuple[int | None, int | None, bool | None, bool]:
         can_if_tx_pdu_cfg = self.find_can_if_rx_tx_pdu_cfg(com_pdu_id_ref)
         frame_id = None
         length = None
         is_extended_frame = None
+        is_fd = False
 
         if can_if_tx_pdu_cfg is not None:
             for parameter, value in self.iter_parameter_values(
@@ -232,9 +234,14 @@ class EcuExtractLoader:
                 elif parameter == parameter_dlc:
                     length = parse_int(value, f"parameter '{parameter}'")
                 elif parameter == parameter_can_id_type:
-                    is_extended_frame = (value == 'EXTENDED_CAN')
+                    is_extended_frame = value in (
+                        'EXTENDED_CAN',
+                        'EXTENDED_FD_CAN',
+                        'EXTENDED_NO_FD_CAN',
+                    )
+                    is_fd = value in ('STANDARD_FD_CAN', 'EXTENDED_FD_CAN')
 
-        return frame_id, length, is_extended_frame
+        return frame_id, length, is_extended_frame, is_fd
 
     def load_signal(self, xpath: str) -> Signal | None:
         ecuc_container_value = self.find_value(xpath)
@@ -281,7 +288,7 @@ class EcuExtractLoader:
                     byte_order = 'big_endian'
                     is_opaque = endianness == 'opaque'
             elif parameter == 'ComSignalType':
-                if value in ['SINT8', 'SINT16', 'SINT32']:
+                if value in ['SINT8', 'SINT16', 'SINT32', 'SINT64']:
                     is_signed = True
                 elif value in ['FLOAT32', 'FLOAT64']:
                     is_float = True

@@ -1800,57 +1800,25 @@ class SystemLoader:
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
     ) -> int | None:
-        """Load a signal's internal value which indicates that it is not valid
-
-        i.e., this returns the value which is transferred over the bus
-        before scaling and resolving the named choices. We currently
-        only support boolean and integer literals, any other value
-        specification will be ignored.
-        """
+        """Load the invalid value before scaling or resolving named choices."""
+        invalid_val = self._get_signal_property(
+            i_signal, system_signal, ['INVALID-VALUE'], prefer_network=True
+        )
+        if invalid_val is None:
+            return None
 
         if self.autosar_version_newer(4):
-            invalid_val = \
-                self._get_child(i_signal,
-                                [
-                                    'NETWORK-REPRESENTATION-PROPS',
-                                    'SW-DATA-DEF-PROPS-VARIANTS',
-                                    '*SW-DATA-DEF-PROPS-CONDITIONAL',
-                                    'INVALID-VALUE',
-                                    'NUMERICAL-VALUE-SPECIFICATION',
-                                    'VALUE',
-                                ])
+            val_text = self._resolve_value_specification(
+                invalid_val.find('*'),
+                context='signal invalid value',
+            )
+            return None if val_text is None else parse_number_string(val_text)
 
-            if invalid_val is None:
-                return None
-
-            return parse_number_string(invalid_val.text)
-
-        else:
-            if system_signal is None:
-                return None
-
-            invalid_val = self._get_signal_property(i_signal, system_signal, ['INVALID-VALUE'])
-
-            if invalid_val is None:
-                return None
-
-            literal = self._get_child(invalid_val,
-                                      [
-                                          'INTEGER-LITERAL',
-                                          'VALUE',
-                                      ])
-            if literal is not None:
-                return parse_number_string(literal.text)
-
-            literal = self._get_child(invalid_val,
-                                      [
-                                          'BOOLEAN-LITERAL',
-                                          'VALUE',
-                                      ])
-            if literal is not None and literal.text is not None:
-                return literal.text.lower().strip() == 'true'
-
-            return None
+        literal = self._get_child(invalid_val, ['INTEGER-LITERAL', 'VALUE'])
+        if literal is not None:
+            return parse_number_string(literal.text)
+        boolean = self._get_text(invalid_val, ['BOOLEAN-LITERAL', 'VALUE'])
+        return None if boolean is None else boolean.lower().strip() == 'true'
 
     def _load_arxml_init_value_string_helper(
         self, signal_elem: ElementTree.Element
@@ -1864,7 +1832,6 @@ class SystemLoader:
         is_ar4 = self.autosar_version_newer(4)
         if is_ar4:
             value_spec = signal_elem.find('ns:INIT-VALUE/*', self._xml_namespaces)
-            const_value_path = 'ns:VALUE-SPEC/*'
         else:
             ref = signal_elem.find('ns:INIT-VALUE-REF', self._xml_namespaces)
             if ref is None:
@@ -1872,12 +1839,24 @@ class SystemLoader:
             value_spec = self._follow_arxml_reference(
                 signal_elem, ref.text, ref.get('DEST'), ref.get('BASE')
             )
-            const_value_path = 'ns:VALUE/*'
 
-        visited = set()
+        return self._resolve_value_specification(
+            value_spec,
+            context='signal initial value',
+        )
+
+    def _resolve_value_specification(
+        self,
+        value_spec: ElementTree.Element | None,
+        *,
+        context: str,
+    ) -> str | None:
+        is_ar4 = self.autosar_version_newer(4)
+        const_value_path = 'ns:VALUE-SPEC/*' if is_ar4 else 'ns:VALUE/*'
+        visited: set[ElementTree.Element] = set()
         while value_spec is not None and value_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
             if value_spec in visited:
-                raise ParseError('Circular CONSTANT-REFERENCE in signal initial value.')
+                raise ParseError(f'Circular CONSTANT-REFERENCE in {context}.')
             visited.add(value_spec)
             constant = self._get_child(value_spec, '&CONSTANT')
             if constant is None:
@@ -1896,21 +1875,25 @@ class SystemLoader:
         system_signal: ElementTree.Element | None,
         compu_method: ElementTree.Element | None,
     ) -> str | None:
-        res = self._get_signal_property(i_signal, system_signal, ['&UNIT', 'DISPLAY-NAME'])
+        unit_elem = self._get_signal_property(i_signal, system_signal, ['&UNIT'])
 
-        if res is None and compu_method is not None:
-            # try to go via the compu_method
-            res = self._get_child(compu_method,
-                                  [
-                                      '&UNIT',
-                                      'DISPLAY-NAME'
-                                  ])
+        if unit_elem is None and compu_method is not None:
+            unit_elem = self._get_child(compu_method, '&UNIT')
 
-        ignorelist = ( 'NoUnit', )
+        return self._load_unit_name(unit_elem)
 
-        if res is None or res.text in ignorelist:
+    def _load_unit_name(self, unit: ElementTree.Element | None) -> str | None:
+        if unit is None:
             return None
-        return res.text
+
+        name = self._get_text(unit, 'DISPLAY-NAME')
+        if not name:
+            names = {
+                entry.get('L'): ''.join(entry.itertext()).strip()
+                for entry in self._get_arxml_children(unit, ['LONG-NAME', '*L-4'])
+            }
+            name = names.get('FOR-ALL') or names.get('EN') or next(filter(None, names.values()), None)
+        return None if name == 'NoUnit' else name
 
     def _load_choice(
         self,
@@ -2138,9 +2121,6 @@ class SystemLoader:
                 encoding_text = (encoding.text or '').strip()
                 # As in AUTOSAR 4, approximate 1C and SM as two's complement.
                 return encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754'
-            if is_ar4:
-                name = self._get_text(base_type, 'SHORT-NAME')
-                raise ParseError(f'BASE-TYPE-ENCODING in base type "{name}" does not exist.')
 
         if not is_ar4 and system_signal is not None:
             data_type = self._get_child(system_signal, '&DATA-TYPE')
@@ -2573,21 +2553,25 @@ class SystemLoader:
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
         location: list[str],
+        *,
+        prefer_network: bool = False,
     ) -> ElementTree.Element | None:
         """Get a data definition property of a signal.
 
         AUTOSAR 3 stores properties on the system signal's data type.
         In AUTOSAR 4 the property can be part of the physical representation of the
         system signal or of the network representation of the I-signal.
-        If both specify it, the physical representation is used.
+        If both specify it, the physical representation is used unless
+        prefer_network is True.
         """
         if not self.autosar_version_newer(4):
             if system_signal is None:
                 return None
             return self._get_child(system_signal, ['&DATA-TYPE', 'SW-DATA-DEF-PROPS', *location])
 
-        for elem, props in ((system_signal, 'PHYSICAL-PROPS'),
-                            (i_signal, 'NETWORK-REPRESENTATION-PROPS')):
+        network = (i_signal, 'NETWORK-REPRESENTATION-PROPS')
+        physical = (system_signal, 'PHYSICAL-PROPS')
+        for elem, props in ((network, physical) if prefer_network else (physical, network)):
             if elem is None:
                 continue
 

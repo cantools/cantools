@@ -8981,6 +8981,32 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual([(m.name, m.header_id) for m in container.contained_messages],
                          [('message1', 0x0a0b0c), ('message2', 9002)])
 
+    def test_arxml_invalid_value_constant_ref_and_multilang_unit(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>',
+            '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>'
+            '<INVALID-VALUE><CONSTANT-REFERENCE>'
+            '<CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Semantics/C_INV</CONSTANT-REF>'
+            '</CONSTANT-REFERENCE></INVALID-VALUE>'
+            '<UNIT-REF DEST="UNIT">/Semantics/U_MULTI</UNIT-REF>',
+        )
+        xml = xml.replace(
+            '</COMPU-METHOD>',
+            '</COMPU-METHOD>'
+            '<CONSTANT-SPECIFICATION><SHORT-NAME>C_INV</SHORT-NAME>'
+            '<VALUE-SPEC><NUMERICAL-VALUE-SPECIFICATION><VALUE>1</VALUE>'
+            '</NUMERICAL-VALUE-SPECIFICATION></VALUE-SPEC>'
+            '</CONSTANT-SPECIFICATION>'
+            '<UNIT><SHORT-NAME>U_MULTI</SHORT-NAME>'
+            '<LONG-NAME><L-4 L="DE">Umdrehungen</L-4><L-4 L="EN">rpm</L-4></LONG-NAME>'
+            '</UNIT>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        sig = db.messages[0].signals[0]
+        self.assertEqual(sig.raw_invalid, 1)
+        self.assertEqual(sig.unit, 'rpm')
+
     def _arxml_with_ports(self):
         xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
         # Remove ASSOCIATED-COM-I-PDU-GROUP-REFS and change one I-SIGNAL-PORT to IN

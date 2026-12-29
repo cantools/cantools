@@ -1,7 +1,7 @@
 # Load a CAN database in ARXML format.
 import logging
 import re
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from copy import deepcopy
 from dataclasses import dataclass
 from xml.etree import ElementTree
@@ -408,29 +408,57 @@ class SystemLoader:
                 'ASSOCIATED-COM-I-PDU-GROUP-REFS',
                 '*&ASSOCIATED-COM-I-PDU-GROUP'
             ]
+            contained_groups_spec = [
+                'CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS',
+                '*&CONTAINED-I-SIGNAL-I-PDU-GROUP'
+            ]
+            pdu_spec = [
+                'I-SIGNAL-I-PDUS',
+                '*I-SIGNAL-I-PDU-REF-CONDITIONAL',
+                '&I-SIGNAL-I-PDU'
+            ]
         else: # AUTOSAR 3
             pdu_groups_spec = [
                 'ASSOCIATED-I-PDU-GROUP-REFS',
                 '*&ASSOCIATED-I-PDU-GROUP'
             ]
+            contained_groups_spec = [
+                'CONTAINED-I-PDU-GROUPS-REFS',
+                '*&CONTAINED-I-PDU-GROUPS'
+            ]
+            pdu_spec = [
+                'I-PDU-REFS',
+                '*&I-PDU'
+            ]
 
-        for pdu_group in self._get_arxml_children(ecu_instance,
-                                                  pdu_groups_spec):
-            comm_dir = self._get_text(
-                pdu_group, 'COMMUNICATION-DIRECTION'
-            )
+        # Traverse the ECU's PDU groups breadth-first to support arbitrary
+        # nesting via CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS / CONTAINED-I-PDU-GROUPS-REFS.
+        pending: deque[tuple[ElementTree.Element, str | None]] = deque(
+            (group, self._get_text(group, 'COMMUNICATION-DIRECTION'))
+            for group in self._get_arxml_children(ecu_instance, pdu_groups_spec)
+        )
+        # Track (group, direction) pairs rather than groups alone: this breaks
+        # cycles while still revisiting a child group that was first seen
+        # without a direction if a parent group later supplies one.
+        visited: set[tuple[int, str | None]] = set()
 
-            if self.autosar_version_newer(4):
-                pdu_spec = [
-                    'I-SIGNAL-I-PDUS',
-                    '*I-SIGNAL-I-PDU-REF-CONDITIONAL',
-                    '&I-SIGNAL-I-PDU'
-                ]
-            else: # AUTOSAR 3
-                pdu_spec = [
-                    'I-PDU-REFS',
-                    '*&I-PDU'
-                ]
+        while pending:
+            pdu_group, comm_dir = pending.popleft()
+            state = (id(pdu_group), comm_dir)
+            if state in visited:
+                continue
+            visited.add(state)
+
+            # Enqueue nested PDU groups, inheriting the enclosing group's
+            # direction when the child omits COMMUNICATION-DIRECTION.
+            for child in self._get_arxml_children(pdu_group, contained_groups_spec):
+                child_dir = self._get_text(child, 'COMMUNICATION-DIRECTION') or comm_dir
+                pending.append((child, child_dir))
+
+            # Skip PDU lookups when the group has no usable direction; its
+            # children were already queued above in case they define their own.
+            if comm_dir not in ('IN', 'OUT'):
+                continue
 
             for pdu in self._get_arxml_children(pdu_group, pdu_spec):
                 pdu_path = self._node_to_arxml_path.get(pdu)
@@ -443,7 +471,7 @@ class SystemLoader:
                         for signal in pdu_message.signals:
                             if ecu_name not in signal.receivers:
                                 signal.receivers.append(ecu_name)
-                elif comm_dir == 'OUT':
+                else:
                     for pdu_message in pdu_messages:
                         if ecu_name not in pdu_message.senders:
                             pdu_message.senders.append(ecu_name)
@@ -786,7 +814,7 @@ class SystemLoader:
                 for frame in self._get_arxml_children(
                     channel, [triggering_tag, '*CAN-FRAME-TRIGGERING']
                 ):
-                    ports, triggerings = self._get_frame_routes(frame)
+                    ports, pdus, triggerings = self._get_frame_routes(frame)
                     if triggerings is not None:
                         receivers = self._load_signal_receivers(triggerings)
                     else:
@@ -798,7 +826,7 @@ class SystemLoader:
                                 )
                             )
                         receivers = channel_receivers
-                    messages.append(self._load_message(bus_name, frame, ports, receivers))
+                    messages.append(self._load_message(bus_name, frame, ports, pdus, receivers))
 
         return messages
 
@@ -822,8 +850,8 @@ class SystemLoader:
 
     def _get_frame_routes(
         self, frame: ElementTree.Element
-    ) -> tuple[list[ElementTree.Element], list[ElementTree.Element] | None]:
-        """Return frame/PDU ports and signal triggerings. Only absent links allow channel fallback."""
+    ) -> tuple[list[ElementTree.Element], list[ElementTree.Element], list[ElementTree.Element] | None]:
+        """Return ports, PDU triggerings and signal triggerings. Only absent links allow channel fallback."""
         if self.autosar_version_newer(4):
             pdu_path = 'ns:PDU-TRIGGERINGS/ns:PDU-TRIGGERING-REF-CONDITIONAL/ns:PDU-TRIGGERING-REF'
             signal_path = ('ns:I-SIGNAL-TRIGGERINGS/ns:I-SIGNAL-TRIGGERING-REF-CONDITIONAL/'
@@ -840,8 +868,8 @@ class SystemLoader:
             ports.extend(self._optional_refs(pdu, 'ns:I-PDU-PORT-REFS/ns:I-PDU-PORT-REF'))
             signal_refs.extend(pdu.findall(signal_path, self._xml_namespaces))
         if not signal_refs and len(pdus) == len(pdu_refs):
-            return ports, None
-        return ports, self._resolve_refs(signal_refs)
+            return ports, pdus, None
+        return ports, pdus, self._resolve_refs(signal_refs)
 
     def _load_signal_receivers(
         self, triggerings: list[ElementTree.Element]
@@ -872,6 +900,7 @@ class SystemLoader:
         bus_name: str,
         can_frame_triggering: ElementTree.Element,
         ports: list[ElementTree.Element],
+        pdu_triggerings: list[ElementTree.Element],
         receivers: _SignalReceivers,
     ) -> Message:
         """Load given message and return a message object.
@@ -949,6 +978,15 @@ class SystemLoader:
             autosar_specifics._pdu_paths.append(pdu_path)
 
         data = self._load_pdu(pdu, name, 1, receivers)
+        cycle_time = data.cycle_time
+        if cycle_time is None and not self.autosar_version_newer(4):
+            for pdu_trig in pdu_triggerings:
+                refs = pdu_trig.findall('ns:I-PDU-REF', self._xml_namespaces)
+                if refs and pdu not in self._resolve_refs(refs):
+                    continue
+                cycle_time = self._load_cycle_time(pdu_trig, 'TIMING-REQUIREMENT')
+                if cycle_time is not None:
+                    break
         autosar_specifics._pdu_paths.extend(data.child_paths)
         autosar_specifics._is_nm = \
             (pdu.tag == f'{{{self.xml_namespace}}}NM-PDU')
@@ -957,6 +995,8 @@ class SystemLoader:
             f'{{{self.xml_namespace}}}GENERAL-PURPOSE-PDU',
             f'{{{self.xml_namespace}}}GENERAL-PURPOSE-I-PDU',
             f'{{{self.xml_namespace}}}USER-DEFINED-I-PDU',
+            f'{{{self.xml_namespace}}}USER-DEFINED-PDU',
+            f'{{{self.xml_namespace}}}DCM-I-PDU',
         }
         is_secured = \
             (pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU')
@@ -990,7 +1030,7 @@ class SystemLoader:
                        length=length,
                        senders=senders,
                        send_type=None,
-                       cycle_time=data.cycle_time,
+                       cycle_time=cycle_time,
                        signals=data.signals,
                        contained_messages=data.contained_messages,
                        unused_bit_pattern=unused_bit_pattern,
@@ -1251,7 +1291,11 @@ class SystemLoader:
             child_paths=child_pdu_paths,
         )
 
-    def _load_cycle_time(self, pdu: ElementTree.Element) -> int | None:
+    def _load_cycle_time(
+        self,
+        pdu: ElementTree.Element,
+        ar3_timing_tag: str = 'I-PDU-TIMING-SPECIFICATION',
+    ) -> int | None:
         is_ar4 = self.autosar_version_newer(4)
         if is_ar4:
             timings = self._get_arxml_children(
@@ -1259,7 +1303,7 @@ class SystemLoader:
             )
             period = 'TIME-PERIOD'
         else:
-            timings = self._get_arxml_children(pdu, 'I-PDU-TIMING-SPECIFICATION')
+            timings = self._get_arxml_children(pdu, ar3_timing_tag)
             period = 'REPEATING-TIME'
 
         # AUTOSAR 3 can specify cyclic timing directly, without a mode declaration.
@@ -1626,7 +1670,7 @@ class SystemLoader:
             return None
 
         # Default values.
-        raw_initial: int | None = None
+        raw_initial: int | float | None = None
 
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
@@ -1639,7 +1683,7 @@ class SystemLoader:
         byte_order = self._load_signal_byte_order(i_signal_to_i_pdu_mapping)
 
         # Type.
-        is_signed, is_float = self._load_signal_type(i_signal)
+        is_signed, is_float = self._load_signal_type(i_signal, system_signal)
 
         metadata = self._load_system_signal(i_signal, system_signal)
 
@@ -1648,7 +1692,7 @@ class SystemLoader:
         initial_string = self._load_arxml_init_value_string(i_signal, system_signal)
         if initial_string is not None:
             try:
-                raw_initial = parse_number_string(initial_string)
+                raw_initial = parse_number_string(initial_string, allow_float=is_float)
             except ParseError:
                 LOGGER.warning(f'The initial value ("{initial_string}") of signal '
                                f'{name} does not represent a number')
@@ -1776,13 +1820,7 @@ class SystemLoader:
             if system_signal is None:
                 return None
 
-            invalid_val = \
-                self._get_child(system_signal,
-                                [
-                                    '&DATA-TYPE',
-                                    'SW-DATA-DEF-PROPS',
-                                    'INVALID-VALUE'
-                                ])
+            invalid_val = self._get_signal_property(i_signal, system_signal, ['INVALID-VALUE'])
 
             if invalid_val is None:
                 return None
@@ -1808,69 +1846,40 @@ class SystemLoader:
     def _load_arxml_init_value_string_helper(
         self, signal_elem: ElementTree.Element
     ) -> str | None:
-        """"Helper function for loading thge initial value of a signal
+        """Helper function for loading the initial value of a signal.
 
         This function avoids code duplication between loading the
         initial signal value from the ISignal and the
         SystemSignal. (The latter is only supported by AUTOSAR 3.)
         """
-        if self.autosar_version_newer(4):
-            value_elem = \
-                self._get_child(signal_elem,
-                                [
-                                   'INIT-VALUE',
-                                   'NUMERICAL-VALUE-SPECIFICATION',
-                                   'VALUE'
-                                ])
-
-            if value_elem is not None:
-                # initial value is specified directly.
-                return value_elem.text
-
-            value_elem = \
-                self._get_child(signal_elem,
-                                [
-                                   'INIT-VALUE',
-                                   'CONSTANT-REFERENCE',
-                                   '&CONSTANT',
-                                   'VALUE-SPEC',
-                                   'NUMERICAL-VALUE-SPECIFICATION',
-                                   'VALUE'
-                                ])
-
-            if value_elem is not None:
-                # initial value is specified via a reference to a constant.
-                return value_elem.text
-
-            # no initial value specified or specified in a way which we
-            # don't recognize
-            return None
-
+        is_ar4 = self.autosar_version_newer(4)
+        if is_ar4:
+            value_spec = signal_elem.find('ns:INIT-VALUE/*', self._xml_namespaces)
+            const_value_path = 'ns:VALUE-SPEC/*'
         else:
-            # AUTOSAR3: AR3 seems to specify initial values by means
-            # of INIT-VALUE-REF elements. Unfortunately, these are not
-            # standard references so we have to go down a separate
-            # code path...
-            ref_elem = signal_elem.find(f'./ns:INIT-VALUE-REF',
-                                        self._xml_namespaces)
-
-            if ref_elem is None:
-                # no initial value found here
+            ref = signal_elem.find('ns:INIT-VALUE-REF', self._xml_namespaces)
+            if ref is None:
                 return None
+            value_spec = self._follow_arxml_reference(
+                signal_elem, ref.text, ref.get('DEST'), ref.get('BASE')
+            )
+            const_value_path = 'ns:VALUE/*'
 
-            literal_spec = \
-                self._follow_arxml_reference(
-                    base_elem=signal_elem,
-                    arxml_path=ref_elem.text,
-                    dest_tag_name=ref_elem.attrib.get('DEST'),
-                    refbase_name=ref_elem.attrib.get('BASE'))
-            if literal_spec is None:
-                # dangling reference...
+        visited = set()
+        while value_spec is not None and value_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
+            if value_spec in visited:
+                raise ParseError('Circular CONSTANT-REFERENCE in signal initial value.')
+            visited.add(value_spec)
+            constant = self._get_child(value_spec, '&CONSTANT')
+            if constant is None:
                 return None
+            value_spec = constant.find(const_value_path, self._xml_namespaces)
 
-            literal_value = \
-                literal_spec.find(f'./ns:VALUE', self._xml_namespaces)
-            return None if literal_value is None else literal_value.text
+        if value_spec is None:
+            return None
+        if is_ar4 and value_spec.tag != f'{{{self.xml_namespace}}}NUMERICAL-VALUE-SPECIFICATION':
+            return None
+        return self._get_text(value_spec, 'VALUE')
 
     def _load_signal_byte_order(
         self, i_signal_to_i_pdu_mapping: ElementTree.Element
@@ -1890,8 +1899,7 @@ class SystemLoader:
         system_signal: ElementTree.Element | None,
         compu_method: ElementTree.Element | None,
     ) -> str | None:
-        res = self._get_signal_property(i_signal, system_signal,
-                                        ['&UNIT', 'DISPLAY-NAME'])
+        res = self._get_signal_property(i_signal, system_signal, ['&UNIT', 'DISPLAY-NAME'])
 
         if res is None and compu_method is not None:
             # try to go via the compu_method
@@ -1990,11 +1998,17 @@ class SystemLoader:
                            f'factors. Expect spurious '
                            f'results!')
 
-        # convert interval of the domain to the interval of the range
-        minimum = None if lower_limit is None else lower_limit*factor + offset
-        maximum = None if upper_limit is None else upper_limit*factor + offset
-
+        minimum, maximum = self._scale_limits(lower_limit, upper_limit, factor, offset)
         return minimum, maximum, factor, offset
+
+    @staticmethod
+    def _scale_limits(
+        lower: float | None, upper: float | None, factor: float, offset: float
+    ) -> tuple[float | None, float | None]:
+        if factor < 0:
+            lower, upper = upper, lower
+        return (None if lower is None else lower * factor + offset,
+                None if upper is None else upper * factor + offset)
 
     def _load_coefficients(
         self, compu_rational_coeffs: ElementTree.Element, location: str
@@ -2033,23 +2047,28 @@ class SystemLoader:
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
     ) -> _SystemSignalInfo:
-        compu_method = self._get_compu_method(i_signal, system_signal)
+        compu_method = self._get_signal_property(i_signal, system_signal, ['&COMPU-METHOD'])
 
         info = _SystemSignalInfo(
             unit=self._load_signal_unit(i_signal, system_signal, compu_method),
             comments=(None if system_signal is None
                       else self._load_comments(system_signal)),
         )
-        if compu_method is None:
-            return info
+        if compu_method is not None:
+            self._load_compu_method(compu_method, info)
 
-        # some tools do not write the category. The mixed one covers the
-        # linear scales as well as the text tables.
-        category = (self._get_text(compu_method, 'CATEGORY')
-                    or 'SCALE_LINEAR_AND_TEXTTABLE')
+        if not self.autosar_version_newer(4) and (info.minimum is None or info.maximum is None or info.unit is None):
+            constr = self._get_signal_property(i_signal, system_signal, ['&DATA-CONSTR'])
+            if constr is not None:
+                self._load_ar3_data_constr(constr, info)
+        return info
+
+    def _load_compu_method(self, compu_method: ElementTree.Element, info: _SystemSignalInfo) -> None:
+        # Some tools omit the category. The mixed one covers both kinds of scales.
+        category = self._get_text(compu_method, 'CATEGORY') or 'SCALE_LINEAR_AND_TEXTTABLE'
         if category not in ('LINEAR', 'TEXTTABLE', 'SCALE_LINEAR_AND_TEXTTABLE'):
             LOGGER.debug('Compu method category %s is not yet implemented.', category)
-            return info
+            return
 
         mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
         if category != 'LINEAR':
@@ -2075,40 +2094,68 @@ class SystemLoader:
             info.minimum, info.maximum, info.factor, info.offset = self._load_linear_scale(linear_scale)
         if mixed and not info.choices:
             info.choices = None
-        return info
 
-    def _load_signal_type(self, i_signal: ElementTree.Element) -> tuple[bool, bool]:
-        is_signed = False
-        is_float = False
+    def _load_ar3_data_constr(
+        self, constr: ElementTree.Element, info: _SystemSignalInfo
+    ) -> None:
+        rules = self._get_arxml_children(constr, ['DATA-CONSTR-RULES', '*DATA-CONSTR-RULE'])
+        # Fill each missing bound independently, preferring physical limits.
+        for tag in ('PHYS-CONSTRS', 'INTERNAL-CONSTRS'):
+            for limits in self._get_arxml_children(rules, tag):
+                if tag == 'PHYS-CONSTRS' and info.unit is None:
+                    unit = self._get_text(limits, ['&UNIT', 'DISPLAY-NAME'])
+                    if unit != 'NoUnit':
+                        info.unit = unit
+                if info.minimum is not None and info.maximum is not None:
+                    continue
+                lower, upper = self._load_scale_limits(limits)
+                if tag == 'INTERNAL-CONSTRS':
+                    lower, upper = self._scale_limits(lower, upper, info.factor, info.offset)
+                if info.minimum is None:
+                    info.minimum = lower
+                if info.maximum is None:
+                    info.maximum = upper
 
-        base_type = self._get_sw_base_type(i_signal)
+    def _load_signal_type(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+    ) -> tuple[bool, bool]:
+        is_ar4 = self.autosar_version_newer(4)
+        # In AUTOSAR 4 only the network representation determines the wire type.
+        base_type = self._get_signal_property(i_signal, None if is_ar4 else system_signal, ['&BASE-TYPE'])
+        if not is_ar4:
+            visited = set()
+            while base_type is not None:
+                if base_type in visited:
+                    raise ParseError('Circular BASE-TYPE-REF in signal data type.')
+                visited.add(base_type)
+                target = self._get_child(base_type, '&BASE-TYPE')
+                if target is None:
+                    break
+                base_type = target
 
         if base_type is not None:
-            base_type_encoding_elem = \
-                self._get_child(base_type, 'BASE-TYPE-ENCODING')
+            encoding = self._get_child(base_type, 'BASE-TYPE-ENCODING')
+            if encoding is not None:
+                encoding_text = (encoding.text or '').strip()
+                # As in AUTOSAR 4, approximate 1C and SM as two's complement.
+                return encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754'
+            if is_ar4:
+                name = self._get_text(base_type, 'SHORT-NAME')
+                raise ParseError(f'BASE-TYPE-ENCODING in base type "{name}" does not exist.')
 
-            if base_type_encoding_elem is None:
-                btt_elem = base_type.find('./ns:SHORT-NAME', self._xml_namespaces)
-                btt = btt_elem.text if btt_elem is not None else None
-                raise ParseError(
-                    f'BASE-TYPE-ENCODING in base type "{btt}" does not exist.')
+        if not is_ar4 and system_signal is not None:
+            data_type = self._get_child(system_signal, '&DATA-TYPE')
+            if data_type is not None:
+                if data_type.tag == f'{{{self.xml_namespace}}}REAL-TYPE':
+                    return False, True
+                if data_type.tag == f'{{{self.xml_namespace}}}INTEGER-TYPE':
+                    lower = self._get_text(data_type, 'LOWER-LIMIT')
+                    if lower and lower.strip():
+                        return parse_number_string(lower, allow_float=True) < 0, False
 
-            base_type_encoding = base_type_encoding_elem.text
-
-            if base_type_encoding in ('2C', '1C', 'SM'):
-                # types which use two-complement, one-complement or
-                # sign+magnitude encodings are signed. TODO (?): The
-                # fact that if anything other than two complement
-                # notation is used for negative numbers is not
-                # reflected anywhere. In practice this should not
-                # matter, though, since two-complement notation is
-                # basically always used for systems build after
-                # ~1970...
-                is_signed = True
-            elif base_type_encoding == 'IEEE754':
-                is_float = True
-
-        return is_signed, is_float
+        return False, False
 
     def _get_absolute_arxml_path(
         self,
@@ -2532,10 +2579,16 @@ class SystemLoader:
     ) -> ElementTree.Element | None:
         """Get a data definition property of a signal.
 
-        The property can be part of the physical representation of the
+        AUTOSAR 3 stores properties on the system signal's data type.
+        In AUTOSAR 4 the property can be part of the physical representation of the
         system signal or of the network representation of the I-signal.
         If both specify it, the physical representation is used.
         """
+        if not self.autosar_version_newer(4):
+            if system_signal is None:
+                return None
+            return self._get_child(system_signal, ['&DATA-TYPE', 'SW-DATA-DEF-PROPS', *location])
+
         for elem, props in ((system_signal, 'PHYSICAL-PROPS'),
                             (i_signal, 'NETWORK-REPRESENTATION-PROPS')):
             if elem is None:
@@ -2552,33 +2605,4 @@ class SystemLoader:
                 return res
 
         return None
-
-    def _get_compu_method(
-        self,
-        i_signal: ElementTree.Element,
-        system_signal: ElementTree.Element | None,
-    ) -> ElementTree.Element | None:
-        if self.autosar_version_newer(4):
-            return self._get_signal_property(i_signal, system_signal,
-                                             ['&COMPU-METHOD'])
-        elif system_signal is None:
-            return None
-        else:
-            return self._get_child(system_signal,
-                                   [
-                                       '&DATA-TYPE',
-                                       'SW-DATA-DEF-PROPS',
-                                       '&COMPU-METHOD'
-                                   ])
-
-    def _get_sw_base_type(
-        self, i_signal: ElementTree.Element
-    ) -> ElementTree.Element | None:
-        return self._get_child(i_signal,
-                               [
-                                  'NETWORK-REPRESENTATION-PROPS',
-                                  'SW-DATA-DEF-PROPS-VARIANTS',
-                                  '*SW-DATA-DEF-PROPS-CONDITIONAL',
-                                  '&BASE-TYPE'
-                               ])
 

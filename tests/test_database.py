@@ -8040,6 +8040,393 @@ BO_ 287 Message01: 1 Vector__XXX
             loader._get_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         self.assertEqual(str(cm.exception), "['AR-PACKAGES', '*AR-PACKAGE'] does not resolve into a unique node")
 
+    def test_arxml_3_signal_types(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra_types = """
+          <SW-BASE-TYPE><SHORT-NAME>Signed</SHORT-NAME><BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>Alias</SHORT-NAME><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/Signed</BASE-TYPE-REF></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>IEEE32</SHORT-NAME><BASE-TYPE-ENCODING>IEEE754</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>NoEnc</SHORT-NAME></SW-BASE-TYPE>
+          <INTEGER-TYPE><SHORT-NAME>SignedViaBase</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/Alias</BASE-TYPE-REF></SW-DATA-DEF-PROPS></INTEGER-TYPE>
+          <REAL-TYPE><SHORT-NAME>FloatViaBase</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/IEEE32</BASE-TYPE-REF></SW-DATA-DEF-PROPS><ENCODING>SINGLE</ENCODING></REAL-TYPE>
+          <INTEGER-TYPE><SHORT-NAME>SignedViaLimit</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/NoEnc</BASE-TYPE-REF></SW-DATA-DEF-PROPS><LOWER-LIMIT>-4</LOWER-LIMIT><UPPER-LIMIT>3</UPPER-LIMIT></INTEGER-TYPE>
+          <REAL-TYPE><SHORT-NAME>FloatViaReal</SHORT-NAME><ENCODING>SINGLE</ENCODING></REAL-TYPE>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>Initial</SHORT-NAME>
+            <VALUE><REAL-LITERAL><SHORT-NAME>literal</SHORT-NAME><VALUE>1.25</VALUE></REAL-LITERAL></VALUE>
+          </CONSTANT-SPECIFICATION>
+"""
+        xml = xml.replace('<ELEMENTS>', '<ELEMENTS>' + extra_types, 1)
+        for dest, dt, expected in (
+            ('INTEGER-TYPE', '/DataTypes/SignedViaBase', (True, False)),
+            ('REAL-TYPE', '/DataTypes/FloatViaBase', (False, True)),
+            ('INTEGER-TYPE', '/DataTypes/SignedViaLimit', (True, False)),
+            ('REAL-TYPE', '/DataTypes/FloatViaReal', (False, True)),
+        ):
+            with self.subTest(data_type=dt):
+                case = xml.replace(
+                    '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/Movement</DATA-TYPE-REF>',
+                    f'<DATA-TYPE-REF DEST="{dest}">{dt}</DATA-TYPE-REF>',
+                    1,
+                )
+                if dest == 'REAL-TYPE':
+                    case = re.sub(
+                        r'<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/MovementStop/literal</INIT-VALUE-REF>'
+                        r'\s*<LENGTH>3</LENGTH>',
+                        '<INIT-VALUE-REF DEST="REAL-LITERAL">/DataTypes/Initial/literal</INIT-VALUE-REF>'
+                        '<LENGTH>32</LENGTH>',
+                        case,
+                    )
+                    case = case.replace('<START-POSITION>21</START-POSITION>', '<START-POSITION>24</START-POSITION>')
+                    case = case.replace('<FRAME-LENGTH>3</FRAME-LENGTH>', '<FRAME-LENGTH>7</FRAME-LENGTH>')
+                    case = re.sub(r'<LENGTH>3</LENGTH>(?=\s*<I-PDU-TIMING-SPECIFICATION>)',
+                                  '<LENGTH>7</LENGTH>', case)
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                sig = msg.get_signal_by_name('Movement')
+                self.assertEqual((sig.is_signed, sig.is_float), expected)
+                if sig.is_float:
+                    self.assertEqual(sig.raw_initial, 1.25)
+                    self.assertEqual(msg.decode(bytes.fromhex('0000000000a03f'))['Movement'], 1.25)
+                else:
+                    self.assertEqual(msg.decode(bytes.fromhex('0000e0'))['Movement'], -1)
+
+    def test_arxml_3_unit_and_data_constr(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra = """
+          <UNIT><SHORT-NAME>Celsius</SHORT-NAME><DISPLAY-NAME>degC</DISPLAY-NAME></UNIT>
+          <DATA-CONSTR>
+            <SHORT-NAME>PhysLimits</SHORT-NAME>
+            <DATA-CONSTR-RULES>
+              <DATA-CONSTR-RULE>
+                <PHYS-CONSTRS>
+                  <LOWER-LIMIT>-40</LOWER-LIMIT>
+                  <UPPER-LIMIT>85</UPPER-LIMIT>
+                </PHYS-CONSTRS>
+              </DATA-CONSTR-RULE>
+            </DATA-CONSTR-RULES>
+          </DATA-CONSTR>
+          <INTEGER-TYPE>
+            <SHORT-NAME>TempType</SHORT-NAME>
+            <SW-DATA-DEF-PROPS>
+              <DATA-CONSTR-REF DEST="DATA-CONSTR">/DataTypes/PhysLimits</DATA-CONSTR-REF>
+              <UNIT-REF DEST="UNIT">/DataTypes/Celsius</UNIT-REF>
+            </SW-DATA-DEF-PROPS>
+          </INTEGER-TYPE>
+"""
+        xml = xml.replace('<ELEMENTS>', '<ELEMENTS>' + extra, 1).replace(
+            '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/Movement</DATA-TYPE-REF>',
+            '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/TempType</DATA-TYPE-REF>',
+            1,
+        )
+        unit_ref = '<UNIT-REF DEST="UNIT">/DataTypes/Celsius</UNIT-REF>'
+        via_constraint = xml.replace(unit_ref, '').replace('</PHYS-CONSTRS>', unit_ref + '</PHYS-CONSTRS>')
+        for case in (xml, via_constraint):
+            msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+            sig = msg.get_signal_by_name('Movement')
+            self.assertEqual(sig.unit, 'degC')
+            self.assertEqual(sig.minimum, -40)
+            self.assertEqual(sig.maximum, 85)
+
+    def test_arxml_3_internal_limits_supplement_linear_scale(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<ELEMENTS>', """<ELEMENTS>
+          <DATA-CONSTR>
+            <SHORT-NAME>Limits</SHORT-NAME>
+            <DATA-CONSTR-RULES>
+              <DATA-CONSTR-RULE>
+                <INTERNAL-CONSTRS>
+                  <LOWER-LIMIT>1</LOWER-LIMIT>
+                  <UPPER-LIMIT>2</UPPER-LIMIT>
+                </INTERNAL-CONSTRS>
+              </DATA-CONSTR-RULE>
+            </DATA-CONSTR-RULES>
+          </DATA-CONSTR>""", 1).replace(
+            '</COMPU-METHOD-REF>',
+            '</COMPU-METHOD-REF><DATA-CONSTR-REF DEST="DATA-CONSTR">/DataTypes/Limits</DATA-CONSTR-REF>',
+            1,
+        ).replace('<UPPER-LIMIT>3</UPPER-LIMIT>', '', 1)
+        for numerator, expected in ((10, (10, 15)), (-10, (5, 10))):
+            with self.subTest(numerator=numerator):
+                case = xml.replace('<V>10</V>', f'<V>{numerator}</V>', 1)
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                sig = msg.get_signal_by_name('Movement')
+                self.assertEqual((sig.minimum, sig.maximum), expected)
+
+    def test_arxml_3_constant_reference_init_value(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra = """
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>ConstInit</SHORT-NAME>
+            <VALUE>
+              <INTEGER-LITERAL>
+                <SHORT-NAME>Lit</SHORT-NAME>
+                <VALUE>5</VALUE>
+              </INTEGER-LITERAL>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>Alias</SHORT-NAME>
+            <VALUE>
+              <CONSTANT-REFERENCE>
+                <SHORT-NAME>Ref</SHORT-NAME>
+                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstInit</CONSTANT-REF>
+              </CONSTANT-REFERENCE>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>ConstRefWrap</SHORT-NAME>
+            <VALUE>
+              <CONSTANT-REFERENCE>
+                <SHORT-NAME>RefInit</SHORT-NAME>
+                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/Alias</CONSTANT-REF>
+              </CONSTANT-REFERENCE>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+"""
+        xml = re.sub(
+            r'(<SHORT-NAME>Constants</SHORT-NAME>\s*<ELEMENTS>)',
+            r'\1' + extra,
+            xml,
+            count=1,
+        ).replace(
+            '<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/Integer7/literal</INIT-VALUE-REF>',
+            '<INIT-VALUE-REF DEST="CONSTANT-REFERENCE">/Constants/ConstRefWrap/RefInit</INIT-VALUE-REF>',
+            1,
+        )
+        sig = cantools.database.load_string(xml, 'arxml').get_message_by_name('Multiplexed').get_signal_by_name('Hello')
+        self.assertEqual(sig.raw_initial, 5)
+        with self.assertRaisesRegex(ParseError, 'Circular CONSTANT-REFERENCE'):
+            arxml.load_string(xml.replace('/Constants/ConstInit', '/Constants/ConstRefWrap'))
+
+    def test_arxml_4_chained_constant_reference_init_value(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        constants = """
+    <AR-PACKAGE>
+      <SHORT-NAME>Constants</SHORT-NAME>
+      <ELEMENTS>
+        <CONSTANT-SPECIFICATION>
+          <SHORT-NAME>ConstWrap</SHORT-NAME>
+          <VALUE-SPEC>
+            <CONSTANT-REFERENCE>
+              <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstLeaf</CONSTANT-REF>
+            </CONSTANT-REFERENCE>
+          </VALUE-SPEC>
+        </CONSTANT-SPECIFICATION>
+        <CONSTANT-SPECIFICATION>
+          <SHORT-NAME>ConstLeaf</SHORT-NAME>
+          <VALUE-SPEC>
+            <NUMERICAL-VALUE-SPECIFICATION>
+              <VALUE>3</VALUE>
+            </NUMERICAL-VALUE-SPECIFICATION>
+          </VALUE-SPEC>
+        </CONSTANT-SPECIFICATION>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>"""
+        xml = xml.replace('</AR-PACKAGES>', constants, 1).replace(
+            '<LENGTH>3</LENGTH>',
+            '<INIT-VALUE><CONSTANT-REFERENCE>'
+            '<CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstWrap</CONSTANT-REF>'
+            '</CONSTANT-REFERENCE></INIT-VALUE>'
+            '<LENGTH>3</LENGTH>',
+            1,
+        )
+        sig = arxml.load_string(xml).messages[0].signals[0]
+        self.assertEqual(sig.raw_initial, 3)
+        with self.assertRaisesRegex(ParseError, 'Circular CONSTANT-REFERENCE'):
+            arxml.load_string(xml.replace('/Constants/ConstLeaf', '/Constants/ConstWrap'))
+
+    def test_arxml_3_nested_pdu_groups(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        groups = """
+    <AR-PACKAGE>
+      <SHORT-NAME>PduGroups</SHORT-NAME>
+      <ELEMENTS>
+        <I-PDU-GROUP>
+          <SHORT-NAME>OuterRx</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-PDU-GROUPS-REFS>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/MidRx</CONTAINED-I-PDU-GROUPS-REF>
+          </CONTAINED-I-PDU-GROUPS-REFS>
+        </I-PDU-GROUP>
+        <I-PDU-GROUP>
+          <SHORT-NAME>MidRx</SHORT-NAME>
+          <CONTAINED-I-PDU-GROUPS-REFS>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/InnerRx</CONTAINED-I-PDU-GROUPS-REF>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/OuterRx</CONTAINED-I-PDU-GROUPS-REF>
+          </CONTAINED-I-PDU-GROUPS-REFS>
+        </I-PDU-GROUP>
+        <I-PDU-GROUP>
+          <SHORT-NAME>InnerRx</SHORT-NAME>
+          <I-PDU-REFS>
+            <I-PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</I-PDU-REF>
+          </I-PDU-REFS>
+        </I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </TOP-LEVEL-PACKAGES>"""
+        xml = xml.replace('</TOP-LEVEL-PACKAGES>', groups, 1).replace(
+            '</ECU-INSTANCE>',
+            '<ASSOCIATED-I-PDU-GROUP-REFS>'
+            '<ASSOCIATED-I-PDU-GROUP-REF DEST="I-PDU-GROUP">/PduGroups/InnerRx</ASSOCIATED-I-PDU-GROUP-REF>'
+            '<ASSOCIATED-I-PDU-GROUP-REF DEST="I-PDU-GROUP">/PduGroups/OuterRx</ASSOCIATED-I-PDU-GROUP-REF>'
+            '</ASSOCIATED-I-PDU-GROUP-REFS></ECU-INSTANCE>',
+            1,
+        )
+        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
+        self.assertEqual(msg.receivers, {'Driver'})
+
+    def test_arxml_4_nested_pdu_groups(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        extra = """
+    <AR-PACKAGE>
+      <SHORT-NAME>PduGroups</SHORT-NAME>
+      <ELEMENTS>
+        <ECU-INSTANCE>
+          <SHORT-NAME>TxEcu</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxOuter</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>RxEcu</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxInner</ASSOCIATED-COM-I-PDU-GROUP-REF>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxOuter</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxOuter</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxMid</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxMid</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxInner</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxOuter</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxInner</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/ISignalIPdu/message1</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxOuter</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxMid</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxMid</SHORT-NAME>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxInner</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxInner</SHORT-NAME>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/ISignalIPdu/message1</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>"""
+        msg = arxml.load_string(xml.replace('</AR-PACKAGES>', extra, 1)).messages[0]
+        self.assertEqual(msg.senders, ['TxEcu'])
+        self.assertEqual(msg.receivers, {'RxEcu'})
+        self.assertEqual(msg.signals[0].receivers, ['RxEcu'])
+
+    def test_arxml_3_pdu_triggering_timing_requirement(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '/Frames/Status</FRAME-REF>',
+            '/Frames/Status</FRAME-REF>'
+            '<I-PDU-TRIGGERING-REFS>'
+            '<I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">'
+            '/Network/CanCluster/Network/Network/PT_Other'
+            '</I-PDU-TRIGGERING-REF>'
+            '<I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">'
+            '/Network/CanCluster/Network/Network/PT_Status'
+            '</I-PDU-TRIGGERING-REF>'
+            '</I-PDU-TRIGGERING-REFS>',
+            1,
+        ).replace(
+            '</FRAME-TRIGGERINGSS>',
+            '</FRAME-TRIGGERINGSS>'
+            '<I-PDU-TRIGGERINGS>'
+            '<I-PDU-TRIGGERING>'
+            '<SHORT-NAME>PT_Other</SHORT-NAME>'
+            '<I-PDU-REF DEST="MULTIPLEXED-I-PDU">/Network/CanCluster/CAN/PDUs/Multiplexed</I-PDU-REF>'
+            '<TIMING-REQUIREMENT>'
+            '<CYCLIC-TIMING><REPEATING-TIME><VALUE>0.1</VALUE></REPEATING-TIME></CYCLIC-TIMING>'
+            '</TIMING-REQUIREMENT>'
+            '</I-PDU-TRIGGERING>'
+            '<I-PDU-TRIGGERING>'
+            '<SHORT-NAME>PT_Status</SHORT-NAME>'
+            '<I-PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</I-PDU-REF>'
+            '<TIMING-REQUIREMENT>'
+            '<CYCLIC-TIMING><REPEATING-TIME><VALUE>0.25</VALUE></REPEATING-TIME></CYCLIC-TIMING>'
+            '</TIMING-REQUIREMENT>'
+            '</I-PDU-TRIGGERING>'
+            '</I-PDU-TRIGGERINGS>',
+            1,
+        )
+        self.assertEqual(cantools.database.load_string(xml, 'arxml').get_message_by_name('Status').cycle_time, 500)
+        xml = re.sub(r'<I-PDU-TIMING-SPECIFICATION>.*?</I-PDU-TIMING-SPECIFICATION>', '', xml, flags=re.DOTALL)
+        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
+        self.assertEqual(msg.cycle_time, 250)
+
+    def test_arxml_3_general_purpose_pdus(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = re.sub(
+            r'<END-TO-END-PROTECTION-SET[^>]*>.*?</END-TO-END-PROTECTION-SET>',
+            '',
+            xml,
+            flags=re.DOTALL,
+        )
+        for tag, body in (
+            ('USER-DEFINED-PDU', '<SHORT-NAME>Status</SHORT-NAME><CDD-TYPE>Custom</CDD-TYPE>'),
+            ('DCM-I-PDU', '<SHORT-NAME>Status</SHORT-NAME><LENGTH>64</LENGTH>'),
+        ):
+            with self.subTest(tag=tag):
+                case = re.sub(
+                    r'<SIGNAL-I-PDU[^>]*>\s*<SHORT-NAME>Status</SHORT-NAME>.*?</SIGNAL-I-PDU>',
+                    f'<{tag}>{body}</{tag}>',
+                    xml,
+                    count=1,
+                    flags=re.DOTALL,
+                ).replace(
+                    '<PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</PDU-REF>',
+                    f'<PDU-REF DEST="{tag}">/Network/CanCluster/CAN/PDUs/Status</PDU-REF>',
+                    1,
+                )
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                self.assertTrue(msg.autosar.is_general_purpose)
+
+    def test_arxml_4_general_purpose_pdus(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        for tag in ('USER-DEFINED-PDU', 'DCM-I-PDU'):
+            with self.subTest(tag=tag):
+                case = re.sub(
+                    r'<I-SIGNAL-I-PDU>.*?</I-SIGNAL-I-PDU>',
+                    f'<{tag}><SHORT-NAME>message1</SHORT-NAME><LENGTH>6</LENGTH></{tag}>',
+                    xml, flags=re.DOTALL,
+                ).replace('DEST="I-SIGNAL-I-PDU"', f'DEST="{tag}"')
+                msg = arxml.load_string(case).messages[0]
+                self.assertTrue(msg.autosar.is_general_purpose)
+
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
 

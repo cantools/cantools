@@ -1694,7 +1694,7 @@ class SystemLoader:
                 LOGGER.warning(f'The initial value ("{initial_string}") of signal '
                                f'{name} does not represent a number')
 
-        raw_invalid = self._load_arxml_invalid_int_value(i_signal, system_signal)
+        raw_invalid = self._load_arxml_invalid_value(i_signal, system_signal, is_float)
 
         conversion = BaseConversion.factory(
             scale=metadata.factor,
@@ -1774,11 +1774,12 @@ class SystemLoader:
 
             return self._load_arxml_init_value_string_helper(system_signal)
 
-    def _load_arxml_invalid_int_value(
+    def _load_arxml_invalid_value(
         self,
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
-    ) -> int | None:
+        is_float: bool,
+    ) -> int | float | None:
         """Load the invalid value before scaling or resolving named choices."""
         invalid_val = self._get_signal_property(
             i_signal, system_signal, ['INVALID-VALUE'], prefer_network=True
@@ -1791,7 +1792,7 @@ class SystemLoader:
                 invalid_val.find('*'),
                 context='signal invalid value',
             )
-            return None if val_text is None else parse_number_string(val_text)
+            return None if val_text is None else parse_number_string(val_text, allow_float=is_float)
 
         literal = self._get_child(invalid_val, ['INTEGER-LITERAL', 'VALUE'])
         if literal is not None:

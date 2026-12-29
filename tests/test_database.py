@@ -9075,6 +9075,13 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(sig.raw_invalid, 1)
         self.assertEqual(sig.unit, 'rpm')
 
+        xml = xml.replace('>NONE</BASE-TYPE-ENCODING>', '>IEEE754</BASE-TYPE-ENCODING>')
+        xml = xml.replace('<LENGTH>1</LENGTH>', '<LENGTH>32</LENGTH>')
+        xml = xml.replace('<BASE-TYPE-SIZE>1', '<BASE-TYPE-SIZE>32')
+        xml = xml.replace('<START-POSITION>15', '<START-POSITION>0')
+        xml = xml.replace('<VALUE>1</VALUE>', '<VALUE>1.25</VALUE>')
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].raw_invalid, 1.25)
+
     def _arxml_with_ports(self):
         xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
         # Remove ASSOCIATED-COM-I-PDU-GROUP-REFS and change one I-SIGNAL-PORT to IN

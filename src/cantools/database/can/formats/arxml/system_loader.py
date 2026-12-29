@@ -1170,16 +1170,31 @@ class SystemLoader:
                     child_paths=[],
                 )
 
-            contained_pdus = \
-                self._get_arxml_children(pdu,
-                                         [
-                                             'CONTAINED-PDU-TRIGGERING-REFS',
-                                             '*&CONTAINED-PDU-TRIGGERING',
-                                             '&I-PDU'
-                                         ])
+            # Newer AUTOSAR versions replace the list of triggering
+            # references with per-triggering properties. Preserve the
+            # legacy order when both are present.
+            triggering_header_ids: dict[ElementTree.Element, int | None] = dict.fromkeys(
+                self._get_arxml_children(
+                    pdu, ['CONTAINED-PDU-TRIGGERING-REFS', '*&CONTAINED-PDU-TRIGGERING']
+                )
+            )
+            for contained_props in self._get_arxml_children(
+                pdu,
+                ['CONTAINED-I-PDU-TRIGGERING-PROPSS', '*CONTAINED-I-PDU-PROPS'],
+            ):
+                triggering = self._get_child(contained_props, '&CONTAINED-PDU-TRIGGERING')
+                if triggering is not None:
+                    triggering_header_ids[triggering] = self._get_int(
+                        contained_props, 'HEADER-ID-SHORT-HEADER'
+                    )
+
             child_pdu_paths: list[str] = []
             contained_messages: list[Message] = []
-            for contained_pdu in contained_pdus:
+            for contained_triggering, header_id in triggering_header_ids.items():
+                contained_pdu = self._get_child(contained_triggering, '&I-PDU')
+                if contained_pdu is None:
+                    continue
+
                 name = self._require_text(
                     contained_pdu, 'SHORT-NAME'
                 )
@@ -1188,13 +1203,11 @@ class SystemLoader:
                     contained_pdu, 'LENGTH'
                 )
 
-                header_id = self._require_int(
-                    contained_pdu,
-                    [
-                        'CONTAINED-I-PDU-PROPS',
-                        'HEADER-ID-SHORT-HEADER'
-                    ]
-                )
+                if header_id is None:
+                    header_id = self._require_int(
+                        contained_pdu,
+                        ['CONTAINED-I-PDU-PROPS', 'HEADER-ID-SHORT-HEADER']
+                    )
 
                 comments = self._load_comments(contained_pdu)
 
@@ -1328,25 +1341,13 @@ class SystemLoader:
     ) -> _PduInfo:
         child_pdu_paths: list[str] = []
 
-        selector_pos = self._require_int(
-            pdu, 'SELECTOR-FIELD-START-POSITION'
+        selector_pos, selector_byte_order = self._load_bit_layout(
+            pdu, 'SELECTOR-FIELD-START-POSITION', 'SELECTOR-FIELD-BYTE-ORDER'
         )
 
         selector_len = self._require_int(
             pdu, 'SELECTOR-FIELD-LENGTH'
         )
-
-        selector_byte_order_elem = \
-            self._get_child(pdu, 'SELECTOR-FIELD-BYTE-ORDER')
-        selector_byte_order: ByteOrder
-        if selector_byte_order_elem is not None:
-            if selector_byte_order_elem.text == 'MOST-SIGNIFICANT-BYTE-FIRST':
-                selector_byte_order = 'big_endian'
-            else:
-                assert selector_byte_order_elem.text == 'MOST-SIGNIFICANT-BYTE-LAST'
-                selector_byte_order = 'little_endian'
-        else:
-            selector_byte_order = 'little_endian'
 
         selector_signal = Signal(
             name=f'{frame_name}_selector{next_selector_idx}',
@@ -1415,26 +1416,34 @@ class SystemLoader:
                 assert selector_signal.raw_initial is None
                 selector_signal.raw_initial = dynalt_selector_value
 
-            # remove the selector signal from the dynamic part (because it
-            # logically is in the static part, despite the fact that AUTOSAR
-            # includes it in every dynamic part)
+            # remove the selector signal from the dynamic part if it is
+            # also defined there (AUTOSAR does not require repeating it in
+            # every dynamic part alternative)
             dynalt_selector_signals = \
                 [ x for x in dynalt_signals if x.start == selector_pos ]
-            assert len(dynalt_selector_signals) == 1
-            dselsig = dynalt_selector_signals[0]
-            assert dselsig.start == selector_pos
-            assert dselsig.length == selector_len
+            if len(dynalt_selector_signals) > 1:
+                raise ParseError(
+                    f"Multiple selector signals at start position {selector_pos} "
+                    f"in multiplexed PDU '{frame_name}'."
+                )
+            if dynalt_selector_signals:
+                dselsig = dynalt_selector_signals[0]
+                if dselsig.length != selector_len:
+                    raise ParseError(
+                        f"Selector length mismatch in multiplexed PDU '{frame_name}': "
+                        f"expected {selector_len}, got {dselsig.length}."
+                    )
 
-            if dynalt_selector_signals[0].choices is not None:
-                selector_signal_choices.update(dynalt_selector_signals[0].choices)
+                if dselsig.choices is not None:
+                    selector_signal_choices.update(dselsig.choices)
 
-            if dynalt_selector_signals[0].raw_invalid is not None:
-                # TODO: this may lead to undefined behaviour if
-                # multiple PDU define the choices of their selector
-                # signals differently (who does this?)
-                selector_signal.raw_invalid = dynalt_selector_signals[0].raw_invalid
+                if dselsig.raw_invalid is not None:
+                    # TODO: this may lead to undefined behaviour if
+                    # multiple PDU define the choices of their selector
+                    # signals differently (who does this?)
+                    selector_signal.raw_invalid = dselsig.raw_invalid
 
-            dynalt_signals.remove(dynalt_selector_signals[0])
+                dynalt_signals.remove(dselsig)
 
             # copy the non-selector signals into the list of signals
             # for the PDU. TODO: It would be nicer if the hierarchic
@@ -1675,12 +1684,12 @@ class SystemLoader:
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
 
-        start_position = \
-            self._load_signal_start_position(i_signal_to_i_pdu_mapping)
+        start_position, byte_order = self._load_bit_layout(
+            i_signal_to_i_pdu_mapping, 'START-POSITION', 'PACKING-BYTE-ORDER'
+        )
         length = self._load_signal_length(i_signal, system_signal)
         if length is None:
             raise ParseError(f"Signal '{name}' does not specify a length.")
-        byte_order = self._load_signal_byte_order(i_signal_to_i_pdu_mapping)
 
         # Type.
         is_signed, is_float = self._load_signal_type(i_signal, system_signal)
@@ -1726,17 +1735,17 @@ class SystemLoader:
     def _load_signal_name(self, i_signal: ElementTree.Element) -> str:
         return self._require_text(i_signal, 'SHORT-NAME')
 
-    def _load_signal_start_position(
-        self, i_signal_to_i_pdu_mapping: ElementTree.Element
-    ) -> int:
-        start_position = \
-            self._require_int(i_signal_to_i_pdu_mapping, 'START-POSITION')
-
-        if self._get_text(i_signal_to_i_pdu_mapping,
-                          'PACKING-BYTE-ORDER') == 'OPAQUE':
-            return convert_opaque_start_position(start_position)
-
-        return start_position
+    def _load_bit_layout(
+        self, element: ElementTree.Element, position_tag: str, order_tag: str
+    ) -> tuple[int, ByteOrder]:
+        start = self._require_int(element, position_tag)
+        order = self._get_text(element, order_tag)
+        if order == 'OPAQUE':
+            return convert_opaque_start_position(start), 'big_endian'
+        elif order == 'MOST-SIGNIFICANT-BYTE-FIRST':
+            return start, 'big_endian'
+        else:
+            return start, 'little_endian'
 
     def _load_signal_length(
         self,
@@ -1880,18 +1889,6 @@ class SystemLoader:
         if is_ar4 and value_spec.tag != f'{{{self.xml_namespace}}}NUMERICAL-VALUE-SPECIFICATION':
             return None
         return self._get_text(value_spec, 'VALUE')
-
-    def _load_signal_byte_order(
-        self, i_signal_to_i_pdu_mapping: ElementTree.Element
-    ) -> ByteOrder:
-        packing_byte_order = \
-            self._get_child(i_signal_to_i_pdu_mapping, 'PACKING-BYTE-ORDER')
-
-        if packing_byte_order is not None \
-           and packing_byte_order.text in ('MOST-SIGNIFICANT-BYTE-FIRST', 'OPAQUE'):
-            return 'big_endian'
-        else:
-            return 'little_endian'
 
     def _load_signal_unit(
         self,

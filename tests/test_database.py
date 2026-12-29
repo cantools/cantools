@@ -8921,6 +8921,66 @@ BO_ 287 Message01: 1 Vector__XXX
             cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time
         )
 
+    def test_arxml_multiplexed_without_repeated_selector(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        selector = "{*}I-SIGNAL-TO-I-PDU-MAPPING[{*}SHORT-NAME='multiplexed_message_selector']"
+        for mappings in root.findall('.//{*}I-SIGNAL-TO-PDU-MAPPINGS'):
+            for mapping in mappings.findall(selector):
+                mappings.remove(mapping)
+
+        def load_mux():
+            xml = ElementTree.tostring(root, encoding='unicode')
+            return cantools.database.load_string(xml, 'arxml').get_message_by_name('MultiplexedMessage')
+
+        msg = load_mux()
+        self.assertIn('Hello', msg.decode(bytes(msg.length)))
+        self.assertIn('World1', msg.decode(b'\x40' + bytes(msg.length - 1)))
+
+        mux = root.find('.//{*}MULTIPLEXED-I-PDU')
+        root.find(".//{*}CAN-FRAME[{*}SHORT-NAME='MultiplexedMessage']/{*}FRAME-LENGTH").text = '3'
+        order = ElementTree.Element('{http://autosar.org/schema/r4.0}SELECTOR-FIELD-BYTE-ORDER')
+        order.text = 'OPAQUE'
+        mux.insert(list(mux).index(mux.find('{*}SELECTOR-FIELD-LENGTH')), order)
+        mux.find('{*}SELECTOR-FIELD-START-POSITION').text = '16'
+        mux.find('{*}SELECTOR-FIELD-LENGTH').text = '8'
+        msg = load_mux()
+        self.assertIn('World1', msg.decode(b'\x00\x00\x01'))
+
+    def test_arxml_container_triggering_header_id_override(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        # Remove message2's PDU-level HEADER-ID-SHORT-HEADER before adding triggering-level props.
+        xml = xml.replace('<HEADER-ID-SHORT-HEADER>0x1D2E3F</HEADER-ID-SHORT-HEADER>', '', 1)
+        # Add triggering-level override for message1 (which keeps its PDU-level header ID)
+        # and triggering-level header ID for message2 (which no longer has a PDU-level one).
+        xml = xml.replace(
+            '<CONTAINED-PDU-TRIGGERING-REFS>',
+            '<CONTAINED-I-PDU-TRIGGERING-PROPSS>'
+            '<CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-PDU-TRIGGERING-REF DEST="PDU-TRIGGERING">/Cluster/Cluster0/Pch0/message1_triggering</CONTAINED-PDU-TRIGGERING-REF>'
+            '<HEADER-ID-SHORT-HEADER>9001</HEADER-ID-SHORT-HEADER>'
+            '</CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-PDU-TRIGGERING-REF DEST="PDU-TRIGGERING">/Cluster/Cluster0/Pch0/message2_triggering</CONTAINED-PDU-TRIGGERING-REF>'
+            '<HEADER-ID-SHORT-HEADER>9002</HEADER-ID-SHORT-HEADER>'
+            '</CONTAINED-I-PDU-PROPS>'
+            '</CONTAINED-I-PDU-TRIGGERING-PROPSS>'
+            '<CONTAINED-PDU-TRIGGERING-REFS>',
+            1,
+        )
+
+        db = cantools.database.load_string(xml, 'arxml')
+        container = db.get_message_by_name('OneToContainThemAll')
+        self.assertEqual(len(container.contained_messages), 5)
+        self.assertEqual(container.get_contained_message_by_name('message1').header_id, 9001)
+        self.assertEqual(container.get_contained_message_by_name('message2').header_id, 9002)
+
+        # R26-11 no longer needs the separate list of triggerings.
+        xml = re.sub(r'(?s)<CONTAINED-PDU-TRIGGERING-REFS>.*?</CONTAINED-PDU-TRIGGERING-REFS>', '', xml)
+        xml = xml.replace('<HEADER-ID-SHORT-HEADER>9001</HEADER-ID-SHORT-HEADER>', '')
+        container = cantools.database.load_string(xml, 'arxml').get_message_by_name('OneToContainThemAll')
+        self.assertEqual([(m.name, m.header_id) for m in container.contained_messages],
+                         [('message1', 0x0a0b0c), ('message2', 9002)])
+
     def _arxml_with_ports(self):
         xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
         # Remove ASSOCIATED-COM-I-PDU-GROUP-REFS and change one I-SIGNAL-PORT to IN

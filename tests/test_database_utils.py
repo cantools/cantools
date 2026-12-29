@@ -4,6 +4,10 @@ import unittest
 from parameterized import parameterized
 
 from cantools.database.can.signal import Signal
+from cantools.database.conversion import (
+    IdentityConversion,
+    NamedSignalConversion,
+)
 from cantools.database.errors import DecodeError
 from cantools.database.utils import (
     cdd_offset_to_dbc_start_bit,
@@ -175,6 +179,79 @@ class CanToolsDatabaseUtilsTest(unittest.TestCase):
             encode_data({'LeFull': 42, 'LeOverlap': 10, 'BeFull': 42},
                         signals, formats, True),
             int.from_bytes(data, 'big'))
+
+
+    def test_identity_conversion_fast_paths(self):
+        int_signal = Signal('IntSignal', start=0, length=8,
+                            byte_order='little_endian')
+        float_signal = Signal('FloatSignal', start=8, length=32,
+                              byte_order='little_endian',
+                              conversion=IdentityConversion(is_float=True))
+        signals = [int_signal, float_signal]
+        formats = create_encode_decode_formats(signals, 8)
+        values = {'IntSignal': 42, 'FloatSignal': 1.5}
+
+        encoded = encode_data(values, signals, formats, True)
+        data = encoded.to_bytes(8, 'big')
+
+        decoded = decode_data(data, 8, signals, formats, True, True, False, True)
+        self.assertEqual(decoded, values)
+        self.assertEqual(list(decoded), ['IntSignal', 'FloatSignal'])
+
+        # Disabling scaling and/or choices must still return identity raw values.
+        for decode_choices in (True, False):
+            self.assertEqual(
+                decode_data(data, 8, signals, formats, decode_choices, False,
+                            False, True),
+                {'IntSignal': 42, 'FloatSignal': 1.5})
+
+        # Truncated decoding keeps only the signals in the available bytes.
+        self.assertEqual(
+            decode_data(data[:1], 8, signals, formats, True, True, True, False),
+            {'IntSignal': 42})
+
+        # Non-float identity conversions still round float inputs.
+        rounded_signal = Signal('Rounded', start=0, length=8,
+                                byte_order='little_endian')
+        rounded_formats = create_encode_decode_formats([rounded_signal], 8)
+        rounded = encode_data({'Rounded': 1.6}, [rounded_signal],
+                              rounded_formats, True)
+        self.assertEqual(
+            decode_data(rounded.to_bytes(8, 'big'), 8, [rounded_signal],
+                        rounded_formats, True, True, False, True),
+            {'Rounded': 2})
+
+    def test_identity_and_choice_conversion_fast_paths(self):
+        identity = Signal('Identity', start=0, length=8,
+                          byte_order='little_endian')
+        choice = Signal(
+            'Choice',
+            start=8,
+            length=8,
+            byte_order='little_endian',
+            conversion=NamedSignalConversion(scale=1,
+                                             offset=0,
+                                             choices={0: 'Off', 1: 'On'},
+                                             is_float=False))
+        signals = [identity, choice]
+        formats = create_encode_decode_formats(signals, 2)
+        encoded = encode_data({'Identity': 7, 'Choice': 'On'}, signals,
+                              formats, True)
+        data = encoded.to_bytes(2, 'big')
+
+        decoded = decode_data(data, 2, signals, formats, True, True, False, True)
+        self.assertEqual(decoded, {'Identity': 7, 'Choice': 'On'})
+        self.assertEqual(list(decoded), ['Identity', 'Choice'])
+
+        self.assertEqual(
+            decode_data(data, 2, signals, formats, False, False, False, True),
+            {'Identity': 7, 'Choice': 1})
+        self.assertEqual(
+            decode_data(data, 2, signals, formats, True, False, False, True),
+            {'Identity': 7, 'Choice': 'On'})
+        self.assertEqual(
+            decode_data(data, 2, signals, formats, False, True, False, True),
+            {'Identity': 7, 'Choice': 1})
 
 
 if __name__ == '__main__':

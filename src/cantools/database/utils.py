@@ -20,6 +20,7 @@ from ..typechecking import (
     SignalMappingType,
     SignalValueType,
 )
+from .conversion import IdentityConversion
 from .errors import DecodeError, EncodeError
 from .namedsignalvalue import NamedSignalValue
 
@@ -82,7 +83,10 @@ def _encode_signal_values(signals: Sequence[Union["Signal", "Data"]],
 
         if isinstance(value, (int, float)):
             if scaling:
-                raw_values[name] = conversion.numeric_scaled_to_raw(value)
+                if type(conversion) is IdentityConversion and isinstance(value, int):
+                    raw_values[name] = value
+                else:
+                    raw_values[name] = conversion.numeric_scaled_to_raw(value)
                 continue
 
             raw_values[name] = value if conversion.is_float else round(value)
@@ -246,19 +250,36 @@ def decode_data(data: bytes,
 
     # scale the signal values and decode choices
     decoded: dict[str, SignalValueType] = {}
-    for signal in signals:
-        if (value := unpacked.get(signal.name)) is None:
-            # signal value was removed above...
-            continue
+    unpacked_get = unpacked.get
 
-        if scaling:
-            decoded[signal.name] = signal.conversion.raw_to_scaled(value, decode_choices)
-        elif (decode_choices
-              and signal.conversion.choices
-              and (choice := signal.conversion.choices.get(value, None)) is not None):
-            decoded[signal.name] = choice
-        else:
-            decoded[signal.name] = value
+    if scaling:
+        for signal in signals:
+            if (value := unpacked_get(signal.name)) is None:
+                # signal value was removed above...
+                continue
+
+            conversion = signal.conversion
+            if type(conversion) is IdentityConversion:
+                # The conversion returns the raw value unchanged. Match the
+                # exact type so subclasses keep their overridden behavior.
+                decoded[signal.name] = value
+            else:
+                decoded[signal.name] = conversion.raw_to_scaled(value, decode_choices)
+    elif decode_choices:
+        for signal in signals:
+            if (value := unpacked_get(signal.name)) is None:
+                # signal value was removed above...
+                continue
+
+            choices = signal.conversion.choices
+            if choices and (choice := choices.get(value, None)) is not None:
+                decoded[signal.name] = choice
+            else:
+                decoded[signal.name] = value
+    else:
+        for signal in signals:
+            if (value := unpacked_get(signal.name)) is not None:
+                decoded[signal.name] = value
 
     return decoded
 

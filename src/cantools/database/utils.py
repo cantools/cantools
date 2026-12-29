@@ -6,7 +6,6 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from typing import (
     TYPE_CHECKING,
-    Any,
     Final,
     Literal,
     Union,
@@ -207,34 +206,25 @@ def decode_data(data: bytes,
     try:
         # Each layer holds a different subset of the signals (see
         # _pack_formats()), so merging the results yields all of them.
-        # A single layer is used directly to avoid copying its result.
+        # Use a single layer's result directly when only one byte order
+        # is present to avoid copying it. Only reverse the payload if
+        # there are little-endian layers.
         be_layers = formats.big_endian_layers
         le_layers = formats.little_endian_layers
-        unpacked: dict[str, Any] | None = None
 
-        if len(be_layers) == 1:
+        if len(be_layers) == 1 and not le_layers:
             unpacked = be_layers[0].unpack(data)
-        elif be_layers:
+        elif len(le_layers) == 1 and not be_layers:
+            unpacked = le_layers[0].unpack(data[::-1])
+        else:
             unpacked = {}
             for big_endian in be_layers:
                 unpacked.update(big_endian.unpack(data))
 
-        if le_layers:
-            reversed_data = data[::-1]
-            if len(le_layers) == 1:
-                little_endian_values = le_layers[0].unpack(reversed_data)
-                if unpacked is None:
-                    unpacked = little_endian_values
-                else:
-                    unpacked.update(little_endian_values)
-            else:
-                if unpacked is None:
-                    unpacked = {}
+            if le_layers:
+                reversed_data = data[::-1]
                 for little_endian in le_layers:
                     unpacked.update(little_endian.unpack(reversed_data))
-
-        if unpacked is None:
-            unpacked = {}
     except (bitstruct.Error, ValueError) as e:
         # bitstruct returns different errors in PyPy and cpython
         raise DecodeError("unpacking failed") from e

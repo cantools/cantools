@@ -924,23 +924,17 @@ class SystemLoader:
         is_extended_frame = mode == 'EXTENDED' or (mode == 'MIXED' and frame_id > 0x7ff)
         comments = self._load_comments(can_frame)
 
-        rx_behavior = \
-            self._get_child(can_frame_triggering, 'CAN-FRAME-RX-BEHAVIOR')
-        tx_behavior = \
-            self._get_child(can_frame_triggering, 'CAN-FRAME-TX-BEHAVIOR')
-        if rx_behavior is not None and tx_behavior is not None and \
-           rx_behavior.text != tx_behavior.text:
+        rx_behavior = self._get_text(can_frame_triggering, 'CAN-FRAME-RX-BEHAVIOR')
+        tx_behavior = self._get_text(can_frame_triggering, 'CAN-FRAME-TX-BEHAVIOR')
+        if tx_behavior is not None and rx_behavior not in (None, 'ANY', tx_behavior):
             LOGGER.warning(f'Frame "{name}" specifies different receive '
                            f'and send behavior. This is currently '
                            f'unsupported by cantools.')
 
-        if rx_behavior is None and tx_behavior is None:
+        if tx_behavior is None and rx_behavior in (None, 'ANY'):
             is_fd = bool(self._get_int(can_frame_triggering, 'CAN-FD-FRAME-SUPPORT'))
         else:
-            is_fd = (
-                (rx_behavior is not None and rx_behavior.text == 'CAN-FD')
-                or (tx_behavior is not None and tx_behavior.text == 'CAN-FD')
-            )
+            is_fd = 'CAN-FD' in (rx_behavior, tx_behavior)
 
         frame_port_receivers: list[str] = []
         for port in ports:

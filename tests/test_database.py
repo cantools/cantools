@@ -9552,6 +9552,22 @@ BO_ 287 Message01: 1 Vector__XXX
         )
         self.assertTrue(db_ext.messages[0].is_extended_frame)
 
+    def test_arxml_can_frame_rx_behavior_any_no_warning(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml_any = xml.replace('<CAN-FRAME-RX-BEHAVIOR>CAN-20</CAN-FRAME-RX-BEHAVIOR>',
+                              '<CAN-FRAME-RX-BEHAVIOR>ANY</CAN-FRAME-RX-BEHAVIOR>')
+        with self.assertNoLogs('cantools.database.can.formats.arxml', level='WARNING'):
+            db = cantools.database.load_string(xml_any, 'arxml')
+        self.assertFalse(db.messages[0].is_fd)
+
+        # RX-only frame with RX-BEHAVIOR=ANY should still consult CAN-FD-FRAME-SUPPORT.
+        xml_rx_only_fd = xml_any.replace(
+            '<CAN-FRAME-TX-BEHAVIOR>CAN-20</CAN-FRAME-TX-BEHAVIOR>',
+            '<CAN-FD-FRAME-SUPPORT>1</CAN-FD-FRAME-SUPPORT>',
+        )
+        db_fd = cantools.database.load_string(xml_rx_only_fd, 'arxml')
+        self.assertTrue(db_fd.messages[0].is_fd)
+
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
         db.add_arxml_file('tests/files/arxml/ecu-extract-4.2.arxml')

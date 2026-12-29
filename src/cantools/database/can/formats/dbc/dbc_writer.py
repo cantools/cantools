@@ -651,12 +651,13 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
     message_lines: list[str] = []
 
     def format_mux(signal: Signal) -> str:
+        # a multiplexer which is itself multiplexed has both markers, e.g. 'm2M'
+        marker = ''
+        if signal.multiplexer_ids is not None:
+            marker += f'm{signal.multiplexer_ids[0]}'
         if signal.is_multiplexer:
-            return ' M'
-        elif signal.multiplexer_ids is not None:
-            return f' m{signal.multiplexer_ids[0]}'
-        else:
-            return ''
+            marker += 'M'
+        return f' {marker}' if marker else ''
 
     def format_receivers(message: Message, signal: Signal) -> str:
         receivers = signal.receivers or sorted(message.message_receivers)

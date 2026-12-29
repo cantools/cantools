@@ -40,7 +40,7 @@ BO_ 2147483649 ext_MUX_cascaded: 8 Vector__XXX
  SG_ muxed_B_1 m1 : 24|8@1- (1,0) [0|0] "" Vector__XXX
  SG_ muxed_B_0 m0 : 16|8@1- (1,0) [0|0] "" Vector__XXX
  SG_ muxed_A_1 m1 : 8|8@1- (1,0) [0|0] "" Vector__XXX
- SG_ muxed_A_2_MUX_B M : 8|8@1- (1,0) [0|0] "" Vector__XXX
+ SG_ muxed_A_2_MUX_B m2M : 8|8@1- (1,0) [0|0] "" Vector__XXX
  SG_ MUX_A M : 0|8@1- (1,0) [0|0] "" Vector__XXX
 
 

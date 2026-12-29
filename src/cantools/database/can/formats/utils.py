@@ -60,7 +60,8 @@ def _signal_definition(signal: Signal) -> tuple[object, ...]:
             signal.unit,
             signal.comments,
             signal.receivers,
-            signal.spn)
+            signal.spn,
+            signal.raw_initial)
 
 
 def merge_repeated_signals(signals: list[Signal]) -> list[Signal]:

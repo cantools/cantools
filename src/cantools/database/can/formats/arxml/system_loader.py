@@ -918,8 +918,10 @@ class SystemLoader:
         name = self._load_message_name(can_frame)
         frame_id = self._load_message_frame_id(can_frame_triggering)
         length = self._load_message_length(can_frame)
-        is_extended_frame = \
-            self._load_message_is_extended_frame(can_frame_triggering)
+        mode = self._get_text(can_frame_triggering, 'CAN-ADDRESSING-MODE')
+        autosar_specifics._is_mixed_addressing = mode == 'MIXED'
+        # Transmit MIXED frames as standard whenever the ID fits.
+        is_extended_frame = mode == 'EXTENDED' or (mode == 'MIXED' and frame_id > 0x7ff)
         comments = self._load_comments(can_frame)
 
         rx_behavior = \
@@ -1570,15 +1572,6 @@ class SystemLoader:
 
     def _load_message_length(self, can_frame: ElementTree.Element) -> int:
         return self._require_int(can_frame, 'FRAME-LENGTH')
-
-    def _load_message_is_extended_frame(
-        self, can_frame_triggering: ElementTree.Element
-    ) -> bool:
-        can_addressing_mode = \
-            self._get_child(can_frame_triggering, 'CAN-ADDRESSING-MODE')
-
-        return False if can_addressing_mode is None \
-                     else can_addressing_mode.text == 'EXTENDED'
 
     def _load_comments(self, node: ElementTree.Element) -> Comments | None:
         result: Comments = {}

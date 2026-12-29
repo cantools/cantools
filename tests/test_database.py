@@ -9539,6 +9539,19 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(msg.senders, ['TX_ECU'])
         self.assertEqual(msg.receivers, {'RX_ECU'})
 
+    def test_arxml_mixed_addressing_mode(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<CAN-ADDRESSING-MODE>STANDARD</CAN-ADDRESSING-MODE>',
+                          '<CAN-ADDRESSING-MODE>MIXED</CAN-ADDRESSING-MODE>')
+        db_std = cantools.database.load_string(xml, 'arxml')
+        self.assertFalse(db_std.messages[0].is_extended_frame)
+
+        db_ext = cantools.database.load_string(
+            xml.replace('<IDENTIFIER>1520</IDENTIFIER>', '<IDENTIFIER>4096</IDENTIFIER>'),
+            'arxml',
+        )
+        self.assertTrue(db_ext.messages[0].is_extended_frame)
+
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
         db.add_arxml_file('tests/files/arxml/ecu-extract-4.2.arxml')

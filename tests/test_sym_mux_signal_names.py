@@ -108,6 +108,27 @@ Sig=Value 16
         self.assertEqual(signal.multiplexer_ids, [1, 2])
         self.assertEqual(signal.conversion.scale, 2)
 
+    def test_multiplexer_id_without_signals_is_written(self):
+        # The choices of a multiplexer add ids without signals to the
+        # signal tree, and each is still written as a Mux= block.
+        db = cantools.database.load_string(
+            '''VERSION ""
+BS_:
+BU_:
+BO_ 256 Muxed: 3 Vector__XXX
+ SG_ Selector M : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ Value m1 : 8|8@1+ (2,0) [0|0] "" Vector__XXX
+ SG_ Other m2 : 8|8@1+ (3,0) [0|0] "" Vector__XXX
+
+VAL_ 256 Selector 1 "One" 2 "Two" 3 "Three" ;
+''', 'dbc')
+        dumped = db.as_sym_string()
+        self.assertIn('Mux="Selector" 0,8 3h', dumped)
+
+        reloaded = cantools.database.load_string(dumped, 'sym')
+        self.assertEqual(reloaded.get_message_by_name('Muxed').signal_tree,
+                         [{'Selector': {1: ['Value'], 2: ['Other']}}])
+
 
 if __name__ == '__main__':
     unittest.main()

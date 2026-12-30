@@ -83,6 +83,18 @@ def _element_text(elem: ElementTree.Element) -> str:
     return elem.text
 
 
+def _first_value_specification(
+    elem: ElementTree.Element, wrapper_tag: str | None = None,
+) -> ElementTree.Element | None:
+    """Match the first value element, skipping empty wrappers, comments and PIs."""
+    wrappers = (elem,) if wrapper_tag is None else elem.findall(wrapper_tag)
+    for wrapper in wrappers:
+        for child in wrapper:
+            if isinstance(child.tag, str):
+                return child
+    return None
+
+
 class _NsTagCache(dict[str, str]):
     """Cache mapping unprefixed XML tag names to namespace-qualified tags."""
 
@@ -187,6 +199,8 @@ class SystemLoader:
             raise NotImplementedError('This class only supports AUTOSAR '
                                       'versions 3 and 4')
 
+        # Per-loader caches to avoid repeating namespace tag formatting,
+        # reparsing shared signal metadata, and rescanning messages per PDU.
         ns_prefix = f'{{{xml_namespace}}}'
         self._tag_cache = _TagInfoCache(ns_prefix)
         self._ns_tags = _NsTagCache(ns_prefix)
@@ -201,6 +215,11 @@ class SystemLoader:
                 'DCM-I-PDU',
             )
         )
+        self._compu_method_cache: dict[
+            ElementTree.Element, tuple[float | None, float | None, float, float, Choices | None]
+        ] = {}
+        self._base_type_cache: dict[ElementTree.Element, tuple[bool, bool]] = {}
+        self._unit_cache: dict[ElementTree.Element, str | None] = {}
         self._pdu_path_to_messages: dict[str, tuple[Message, ...]] = {}
 
         self._create_arxml_reference_dicts()
@@ -278,6 +297,10 @@ class SystemLoader:
                 # the data IDs (for end-to-end protection)
                 self._load_e2e_properties(root_packages)
             finally:
+                # Do not retain messages or parsed signal metadata between loads.
+                self._compu_method_cache.clear()
+                self._base_type_cache.clear()
+                self._unit_cache.clear()
                 self._pdu_path_to_messages.clear()
         else:
             buses = []
@@ -1743,6 +1766,7 @@ class SystemLoader:
         # loading initial values is way too complicated, so it is the
         # job of a separate method
         initial_string = self._load_arxml_init_value_string(i_signal, system_signal)
+
         if initial_string is not None:
             try:
                 raw_initial = parse_number_string(initial_string, allow_float=is_float)
@@ -1845,7 +1869,7 @@ class SystemLoader:
 
         if self.autosar_version_newer(4):
             val_text = self._resolve_value_specification(
-                invalid_val.find('*'),
+                _first_value_specification(invalid_val),
                 context='signal invalid value',
             )
             return None if val_text is None else parse_number_string(val_text, allow_float=is_float)
@@ -1867,9 +1891,9 @@ class SystemLoader:
         """
         is_ar4 = self.autosar_version_newer(4)
         if is_ar4:
-            value_spec = signal_elem.find('ns:INIT-VALUE/*', self._xml_namespaces)
+            value_spec = _first_value_specification(signal_elem, self._ns_tags['INIT-VALUE'])
         else:
-            ref = signal_elem.find('ns:INIT-VALUE-REF', self._xml_namespaces)
+            ref = signal_elem.find(self._ns_tags['INIT-VALUE-REF'])
             if ref is None:
                 return None
             value_spec = self._follow_arxml_reference(
@@ -1888,7 +1912,7 @@ class SystemLoader:
         context: str,
     ) -> str | None:
         is_ar4 = self.autosar_version_newer(4)
-        const_value_path = 'ns:VALUE-SPEC/*' if is_ar4 else 'ns:VALUE/*'
+        const_value_tag = 'VALUE-SPEC' if is_ar4 else 'VALUE'
         const_ref_tag = self._ns_tags['CONSTANT-REFERENCE']
         visited: set[ElementTree.Element] = set()
         while value_spec is not None and value_spec.tag == const_ref_tag:
@@ -1898,7 +1922,7 @@ class SystemLoader:
             constant = self._get_child(value_spec, '&CONSTANT')
             if constant is None:
                 return None
-            value_spec = constant.find(const_value_path, self._xml_namespaces)
+            value_spec = _first_value_specification(constant, self._ns_tags[const_value_tag])
 
         if value_spec is None:
             return None
@@ -1923,6 +1947,9 @@ class SystemLoader:
         if unit is None:
             return None
 
+        if unit in self._unit_cache:
+            return self._unit_cache[unit]
+
         name = self._get_text(unit, 'DISPLAY-NAME')
         if not name:
             names = {
@@ -1930,7 +1957,9 @@ class SystemLoader:
                 for entry in self._get_arxml_children(unit, ['LONG-NAME', '*L-4'])
             }
             name = names.get('FOR-ALL') or names.get('EN') or next(filter(None, names.values()), None)
-        return None if name == 'NoUnit' else name
+        unit_text = None if name == 'NoUnit' else name
+        self._unit_cache[unit] = unit_text
+        return unit_text
 
     def _load_choice(
         self,
@@ -2067,11 +2096,34 @@ class SystemLoader:
 
         return limit
 
+    @staticmethod
+    def _clone_choices(choices: Choices | None) -> Choices | None:
+        """Return an isolated copy of a signal choices mapping.
+
+        ``NamedSignalValue`` instances and their ``comments`` dicts are
+        mutable, so signals sharing a cached ``COMPU-METHOD`` must each receive
+        their own copy.
+        """
+        if choices is None:
+            return None
+        return OrderedDict(
+            (
+                k,
+                NamedSignalValue(v.value, v.name, dict(v.comments))
+                if isinstance(v, NamedSignalValue)
+                else v,
+            )
+            for k, v in choices.items()
+        )
+
     def _load_system_signal(
         self,
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
     ) -> _SystemSignalInfo:
+        """Load conversion metadata, unit, and comments for a signal, reusing
+        cached ``COMPU-METHOD`` results across signals.
+        """
         compu_method = self._get_signal_property(i_signal, system_signal, ['&COMPU-METHOD'])
 
         info = _SystemSignalInfo(
@@ -2080,7 +2132,22 @@ class SystemLoader:
                       else self._load_comments(system_signal)),
         )
         if compu_method is not None:
-            self._load_compu_method(compu_method, info)
+            # Reuse parsed COMPU-METHOD metadata across signals. Storing
+            # info.choices directly on miss avoids cloning unshared methods
+            # (nothing mutates choices during load()); subsequent hits clone.
+            cached_cm = self._compu_method_cache.get(compu_method)
+            if cached_cm is not None:
+                info.minimum, info.maximum, info.factor, info.offset, cached_choices = cached_cm
+                info.choices = self._clone_choices(cached_choices)
+            else:
+                self._load_compu_method(compu_method, info)
+                self._compu_method_cache[compu_method] = (
+                    info.minimum,
+                    info.maximum,
+                    info.factor,
+                    info.offset,
+                    info.choices,
+                )
 
         if not self.autosar_version_newer(4) and (info.minimum is None or info.maximum is None or info.unit is None):
             constr = self._get_signal_property(i_signal, system_signal, ['&DATA-CONSTR'])
@@ -2150,11 +2217,21 @@ class SystemLoader:
         system_signal: ElementTree.Element | None,
     ) -> tuple[bool, bool]:
         if base_type is not None:
+            cached = self._base_type_cache.get(base_type)
+            if cached is not None:
+                return cached
             encoding = self._get_child(base_type, 'BASE-TYPE-ENCODING')
             if encoding is not None:
                 encoding_text = (encoding.text or '').strip()
                 # As in AUTOSAR 4, approximate 1C and SM as two's complement.
-                return encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754'
+                result = (encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754')
+                self._base_type_cache[base_type] = result
+                return result
+            if self.autosar_version_newer(4):
+                # Only cache missing BASE-TYPE-ENCODING for AUTOSAR 4;
+                # AUTOSAR 3 falls back to the signal-specific DATA-TYPE below.
+                self._base_type_cache[base_type] = (False, False)
+                return False, False
 
         if not self.autosar_version_newer(4) and system_signal is not None:
             data_type = self._get_child(system_signal, '&DATA-TYPE')

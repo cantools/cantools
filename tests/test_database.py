@@ -11565,6 +11565,107 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
         self.assertIsNotNone(pdu_ref)
         self.assertNotIn(pdu_ref, loader._node_to_arxml_path)
 
+    def test_arxml_literal_init_value_lookup(self):
+        root = ElementTree.parse('tests/files/arxml/compu_method_no_category.arxml').getroot()
+        signal = root.find('.//{*}I-SIGNAL')
+        init = signal.find('{*}INIT-VALUE')
+        # Only literal wrappers count, and empty ones have no value specification.
+        signal.insert(0, ElementTree.Element(init.tag + '-REF'))
+        signal.insert(1, ElementTree.Element(init.tag))
+        init.find('.//{*}VALUE').text = '1'
+        db = SystemLoader(root, strict=True, sort_signals=None).load()
+        self.assertEqual(db.messages[0].signals[0].raw_initial, 1)
+
+    def test_arxml_shared_compu_method_choices_isolated(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/schema/r4.0}'
+        cm_with_vt = next(
+            cm.find(f'{ns}SHORT-NAME').text
+            for cm in root.findall(f'.//{ns}COMPU-METHOD')
+            if cm.find(f'.//{ns}VT') is not None
+        )
+        cm_refs = root.findall(f'.//{ns}COMPU-METHOD-REF')
+        target_cm = next(ref.text for ref in cm_refs if ref.text.endswith(f'/{cm_with_vt}'))
+
+        for ref in cm_refs:
+            ref.text = target_cm
+
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        sigs_with_choices = [s for m in db.messages for s in m.signals if s.choices]
+        self.assertGreaterEqual(len(sigs_with_choices), 2)
+        first_key = next(iter(sigs_with_choices[0].choices))
+        sigs_with_choices[0].choices[first_key].comments['EN'] = 'mutated'
+        self.assertNotEqual(
+            sigs_with_choices[1].choices[first_key].comments.get('EN'),
+            'mutated',
+        )
+
+    def test_arxml3_shared_base_type_without_encoding_not_cached(self):
+        """Ensure AUTOSAR 3 signals sharing a SW-BASE-TYPE without
+        BASE-TYPE-ENCODING still fall back to their own DATA-TYPE signedness.
+        """
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/3.2.3}'
+
+        data_types_elems = next(
+            pkg.find(f'{ns}ELEMENTS')
+            for pkg in root.findall(f'.//{ns}AR-PACKAGE')
+            if pkg.find(f'{ns}SHORT-NAME').text == 'DataTypes'
+        )
+        shared_bt = ElementTree.SubElement(data_types_elems, f'{ns}SW-BASE-TYPE')
+        ElementTree.SubElement(shared_bt, f'{ns}SHORT-NAME').text = 'SharedBase'
+
+        for dt_name, lower in (('Movement', '0'), ('Position', '-4')):
+            dt = next(
+                el for el in data_types_elems.findall(f'{ns}INTEGER-TYPE')
+                if el.find(f'{ns}SHORT-NAME').text == dt_name
+            )
+            props = dt.find(f'{ns}SW-DATA-DEF-PROPS')
+            bt_ref = ElementTree.SubElement(
+                props, f'{ns}BASE-TYPE-REF', {'DEST': 'SW-BASE-TYPE'}
+            )
+            bt_ref.text = '/DataTypes/SharedBase'
+            dt.find(f'{ns}LOWER-LIMIT').text = lower
+
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        sigs = {s.name: s for m in db.messages for s in m.signals}
+        self.assertFalse(sigs['Movement'].is_signed)
+        self.assertTrue(sigs['Position'].is_signed)
+
+    def test_arxml_loader_reuse_after_mutating_choices(self):
+        """Ensure reusing a SystemLoader after mutating choices from an earlier
+        load() does not leak mutations into subsequent load() results.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        loader = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None)
+
+        db1 = loader.load()
+        sig1 = next(s for m in db1.messages for s in m.signals if s.choices)
+        first_key = next(iter(sig1.choices))
+        sig1.choices[first_key].comments['EN'] = 'mutated'
+
+        db2 = loader.load()
+        sig2 = next(s for m in db2.messages for s in m.signals if s.name == sig1.name)
+        self.assertNotEqual(sig2.choices[first_key].comments.get('EN'), 'mutated')
+
+    def test_arxml_loader_reloads_signal_metadata(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+
+        def load_signals():
+            return {s.name: s for m in loader.load().messages for s in m.signals}
+
+        first = load_signals()
+        self.assertEqual(first['signal1'].unit, 'm')
+        self.assertTrue(first['signal2'].is_signed)
+        root.find(".//{*}UNIT[{*}SHORT-NAME='meters']/{*}DISPLAY-NAME").text = 'cm'
+        root.find(".//{*}SW-BASE-TYPE[{*}SHORT-NAME='S16']/{*}BASE-TYPE-ENCODING").text = 'NONE'
+        second = load_signals()
+        self.assertEqual(second['signal1'].unit, 'cm')
+        self.assertFalse(second['signal2'].is_signed)
+
     def test_arxml_loader_releases_messages_on_success_and_failure(self):
         root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
         loader = SystemLoader(root, strict=True, sort_signals=None)
@@ -11576,6 +11677,29 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
         self.assertFalse(loader._pdu_path_to_messages)
         self.assertTrue(loader.load().messages)
         self.assertFalse(loader._pdu_path_to_messages)
+
+    def test_arxml_value_spec_with_xml_comment(self):
+        """Ensure XML comments before value specifications are skipped when
+        the ElementTree was parsed with insert_comments=True.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        self.assertIn('<INIT-VALUE>', xml)
+        xml_with_comment = xml.replace('<INIT-VALUE>', '<INIT-VALUE><!-- init comment -->', 1)
+
+        parser = ElementTree.XMLParser(
+            target=ElementTree.TreeBuilder(insert_comments=True)
+        )
+        root_with_comment = ElementTree.fromstring(xml_with_comment, parser=parser)
+        db_with_comment = SystemLoader(root_with_comment, strict=True, sort_signals=None).load()
+        db_plain = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None).load()
+
+        initials_with_comment = {
+            s.name: s.raw_initial for m in db_with_comment.messages for s in m.signals
+        }
+        initials_plain = {
+            s.name: s.raw_initial for m in db_plain.messages for s in m.signals
+        }
+        self.assertEqual(initials_with_comment, initials_plain)
 
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.

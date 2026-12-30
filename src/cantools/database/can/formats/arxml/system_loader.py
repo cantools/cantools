@@ -916,10 +916,28 @@ class SystemLoader:
 
         return messages
 
-    def _optional_refs(
-        self, node: ElementTree.Element, path: str
+    def _find_children(
+        self, node: ElementTree.Element, path: tuple[str, ...]
     ) -> list[ElementTree.Element]:
-        return self._resolve_refs(node.findall(path, self._xml_namespaces))
+        """Return descendant elements matching a direct tag path without ElementPath."""
+        ns_tags = self._ns_tags
+        elems: list[ElementTree.Element] = [node]
+        for tag_name in path:
+            ns_tag = ns_tags[tag_name]
+            elems = [
+                child
+                for elem in elems
+                for child in elem
+                if child.tag == ns_tag
+            ]
+            if not elems:
+                return elems
+        return elems
+
+    def _optional_refs(
+        self, node: ElementTree.Element, path: tuple[str, ...]
+    ) -> list[ElementTree.Element]:
+        return self._resolve_refs(self._find_children(node, path))
 
     def _resolve_refs(self, refs: list[ElementTree.Element]) -> list[ElementTree.Element]:
         """Skip unresolved routing references in partial system descriptions."""
@@ -939,20 +957,27 @@ class SystemLoader:
     ) -> tuple[list[ElementTree.Element], list[ElementTree.Element], list[ElementTree.Element] | None]:
         """Return ports, PDU triggerings and signal triggerings. Only absent links allow channel fallback."""
         if self.autosar_version_newer(4):
-            pdu_path = 'ns:PDU-TRIGGERINGS/ns:PDU-TRIGGERING-REF-CONDITIONAL/ns:PDU-TRIGGERING-REF'
-            signal_path = ('ns:I-SIGNAL-TRIGGERINGS/ns:I-SIGNAL-TRIGGERING-REF-CONDITIONAL/'
-                           'ns:I-SIGNAL-TRIGGERING-REF')
+            pdu_path: tuple[str, ...] = (
+                'PDU-TRIGGERINGS',
+                'PDU-TRIGGERING-REF-CONDITIONAL',
+                'PDU-TRIGGERING-REF',
+            )
+            signal_path: tuple[str, ...] = (
+                'I-SIGNAL-TRIGGERINGS',
+                'I-SIGNAL-TRIGGERING-REF-CONDITIONAL',
+                'I-SIGNAL-TRIGGERING-REF',
+            )
         else:
-            pdu_path = 'ns:I-PDU-TRIGGERING-REFS/ns:I-PDU-TRIGGERING-REF'
-            signal_path = 'ns:I-SIGNAL-TRIGGERING-REFS/ns:I-SIGNAL-TRIGGERING-REF'
+            pdu_path = ('I-PDU-TRIGGERING-REFS', 'I-PDU-TRIGGERING-REF')
+            signal_path = ('I-SIGNAL-TRIGGERING-REFS', 'I-SIGNAL-TRIGGERING-REF')
 
-        ports = self._optional_refs(frame, 'ns:FRAME-PORT-REFS/ns:FRAME-PORT-REF')
-        pdu_refs = frame.findall(pdu_path, self._xml_namespaces)
+        ports = self._optional_refs(frame, ('FRAME-PORT-REFS', 'FRAME-PORT-REF'))
+        pdu_refs = self._find_children(frame, pdu_path)
         pdus = self._resolve_refs(pdu_refs)
         signal_refs = []
         for pdu in pdus:
-            ports.extend(self._optional_refs(pdu, 'ns:I-PDU-PORT-REFS/ns:I-PDU-PORT-REF'))
-            signal_refs.extend(pdu.findall(signal_path, self._xml_namespaces))
+            ports.extend(self._optional_refs(pdu, ('I-PDU-PORT-REFS', 'I-PDU-PORT-REF')))
+            signal_refs.extend(self._find_children(pdu, signal_path))
         if not signal_refs and len(pdus) == len(pdu_refs):
             return ports, pdus, None
         return ports, pdus, self._resolve_refs(signal_refs)
@@ -962,15 +987,14 @@ class SystemLoader:
     ) -> _SignalReceivers:
         receivers: _SignalReceivers = {}
         is_ar4 = self.autosar_version_newer(4)
+        signal_ref_path = ('I-SIGNAL-REF',) if is_ar4 else ('SIGNAL-REF',)
         for triggering in triggerings:
-            signals = self._optional_refs(
-                triggering, 'ns:I-SIGNAL-REF' if is_ar4 else 'ns:SIGNAL-REF'
-            )
+            signals = self._optional_refs(triggering, signal_ref_path)
             if is_ar4:
-                for group in self._optional_refs(triggering, 'ns:I-SIGNAL-GROUP-REF'):
-                    signals.extend(self._optional_refs(group, 'ns:I-SIGNAL-REFS/ns:I-SIGNAL-REF'))
+                for group in self._optional_refs(triggering, ('I-SIGNAL-GROUP-REF',)):
+                    signals.extend(self._optional_refs(group, ('I-SIGNAL-REFS', 'I-SIGNAL-REF')))
             for port in self._optional_refs(
-                triggering, 'ns:I-SIGNAL-PORT-REFS/ns:I-SIGNAL-PORT-REF'
+                triggering, ('I-SIGNAL-PORT-REFS', 'I-SIGNAL-PORT-REF')
             ):
                 ecu = self._port_to_ecu_name.get(port)
                 if ecu is None or self._get_text(port, 'COMMUNICATION-DIRECTION') != 'IN':
@@ -1063,7 +1087,7 @@ class SystemLoader:
         cycle_time = data.cycle_time
         if cycle_time is None and not self.autosar_version_newer(4):
             for pdu_trig in pdu_triggerings:
-                refs = pdu_trig.findall('ns:I-PDU-REF', self._xml_namespaces)
+                refs = self._find_children(pdu_trig, ('I-PDU-REF',))
                 if refs and pdu not in self._resolve_refs(refs):
                     continue
                 cycle_time = self._load_cycle_time(pdu_trig, 'TIMING-REQUIREMENT')

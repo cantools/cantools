@@ -87,6 +87,18 @@ def test_pcan_status_records() -> None:
     assert parser.parse_line('5) 1346.834 1 Warng FFFFFFFF - 4 00 00 00 04 BUSLIGHT') is None
 
 
+@pytest.mark.parametrize('prefix', ['', '(001.000000) ', '(2025-01-01 12:30:00) '])
+def test_candump_suffixes(prefix: str) -> None:
+    parser = cantools.logreader.Parser()
+    row = f'{prefix}vcan0 123 [2] AA BB'
+    for suffix in [' garbage', ' C', " 'unclosed", " '..' extra"]:
+        assert parser.parse_line(row + suffix) is None
+    for suffix in ['', " '..'", " '..' :: decoded", ' :: decoded']:
+        frame = parser.parse(row + suffix)
+        assert frame is not None and frame.data == b'\xaa\xbb'
+    assert isinstance(parser.parse_line(row + ' ERRORFRAME'), cantools.logreader.IgnoredRecord)
+
+
 @pytest.mark.parametrize('row', [
     '1) {time} 0343 1 AA',
     '1 {time}.000 DT 1 0343 Rx - 1 AA',

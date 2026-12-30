@@ -1831,6 +1831,19 @@ def _is_sender_or_receiver(cg_message: "CodeGenMessage", node_name: str | None) 
     return _is_sender(cg_message, node_name) or _is_message_receiver(cg_message, node_name)
 
 
+def _check_signal_lengths(cg_messages: list["CodeGenMessage"], node_name: str | None) -> None:
+    for cg_message in cg_messages:
+        if not _is_sender_or_receiver(cg_message, node_name):
+            continue
+
+        for signal in cg_message.message.signals:
+            if signal.length > 64:
+                raise ValueError(f"Signal '{signal.name}' in message "
+                                 f"'{cg_message.message.name}' is {signal.length} bits long, "
+                                 f"but C source can only be generated for signals of at "
+                                 f"most 64 bits.")
+
+
 def _get_floating_point_type(use_float: bool) -> str:
     return 'float' if use_float else 'double'
 
@@ -2178,6 +2191,7 @@ def generate(database: "Database",
         cg_messages.append(CodeGenMessage(message, use_float=use_float,
                                           exact_integers=exact_integers))
     _dedupe_message_names(cg_messages)
+    _check_signal_lengths(cg_messages, node_name)
     include_guard = f'{database_name.upper()}_H'
     frame_id_defines = _generate_frame_id_defines(database_name, cg_messages, node_name)
     frame_length_defines = _generate_frame_length_defines(database_name,

@@ -179,6 +179,15 @@ The plot subcommand is similar to the decode subcommand but messages are visuali
 
 .. image:: https://github.com/cantools/cantools/raw/master/docs/plot-1.png
 
+``plot`` uses the same log reader as ``decode`` and thus also accepts
+PCAN traces and the single-line or multi-line output of ``cantools
+decode``:
+
+.. code-block:: bash
+
+    $ cantools plot tests/files/dbc/abs.dbc < recording.trc
+    $ cantools decode tests/files/dbc/abs.dbc < recording.trc | cantools plot tests/files/dbc/abs.dbc
+
 If you don't want to show all signals you can select the desired signals with command line arguments.
 A ``*`` can stand for any number of any character, a ``?`` for exactly one arbitrary character.
 Signals separated by a ``-`` are displayed in separate subplots.

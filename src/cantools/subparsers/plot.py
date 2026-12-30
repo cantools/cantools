@@ -1,6 +1,6 @@
 
 '''
-Decode "candump" CAN frames or the output of "cantools decode"
+Decode "candump" CAN frames, PCAN traces or the output of "cantools decode"
 read from standard input and plot them using matplotlib.
 You can select which signals to plot by specifying them on the command line.
 Each signal is one argument and has the pattern "[bo.]sg[:fmt]"
@@ -50,14 +50,14 @@ All signals (independent of the subplot and vertical axis) share the same horizo
 '''
 
 import argparse
-import binascii
 import datetime
 import re
-import struct
 import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
+
     from matplotlib.artist import Artist
     from matplotlib.axes import Axes
 
@@ -68,9 +68,9 @@ try:
 except ImportError:
     plt = None  # type: ignore[assignment,unused-ignore]
 
-from .. import database, errors
+from .. import database, errors, logreader
 from ..database.namedsignalvalue import NamedSignalValue
-from ..logreader import CAN_ERR_FLAG, _parse_candump_date
+from ..logreader import TimestampFormat
 
 # X-axis coordinates: naive datetime for absolute timestamps, float seconds for
 # relative timestamps, or integer line numbers (compatible with float) for
@@ -98,32 +98,48 @@ if plt is not None:
     plt.rcParams["date.autoformatter.microsecond"] = "%H:%M:%S.%f"
 
 
-# Matches 'candump' output, i.e. "vcan0  1F0   [8]  00 00 00 00 00 00 1B C1",
-# with the ASCII column of 'candump -a' and the ERRORFRAME marker of 'candump -e',
-# the "RX - - " of 'candump -x' and the raw DLC in braces of 'candump -8'.
-RE_CANDUMP = re.compile(r"^\s*(?:\((?P<time>.*?)\))?\s*\S+\s+(?:[RT]X [B-] [E-]\s+)?(?P<frameid>[0-9A-F]+)\s*(?:\[\d+\]|\{[0-9A-F]\})\s*(?:remote request|(?P<data>(?:[0-9A-F]{2}(?: *[0-9A-F]{2})*)?))\s*(?:'.*'\s*)?(?:ERRORFRAME)?(?:::.*)?$")
-# Matches 'cantools decode' output, i.e. ")", "   voltage: 0 V," or "   state: Enabled,".
-RE_DECODE = re.compile(r'\w+\(|\s+\w+:\s.*|\)')
-# Matches 'candump -l' (or -L) output, i.e. "(1594172461.968006) vcan0 1F0#0000000000001BC1",
-# CAN FD frames "(1594172461.968006) vcan0 1F0##00000000000001BC1" and remote frames "1F0#R",
-# the raw DLC suffix "_C" of eight data bytes or of a remote frame "R8",
-# with the " :: ..." that 'cantools decode' appends.
-RE_CANDUMP_LOG = re.compile(r'^\((?P<time>\d+\.\d+)\)\s+\S+\s+(?P<frameid>[\dA-F]+)#(?:#[\dA-F])?(?:R[0-8]?|(?P<data>(?:[\dA-Fa-f]{2})*))(?:(?:(?<=#R8)|(?<=#[\dA-Fa-f]{16}))_[9A-Fa-f])?(\s+[RT])?(?:\s+::.*)?$')
+def _records(lines: 'Iterable[str]') -> 'Iterator[tuple[str, logreader.ParseResult]]':
+    """Yield ``(line, result)`` for each non-empty log line in ``lines``.
+
+    Uses ``logreader.Parser(tz=None)`` so absolute timestamps are naive
+    datetimes compatible with matplotlib. Strips single-line ``cantools decode``
+    `` :: ...`` suffixes when needed and skips multiline decoded signal blocks
+    (including indented container entries) so decoded output neither advances
+    line numbers nor triggers syntax errors.
+    """
+    parser = logreader.Parser(tz=None)
+    expect_message = False
+    in_message = False
+    for raw in lines:
+        line = raw.rstrip('\r\n')
+        if not line:
+            continue
+
+        # Only a frame ending in " ::" introduces a multiline decode block.
+        # Nested container entries are indented, including their closing ')'.
+        if expect_message and line.endswith('('):
+            expect_message = False
+            in_message = True
+            continue
+        if in_message and line == ')':
+            in_message = False
+            continue
+
+        text = line.rstrip()
+        frame = parser.parse_line(text)
+        # Try parsing the full line first because a quoted candump ASCII column
+        # can itself contain ' ::', and long candump already allows '::'
+        # suffixes; compact candump and PCAN patterns need the suffix stripped.
+        if frame is None and ' ::' in text:
+            frame = parser.parse_line(text.partition(' ::')[0].rstrip())
+        if in_message and frame is None and line.startswith('    '):
+            continue
+        in_message = False
+        expect_message = isinstance(frame, logreader.DataFrame) and text.endswith(' ::')
+        yield line, frame
 
 
-def _mo_unpack(mo):
-    '''extract the data from a re match object'''
-    timestamp = mo.group('time')
-    frame_id = mo.group('frameid')
-    frame_id = '0' * (8 - len(frame_id)) + frame_id
-    frame_id = binascii.unhexlify(frame_id)
-    frame_id = struct.unpack('>I', frame_id)[0]
-    # A remote frame leaves the data group unmatched and carries no payload.
-    data = binascii.unhexlify((mo.group('data') or '').replace(' ', ''))
-
-    return timestamp, frame_id, data
-
-class TimestampParser:
+class TimeAxis:
 
     '''
     Parses the values for the horizontal axis
@@ -132,47 +148,64 @@ class TimestampParser:
     are given it falls back to line numbers.
     '''
 
-    # candump -ta, -tz and -td have the same timestamp syntax: a floating number in seconds.
-    # In case of -td using timestamps does not seem useful and a user should use --line-numbers.
-    # The following constant shall distinguish between -ta and -tz.
-    # If the first timestamp is bigger than THRESHOLD_ABSOLUTE_SECONDS I am assuming -ta is used
-    # and convert timestamps to datetime objects which will print a date.
-    # Otherwise I'll assume -tz is used and format them using timedelta objects.
-    # I am not using zero to compare against in case the beginning of the log file is stripped.
-    THRESHOLD_ABSOLUTE_SECONDS = 60*60*24*7
+    def __init__(self, start: str | None = None, stop: str | None = None) -> None:
+        self.timestamp_format: TimestampFormat | None = None
+        self.first_timestamp: datetime.datetime | None = None
+        self.reference_time: datetime.datetime | None = None
+        # Keep raw --start/--stop strings until the first data frame reveals
+        # the timestamp format, avoiding mutation of argparse.Namespace.
+        self._start = start
+        self._stop = stop
+        self.start: Coordinate | None = None
+        self.stop: Coordinate | None = None
 
+    def use_line_numbers(self) -> None:
+        """Select the line-number axis and parse ``--start``/``--stop`` as
+        integer line counts.
+        """
+        self.timestamp_format = TimestampFormat.MISSING
+        self.start = int(self._start) if self._start is not None else None
+        self.stop = int(self._stop) if self._stop is not None else None
 
-    def __init__(self, args):
-        self.use_timestamp = None
-        self.relative = None
-        self._parse_timestamp = None
-        self.first_timestamp = None
-        self.args = args
+    def observe_reference(self, timestamp: logreader.TimestampType) -> None:
+        """Record an absolute timestamp from a leading non-data record (such as
+        a CAN error frame) as a fallback date for partial ``--start``/``--stop``
+        bounds, without locking in the axis format or label.
+        """
+        if self.timestamp_format is None and self.reference_time is None and isinstance(timestamp, datetime.datetime):
+            self.reference_time = timestamp
 
-    def use_line_numbers(self):
-        self.use_timestamp = False
-        self.init_start_stop(None)
-
-    def init_start_stop(self, x0):
-        if self.use_timestamp and self.relative:
-            parse = self.parse_user_input_relative_time
-        elif self.use_timestamp:
-            parse = self.parse_user_input_absolute_time
+    def init_start_stop(self, timestamp: logreader.TimestampType) -> None:
+        """Initialize the axis format and parsed ``--start``/``--stop`` bounds
+        from the first data frame's timestamp.
+        """
+        if isinstance(timestamp, datetime.datetime):
+            self.timestamp_format = TimestampFormat.ABSOLUTE
+            self.first_timestamp = timestamp
+            reference = self.reference_time or timestamp
+            if self._start is not None:
+                # Let --start set both the axis label date and the fallback
+                # date/time for any omitted leading fields in --stop.
+                reference = self.parse_user_input_absolute_time(self._start, reference)
+                self.start = self.first_timestamp = reference
+            if self._stop is not None:
+                self.stop = self.parse_user_input_absolute_time(self._stop, reference)
+        elif isinstance(timestamp, datetime.timedelta):
+            self.timestamp_format = TimestampFormat.RELATIVE
+            if self._start is not None:
+                self.start = self.parse_user_input_relative_time(self._start)
+            if self._stop is not None:
+                self.stop = self.parse_user_input_relative_time(self._stop)
         else:
-            def parse(s, _x0):
-                return int(s)
+            self.use_line_numbers()
 
-        if self.args.start is not None:
-            self.args.start = parse(self.args.start, x0)
-            x0 = self.args.start
-            self.first_timestamp = x0
-        if self.args.stop is not None:
-            self.args.stop = parse(self.args.stop, x0)
-
-    def parse_user_input_relative_time(self, user_input, first_timestamp):
+    def parse_user_input_relative_time(self, user_input: str) -> float:
+        """Parse a numeric second offset or timedelta-like string into seconds."""
         try:
-            return float(user_input)
-        except ValueError:
+            # Round-trip through timedelta to match logreader's microsecond
+            # resolution and reject out-of-range offsets consistently.
+            return datetime.timedelta(seconds=float(user_input)).total_seconds()
+        except (ValueError, OverflowError):
             pass
 
         patterns_hour = ['%H:%M:', '%H:%M:%S', '%H:%M:%S.%f']
@@ -185,17 +218,18 @@ class TimestampParser:
                 patterns_day.append(pattern_day+day_time_sep+pattern_time)
 
         for pattern in patterns_minute + patterns_hour + patterns_day:
-            t = self.strptimedelta_in_seconds(user_input, pattern)
+            t = self.strptimedelta(user_input, pattern)
             if t is not None:
-                return t
+                return t.total_seconds()
 
         raise ValueError(f"Failed to parse relative time {user_input!r}.\n\nPlease note that an input like 'xx:xx' is ambiguous. It could be either 'HH:MM' or 'MM:SS'. Please specify what you want by adding a leading or trailing colon: 'HH:MM:' or ':MM:SS' (or 'MM:SS.').")
 
-    def strptimedelta_in_seconds(self, user_input, pattern):
-        '''
-        Parse the string representation of a time delta object.
-        Return value: int in seconds or None if parsing failed.
-        '''
+    def strptimedelta(
+        self,
+        user_input: str,
+        pattern: str,
+    ) -> datetime.timedelta | None:
+        """Return a timedelta or None if the pattern does not match."""
         # I cannot use `datetime.datetime.strptime(user_input, pattern) - datetime.datetime.strptime("", "")` because it treats no day as 1 day
         p = pattern
         p = p.replace('%H', '{hour}')
@@ -216,10 +250,17 @@ class TimestampParser:
 
         d = m.groupdict('0')
         seconds = float(d.pop('s','0') + '.' + d.pop('ms','0'))
-        d = {key:int(d[key]) for key in d}
-        return ((d.pop('day',0)*24 + d.pop('hour',0))*60 + d.pop('min',0))*60 + seconds
+        return datetime.timedelta(days=int(d.get('day', 0)), hours=int(d.get('hour', 0)),
+                                  minutes=int(d.get('min', 0)), seconds=seconds)
 
-    def parse_user_input_absolute_time(self, user_input, first_timestamp):
+    def parse_user_input_absolute_time(
+        self,
+        user_input: str,
+        first_timestamp: datetime.datetime | None,
+    ) -> datetime.datetime:
+        """Parse a full or partial timestamp, filling omitted leading date/time
+        fields from ``first_timestamp``.
+        """
         patterns_year = ['%Y-%m-%d', '%d.%m.%Y']
         patterns_month = ['%m-%d', '%d.%m.']
         patterns_day = ['%d.']
@@ -264,79 +305,52 @@ class TimestampParser:
 
         raise ValueError(f"Failed to parse absolute time {user_input!r}.\n\nPlease note that an input like 'xx:xx' is ambiguous. It could be either 'HH:MM' or 'MM:SS'. Please specify what you want by adding a leading or trailing colon: 'HH:MM:' or ':MM:SS' (or 'MM:SS.').")
 
-    def first_parse_timestamp(self, timestamp, linenumber):
-        if timestamp is None:
-            self.use_timestamp = False
+    def coordinate(
+        self,
+        frame: logreader.DataFrame,
+        linenumber: int,
+    ) -> Coordinate:
+        """Convert ``frame`` into its x-axis coordinate, locking in the axis
+        format on the first frame and rejecting mixed timestamp kinds.
+        """
+        if self.timestamp_format is None:
+            self.init_start_stop(frame.timestamp)
+
+        if self.timestamp_format == TimestampFormat.MISSING:
             return linenumber
+        if frame.timestamp_format != self.timestamp_format:
+            raise ValueError(f"Mixed absolute and relative timestamps at line {linenumber}. "
+                             "Use --line-numbers to plot this log.")
+        if isinstance(frame.timestamp, datetime.timedelta):
+            return frame.timestamp.total_seconds()
+        assert isinstance(frame.timestamp, datetime.datetime)
+        return frame.timestamp
 
-        try:
-            out = self.parse_absolute_timestamp(timestamp)
-            self.use_timestamp = True
-            self.relative = False
-            self.first_timestamp = out
-            self._parse_timestamp = self.parse_absolute_timestamp
-            return out
-        except ValueError:
-            pass
-
-        try:
-            if float(timestamp) > self.THRESHOLD_ABSOLUTE_SECONDS:
-                out = self.parse_absolute_seconds(timestamp)
-                self.relative = False
-                self.first_timestamp = out
-                self._parse_timestamp = self.parse_absolute_seconds
-            else:
-                out = self.parse_seconds(timestamp)
-                self.relative = True
-                self._parse_timestamp = self.parse_seconds
-
-            self.use_timestamp = True
-            return out
-        except ValueError:
-            pass
-
-        self.use_timestamp = False
-        return linenumber
-
-    def parse_timestamp(self, timestamp, linenumber):
-        if self.use_timestamp is None:
-            x = self.first_parse_timestamp(timestamp, linenumber)
-            self.init_start_stop(x)
-            return x
-
-        if self.use_timestamp:
-            return self._parse_timestamp(timestamp)
-        else:
-            return linenumber
-
-    def is_ignored_line(self, linenumber):
+    def is_ignored_line(self, linenumber: int) -> bool:
         '''
         Whether --start or --stop exclude a line which could not be parsed.
         This is unknown if timestamps are used.
         '''
-        if self.use_timestamp is not False:
+        if self.timestamp_format != TimestampFormat.MISSING:
             return False
 
-        return ((self.args.start is not None and linenumber < self.args.start)
-                or (self.args.stop is not None and linenumber > self.args.stop))
+        return self.before_start(linenumber) or self.after_stop(linenumber)
 
-    def parse_absolute_timestamp(self, timestamp):
-        return _parse_candump_date(timestamp)
+    def before_start(self, x: Coordinate) -> bool:
+        if isinstance(x, datetime.datetime):
+            return isinstance(self.start, datetime.datetime) and x < self.start
+        return isinstance(self.start, int | float) and x < self.start
 
-    @staticmethod
-    def parse_absolute_seconds(timestamp):
-        return datetime.datetime.fromtimestamp(float(timestamp))  # noqa: DTZ006
+    def after_stop(self, x: Coordinate) -> bool:
+        if isinstance(x, datetime.datetime):
+            return isinstance(self.stop, datetime.datetime) and x > self.stop
+        return isinstance(self.stop, int | float) and x > self.stop
 
-    @staticmethod
-    def parse_seconds(timestamp):
-        return float(timestamp)
-
-    def get_label(self):
-        if self.use_timestamp:
-            if self.relative:
-                label = "relative time"
-            else:
-                label = "absolute time"
+    def get_label(self) -> str:
+        if self.timestamp_format == TimestampFormat.RELATIVE:
+            label = "relative time"
+        elif self.timestamp_format == TimestampFormat.ABSOLUTE:
+            label = "absolute time"
         else:
             label = "line number"
 
@@ -345,7 +359,7 @@ class TimestampParser:
 
         return label
 
-def _do_decode(args):
+def _do_decode(args: argparse.Namespace) -> None:
     '''
     The entry point of the program.
     It iterates over all input lines, parses them
@@ -374,66 +388,35 @@ def _do_decode(args):
                                frame_id_mask=args.frame_id_mask,
                                prune_choices=args.prune,
                                strict=not args.no_strict)
-    re_format = None
-    timestamp_parser = TimestampParser(args)
+    if not isinstance(dbase, database.can.Database):
+        raise TypeError(f"Database '{args.database}' is not a CAN database")
+    axis = TimeAxis(args.start, args.stop)
     # we cannot use a timestamp if we have failed to parse the line
     if args.line_numbers or args.show_invalid_syntax:
-        timestamp_parser.use_line_numbers()
+        axis.use_line_numbers()
 
     if args.style is not None:
         plt.style.use(args.style)
 
     plotter = Plotter(dbase, args)
 
-    line_number = 1
-    while True:
-        line = sys.stdin.readline()
+    for line_number, (line, frame) in enumerate(_records(sys.stdin), 1):
+        if frame is None:
+            if not axis.is_ignored_line(line_number):
+                plotter.failed_to_parse_line(line_number, line)
+            continue
 
-        # Break at EOF.
-        if not line:
+        if isinstance(frame, logreader.IgnoredRecord):
+            axis.observe_reference(frame.timestamp)
+            continue
+        timestamp = axis.coordinate(frame, line_number)
+        if axis.before_start(timestamp):
+            continue
+        if axis.after_stop(timestamp):
             break
+        plotter.add_msg(timestamp, frame.frame_id, frame.data, frame.is_extended_frame)
 
-        line = line.strip('\r\n')
-        if not line:
-            continue
-
-        # Auto-detect on first valid line.
-        if re_format is None:
-            mo = RE_CANDUMP.match(line)
-
-            if mo:
-                re_format = RE_CANDUMP
-            else:
-                mo = RE_CANDUMP_LOG.match(line)
-
-                if mo:
-                    re_format = RE_CANDUMP_LOG
-        else:
-            mo = re_format.match(line)
-
-        if mo:
-            timestamp, frame_id, data = _mo_unpack(mo)
-            timestamp = timestamp_parser.parse_timestamp(timestamp, line_number)
-            if args.start is not None and timestamp < args.start:
-                line_number += 1
-                continue
-            elif args.stop is not None and timestamp > args.stop:
-                break
-            if frame_id & CAN_ERR_FLAG:
-                # Error frames carry no signals. Skip them, as logreader does.
-                line_number += 1
-                continue
-            # candump prints extended frame ids with more than three digits
-            is_extended_frame = len(mo.group('frameid')) > 3
-            plotter.add_msg(timestamp, frame_id, data, is_extended_frame)
-        elif RE_DECODE.match(line):
-            continue
-        elif not timestamp_parser.is_ignored_line(line_number):
-            plotter.failed_to_parse_line(line_number, line)
-
-        line_number += 1
-
-    plotter.plot(timestamp_parser.get_label())
+    plotter.plot(axis.get_label())
 
 
 class Plotter:

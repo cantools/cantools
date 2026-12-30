@@ -9,6 +9,7 @@ from io import StringIO
 from unittest import mock
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 
 import cantools
@@ -19,6 +20,28 @@ class CanToolsPlotTest(unittest.TestCase):
     DBC_FILE = os.path.join(os.path.split(__file__)[0], 'files/dbc/abs.dbc')
     DBC_FILE_MOTOHAWK = os.path.join(os.path.split(__file__)[0], 'files/dbc/motohawk.dbc')
     FN_OUT = "out.pdf"
+
+    def test_pcan_relative_error_markers(self) -> None:
+        self.addCleanup(plt.close, 'all')
+        plt.figure()
+        argv = ['cantools', 'plot', '--quiet', '--show-unknown-frames', '--show-invalid-data',
+                self.DBC_FILE, '*FL']
+        data = """\
+1 1000.000 DT 1 0343 Rx - 8 B5 04 CB 04 AE 04 BC 04
+2 1234.500 DT 1 07FF Rx - 1 00
+3 1500.000 DT 1 0343 Rx - 1 00
+4 2000.000 DT 1 0343 Rx - 8 65 04 57 04 5E 04 74 04
+"""
+        with (
+            mock.patch('sys.stdin', StringIO(data)),
+            mock.patch('sys.argv', argv),
+            mock.patch.object(plt, 'show'),
+        ):
+            cantools._main()
+        ax = plt.gca()
+        self.assertEqual(ax.get_xlabel(), 'relative time')
+        self.assertEqual([np.asarray(line.get_xdata()).tolist() for line in ax.lines],
+                         [[1.0, 2.0], [1.2345, 1.2345], [1.5, 1.5]])
 
     @pytest.mark.xfail(platform.python_implementation() == "PyPy",
                        reason="matplotlib might fail on PyPy")

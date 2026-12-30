@@ -1605,59 +1605,36 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
     if maximum is not None:
         maximum = cg_signal.signal.scaled_to_raw(maximum)
 
-    if cg_signal.signal.scale < 0 and (minimum is None or maximum is None):
-        # A single limit becomes the opposite raw limit.
-        minimum, maximum = maximum, minimum
-
-    can_minimum = cg_signal.minimum_can_raw_value
-    can_maximum = cg_signal.maximum_can_raw_value
-
-    # A single limit beyond the signal's raw values cannot be met. Filling
-    # in the other one below would turn it into a range accepting values.
-    if (minimum is None) != (maximum is None):  # noqa: SIM102
-        # Exactly one limit is set.
-        if can_minimum is not None and can_maximum is not None:
-            # The signal's raw values are known.
-            if minimum is not None and round(minimum) > can_maximum:
-                # The lower limit is above every raw value.
-                return 'false'
-
-            if maximum is not None and round(maximum) < can_minimum:
-                # The upper limit is below every raw value.
-                return 'false'
-
-    if (minimum is None and cg_signal.minimum_can_raw_value is not None) and \
-       (cg_signal.minimum_ctype_value is None or cg_signal.minimum_can_raw_value > cg_signal.minimum_ctype_value):
-        minimum = cg_signal.minimum_can_raw_value
-
-    if (maximum is None and cg_signal.maximum_can_raw_value is not None) and \
-       (cg_signal.maximum_ctype_value is None or cg_signal.maximum_can_raw_value < cg_signal.maximum_ctype_value):
-        maximum = cg_signal.maximum_can_raw_value
-
-    if minimum is not None and maximum is not None and minimum > maximum:
+    if cg_signal.signal.scale < 0:
         # A negative factor reverses the order of the raw limits.
         minimum, maximum = maximum, minimum
+
+    raw_minimum = cg_signal.minimum_can_raw_value
+    raw_maximum = cg_signal.maximum_can_raw_value
+
+    if raw_minimum is None or raw_maximum is None:
+        # The bits of a floating point signal set no limits.
+        minimum = None if minimum is None else float(minimum)
+        maximum = None if maximum is None else float(maximum)
+    else:
+        # The bits of the signal cannot hold any other raw value.
+        minimum = raw_minimum if minimum is None else max(round(minimum), raw_minimum)
+        maximum = raw_maximum if maximum is None else min(round(maximum), raw_maximum)
+
+    if minimum is not None and maximum is not None and minimum > maximum:
+        # No raw value is within the limits.
+        return 'false'
 
     suffix = cg_signal.type_suffix
     check = []
 
     if minimum is not None:
-        if not cg_signal.signal.conversion.is_float:
-            minimum = round(minimum)
-        else:
-            minimum = float(minimum)
-
         minimum_ctype_value = cg_signal.minimum_ctype_value
 
         if (minimum_ctype_value is None) or (minimum > minimum_ctype_value):
             check.append(f'(value >= {minimum}{suffix})')
 
     if maximum is not None:
-        if not cg_signal.signal.conversion.is_float:
-            maximum = round(maximum)
-        else:
-            maximum = float(maximum)
-
         maximum_ctype_value = cg_signal.maximum_ctype_value
 
         if (maximum_ctype_value is None) or (maximum < maximum_ctype_value):

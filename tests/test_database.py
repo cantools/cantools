@@ -8156,7 +8156,7 @@ BO_ 287 Message01: 1 Vector__XXX
         # test multiple child node matches
         children1 = loader._get_arxml_children(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         childen1_short_names = \
-            [x.find("ns:SHORT-NAME", loader._xml_namespaces).text for x in children1]
+            [loader._get_text(x, "SHORT-NAME") for x in children1]
 
         self.assertEqual(childen1_short_names,
                          [

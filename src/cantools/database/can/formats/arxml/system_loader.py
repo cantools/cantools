@@ -144,7 +144,6 @@ class SystemLoader:
 
         xml_namespace = m.group(1)
         self.xml_namespace = xml_namespace
-        self._xml_namespaces = { 'ns': xml_namespace }
 
         m = re.match(r'^http://autosar\.org/schema/r(4\.[0-9.]*)$',
                      xml_namespace)
@@ -204,6 +203,7 @@ class SystemLoader:
         ns_prefix = f'{{{xml_namespace}}}'
         self._tag_cache = _TagInfoCache(ns_prefix)
         self._ns_tags = _NsTagCache(ns_prefix)
+        self._sub_packages_tag = 'AR-PACKAGES' if self.autosar_version_newer(4) else 'SUB-PACKAGES'
         self._general_purpose_pdu_tags = frozenset(
             self._ns_tags[tag]
             for tag in (
@@ -267,15 +267,12 @@ class SystemLoader:
         # actually used by the ARXML
         return True
 
+    def _get_sub_packages(self, package: ElementTree.Element) -> ElementTree.Element | None:
+        return package.find(self._ns_tags[self._sub_packages_tag])
+
     def load(self) -> InternalDatabase:
-        if self.autosar_version_newer(4):
-            root_packages = self._root.find("./ns:AR-PACKAGES",
-                                            self._xml_namespaces)
-        else:
-            # AUTOSAR3 puts the top level packages beneath the
-            # TOP-LEVEL-PACKAGES XML tag.
-            root_packages = self._root.find("./ns:TOP-LEVEL-PACKAGES",
-                                            self._xml_namespaces)
+        root_tag = 'AR-PACKAGES' if self.autosar_version_newer(4) else 'TOP-LEVEL-PACKAGES'
+        root_packages = self._root.find(self._ns_tags[root_tag])
 
         if root_packages is not None:
             try:
@@ -395,13 +392,7 @@ class SystemLoader:
                                      fd_baudrate=fd_baudrate))
 
             # handle all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                                self._xml_namespaces)
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
                 buses.extend(self._load_buses(sub_package_list))
 
@@ -425,11 +416,7 @@ class SystemLoader:
             self._load_senders_receivers_of_nm_pdus(package)
 
             # handle sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = self._get_child(package, 'AR-PACKAGES')
-            else: # AUTOSAR 3
-                sub_package_list = self._get_child(package, 'SUB-PACKAGES')
-
+            sub_package_list = self._get_child(package, self._sub_packages_tag)
             if sub_package_list is not None:
                 self._load_senders_and_receivers(sub_package_list)
 
@@ -668,14 +655,7 @@ class SystemLoader:
 
             if system is None:
                 # handle sub-packages
-                if self.autosar_version_newer(4):
-                    sub_package_list = package.find('./ns:AR-PACKAGES',
-                                                    self._xml_namespaces)
-
-                else:
-                    sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                    self._xml_namespaces)
-
+                sub_package_list = self._get_sub_packages(package)
                 if sub_package_list is not None:
                     comment = self._load_system(sub_package_list, messages)
                     if comment is not None:
@@ -730,14 +710,7 @@ class SystemLoader:
                                   autosar_specifics=autosar_specifics))
 
             # handle all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                                self._xml_namespaces)
-
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
                 nodes.extend(self._load_nodes(sub_package_list))
 
@@ -816,14 +789,7 @@ class SystemLoader:
                         message.autosar.e2e = pdu_e2e
 
             # load all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                            self._xml_namespaces)
-
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
                 self._load_e2e_properties(sub_package_list)
 
@@ -836,24 +802,14 @@ class SystemLoader:
         @return The list of all messages contained in the given list of
                 packages and their sub-packages
         """
-
         messages: list[Message] = []
 
-        # load all messages of all packages in an list of XML package elements
-        for package in package_list.iterfind('./ns:AR-PACKAGE',
-                                             self._xml_namespaces):
+        for package in package_list.findall(self._ns_tags['AR-PACKAGE']):
             # deal with the messages of the current package
             messages.extend(self._load_package_messages(package))
 
             # load all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                            self._xml_namespaces)
-
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
                 messages.extend(self._load_messages(sub_package_list))
 
@@ -2508,12 +2464,7 @@ class SystemLoader:
                 refbase_path = self._require_text(
                     elem, 'PACKAGE-REF').strip()
 
-                is_default_elem = elem.find('./ns:IS-DEFAULT', self._xml_namespaces)
-                is_default = (
-                    is_default_elem is not None
-                    and is_default_elem.text is not None
-                    and is_default_elem.text.strip().lower() == "true"
-                )
+                is_default = elem.findtext(ns_tags['IS-DEFAULT'], '').strip().lower() == 'true'
 
                 current_default_refbase_path = \
                     package_default_refbase_path.get(cur_package_path)
@@ -2526,12 +2477,7 @@ class SystemLoader:
                     package_default_refbase_path[cur_package_path] = \
                         refbase_path
 
-                is_global_elem = elem.find('./ns:IS-GLOBAL', self._xml_namespaces)
-                is_global = (
-                    is_global_elem is not None
-                    and is_global_elem.text is not None
-                    and is_global_elem.text.strip().lower() == "true"
-                )
+                is_global = elem.findtext(ns_tags['IS-GLOBAL'], '').strip().lower() == 'true'
 
                 if is_global:
                     raise NotImplementedError(f'Non-canonical relative references are '

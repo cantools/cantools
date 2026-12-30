@@ -187,6 +187,63 @@ def _parse_c_function_bodies(code):
     return functions
 
 
+def _return_statement_pattern(value):
+    value = str(value)
+
+    if value.startswith('-'):
+        escaped = r'-\s*' + re.escape(value[1:])
+    else:
+        escaped = re.escape(value)
+
+    return rf'\breturn\s*\(*\s*{escaped}\s*\)*\s*;'
+
+
+def _if_branch(body, pattern):
+    match = re.search(pattern, body)
+
+    if match is None:
+        raise AssertionError(f'No match for {pattern!r} in {body!r}')
+
+    index = match.end()
+
+    while index < len(body) and body[index].isspace():
+        index += 1
+
+    if index < len(body) and body[index] == '{':
+        end = _find_matching_brace(body, index)
+        return body[index:end + 1], body[end + 1:], match
+
+    semicolon = body.find(';', index)
+
+    if semicolon == -1:
+        raise AssertionError(f'No statement after {pattern!r} in {body!r}')
+
+    return body[index:semicolon + 1], body[semicolon + 1:], match
+
+
+def _short_buffer_branch_ok(body, length, success_value):
+    pattern = rf'\bif\s*\(\s*\(*\s*size\s*<\s*{length}u\s*\)*\s*\)'
+
+    try:
+        branch, remainder, _match = _if_branch(body, pattern)
+    except AssertionError:
+        return False
+
+    branch = branch.strip()
+
+    if branch.startswith('{'):
+        if not branch.endswith('}'):
+            return False
+
+        branch = branch[1:-1].strip()
+
+    if re.fullmatch(_return_statement_pattern('-EINVAL'), branch) is None:
+        return False
+
+    return re.search(_return_statement_pattern(success_value),
+                     remainder) is not None
+
+
 def _find_c_struct_names(code):
     return set(re.findall(r'\bstruct\s+([A-Za-z_]\w*)\s*\{',
                           _strip_c_comments(code)))
@@ -297,9 +354,10 @@ def _parse_makefile(code):
     current_target = None
 
     for raw_line in logical_lines:
-        if raw_line[:1].isspace():
+        if raw_line.startswith('\t'):
             if current_target is not None:
-                recipes.setdefault(current_target, []).append(raw_line.strip())
+                recipes.setdefault(current_target, []).append(
+                    re.sub(r'\s+', ' ', raw_line.strip()))
             continue
 
         line = raw_line.strip()
@@ -322,6 +380,56 @@ def _parse_makefile(code):
             current_target = None
 
     return variables, recipes
+
+
+def _has_balanced_header_guard(header, include_guard):
+    directives = _c_preprocessor_directives(header)
+
+    if len(directives) < 2:
+        return False
+
+    if directives[0] != f'#ifndef {include_guard}':
+        return False
+
+    if directives[1] != f'#define {include_guard}':
+        return False
+
+    if directives.count(f'#ifndef {include_guard}') != 1:
+        return False
+
+    nonempty_lines = [
+        line.strip()
+        for line in _strip_c_comments(header).splitlines()
+        if line.strip()
+    ]
+
+    if not nonempty_lines:
+        return False
+
+    if re.fullmatch(r'#[ \t]*endif', nonempty_lines[-1]) is None:
+        return False
+
+    stack = []
+    guard_closed = False
+
+    for index, directive in enumerate(directives):
+        if directive == f'#ifndef {include_guard}':
+            stack.append('guard')
+        elif directive.startswith(('#if ', '#ifdef ', '#ifndef ')):
+            stack.append('other')
+        elif directive == '#endif':
+            if not stack:
+                return False
+
+            kind = stack.pop()
+
+            if kind == 'guard':
+                if index != len(directives) - 1:
+                    return False
+
+                guard_closed = True
+
+    return guard_closed and not stack
 
 
 _KNOWN_FUNCTION_SUFFIXES = (
@@ -580,18 +688,17 @@ class CanToolsCommandLineTest(unittest.TestCase):
                 body = function_body(pack_name)
 
                 if message.length > 0:
-                    self.assertRegex(
-                        body,
-                        rf'\bif\s*\(\s*size\s*<\s*{message.length}u\s*\)')
+                    self.assertTrue(
+                        _short_buffer_branch_ok(body,
+                                                message.length,
+                                                message.length),
+                        body)
                     self.assertRegex(
                         body,
                         rf'\bmemset\s*\(\s*&\s*dst_p\s*\[\s*0\s*\]\s*,'
                         rf'\s*0\s*,\s*{message.length}\s*\)')
-                    self.assertRegex(
-                        body,
-                        rf'\breturn\s*\(\s*{message.length}\s*\)\s*;')
                 else:
-                    self.assertRegex(body, r'\breturn\s*\(\s*0\s*\)\s*;')
+                    self.assertRegex(body, _return_statement_pattern('0'))
 
                 for signal_name in signal_members:
                     self.assertRegex(
@@ -607,10 +714,11 @@ class CanToolsCommandLineTest(unittest.TestCase):
                 body = function_body(unpack_name)
 
                 if message.length > 0:
-                    self.assertRegex(
-                        body,
-                        rf'\bif\s*\(\s*size\s*<\s*{message.length}u\s*\)')
-                self.assertRegex(body, r'\breturn\s*\(\s*0\s*\)\s*;')
+                    self.assertTrue(
+                        _short_buffer_branch_ok(body, message.length, 0),
+                        body)
+                else:
+                    self.assertRegex(body, _return_statement_pattern('0'))
 
                 for signal_name in signal_members:
                     field = rf'\bdst_p\s*->\s*{re.escape(signal_name)}\b'
@@ -625,14 +733,21 @@ class CanToolsCommandLineTest(unittest.TestCase):
                          init_name,
                          f'struct {struct_name} *msg_p')
             body = function_body(init_name)
+            branch, remainder, _match = _if_branch(
+                body, r'\bif\s*\(\s*\(*\s*msg_p\s*==\s*NULL\s*\)*\s*\)')
+            branch = branch.strip()
+
+            if branch.startswith('{'):
+                self.assertTrue(branch.endswith('}'))
+                branch = branch[1:-1].strip()
+
+            self.assertRegex(branch,
+                             rf'^{_return_statement_pattern("-1")}$')
             self.assertRegex(
-                body,
-                r'\bif\s*\(\s*msg_p\s*==\s*NULL\s*\)\s*return\s*-1\s*;')
-            self.assertRegex(
-                body,
+                remainder,
                 rf'\bmemset\s*\(\s*msg_p\s*,\s*0\s*,\s*sizeof\s*\(\s*'
                 rf'struct\s+{re.escape(struct_name)}\s*\)\s*\)')
-            self.assertRegex(body, r'\breturn\s+0\s*;')
+            self.assertRegex(remainder, _return_statement_pattern('0'))
 
             for signal_name, signal in signal_members.items():
                 if signal.raw_initial:
@@ -650,23 +765,9 @@ class CanToolsCommandLineTest(unittest.TestCase):
                         '#include <stddef.h>'):
             self.assertIn(include, header_directives)
 
-        self.assertGreaterEqual(len(header_directives), 2)
-        self.assertEqual(header_directives[0], f'#ifndef {include_guard}')
-        self.assertEqual(header_directives[1], f'#define {include_guard}')
-        self.assertEqual(header_directives[-1], '#endif')
-        self.assertEqual(
-            header_directives.count(f'#ifndef {include_guard}'), 1)
-        conditional_stack = []
-
-        for directive in header_directives:
-            if directive.startswith(('#if ', '#ifdef ', '#ifndef ')):
-                conditional_stack.append(directive)
-            elif directive == '#endif':
-                self.assertTrue(conditional_stack,
-                                f'Unmatched #endif in {database_name}.h')
-                conditional_stack.pop()
-
-        self.assertEqual(conditional_stack, [])
+        self.assertTrue(
+            _has_balanced_header_guard(header, include_guard),
+            f'Header guard {include_guard} does not enclose the header')
 
         self.assertIn('#include <string.h>', source_directives)
         self.assertIn(f'#include "{database_name}.h"', source_directives)
@@ -755,18 +856,18 @@ static int helper(
     return 0;
 }
 
-int indented_proto (
-    const uint8_t * value,
-    size_t size
-) ;
+    int indented_proto (
+        const uint8_t * value,
+        size_t size
+    ) ;
 
-int indented_proto(
-    const uint8_t *value,
-    size_t size)
-{
-    // round( in a line comment
-    return 1;
-}
+    int indented_proto(
+        const uint8_t *value,
+        size_t size)
+    {
+        // round( in a line comment
+        return 1;
+    }
 """
         stripped = _strip_c_comments(code)
         self.assertIn('"/* not a comment */ // also not"', stripped)
@@ -838,6 +939,7 @@ int indented_proto(
         makefile = """\
 # C_SOURCES = commented.c
 CC = clang
+EXE = fuzzer
 C_SOURCES = \\
 \tone.c \\
 \ttwo.c # trailing comment
@@ -847,10 +949,104 @@ all:
 """
         variables, recipes = _parse_makefile(makefile)
         self.assertEqual(variables['CC'], 'clang')
+        self.assertEqual(variables['EXE'], 'fuzzer')
         self.assertEqual(variables['C_SOURCES'], 'one.c two.c')
         self.assertEqual(variables['CFLAGS'], '-g -fsanitize=address,fuzzer')
         self.assertEqual(recipes['all'],
                          ['$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)'])
+        spaced_makefile = makefile.replace(
+            '\t$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)',
+            '\t$(CC)   $(CFLAGS)  $(C_SOURCES)   -o  $(EXE)')
+        variables, recipes = _parse_makefile(spaced_makefile)
+        self.assertEqual(recipes['all'],
+                         ['$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)'])
+        space_indented_makefile = makefile.replace(
+            '\t$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)',
+            '    $(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)')
+        variables, recipes = _parse_makefile(space_indented_makefile)
+        self.assertEqual(recipes.get('all'), [])
+        variables, _ = _parse_makefile(
+            makefile.replace('EXE = fuzzer', 'EXE ='))
+        self.assertEqual(variables.get('EXE'), '')
+        variables, _ = _parse_makefile(
+            makefile.replace('EXE = fuzzer\n', ''))
+        self.assertIsNone(variables.get('EXE'))
+
+        # The short-buffer branch must return -EINVAL and the success return
+        # must follow it. Optional braces and parentheses are accepted.
+        self.assertTrue(_short_buffer_branch_ok(
+            'if (size < 8u) { return (-EINVAL); } '
+            'memset(&dst_p[0], 0, 8); return (8);',
+            8,
+            8))
+        self.assertTrue(_short_buffer_branch_ok(
+            'if (size<8u) return -EINVAL; return 8;',
+            8,
+            8))
+        self.assertTrue(_short_buffer_branch_ok(
+            'if (size < 8u) { return (( -EINVAL )); } return ((8));',
+            8,
+            8))
+        self.assertTrue(_short_buffer_branch_ok(
+            'if ((size < 8u)) { return -EINVAL; } return 8;',
+            8,
+            8))
+        # SYM letter-terminated pack/unpack counterexamples: reporting zero
+        # bytes from the short-buffer branch must not pass.
+        self.assertFalse(_short_buffer_branch_ok(
+            'if (size < 8u) { return (0); } '
+            'memset(&dst_p[0], 0, 8); return (8);',
+            8,
+            8))
+        self.assertFalse(_short_buffer_branch_ok(
+            'if (size < 8u) { return (0); } return (0);',
+            8,
+            0))
+        self.assertFalse(_short_buffer_branch_ok(
+            'if (size < 8u) { return (-EINVAL); }',
+            8,
+            8))
+        self.assertFalse(_short_buffer_branch_ok('return (8);', 8, 8))
+        init_branch, init_remainder, _match = _if_branch(
+            'if (msg_p == NULL) { return (-1); } '
+            'memset(msg_p, 0, 1); return (0);',
+            r'\bif\s*\(\s*msg_p\s*==\s*NULL\s*\)')
+        self.assertEqual(init_branch.strip(), '{ return (-1); }')
+        self.assertRegex(init_remainder, _return_statement_pattern('0'))
+
+        # The include guard must stay open until the final directive.
+        good_header = """\
+/* header */
+#ifndef GUARD_H
+#define GUARD_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+struct demo_t {
+    int member;
+};
+#ifdef __cplusplus
+}
+#endif
+#endif
+"""
+        self.assertTrue(_has_balanced_header_guard(good_header, 'GUARD_H'))
+        early_close_header = """\
+#ifndef GUARD_H
+#define GUARD_H
+#endif
+struct demo_t {
+    int member;
+};
+#ifdef __cplusplus
+}
+#endif
+"""
+        self.assertFalse(
+            _has_balanced_header_guard(early_close_header, 'GUARD_H'))
+        self.assertFalse(
+            _has_balanced_header_guard(good_header.rsplit('#endif', 1)[0],
+                                       'GUARD_H'))
 
     def test_decode(self):
         argv = ['cantools', 'decode', 'tests/files/dbc/socialledge.dbc']
@@ -2898,7 +3094,10 @@ BATTERY_VT(
             fuzzer_source = (tmpdir / fuzzer_c).read_text(encoding='utf-8')
             fuzzer_makefile = (tmpdir / fuzzer_mk).read_text(encoding='utf-8')
             fuzzer_functions = _parse_c_function_bodies(fuzzer_source)
+            fuzzer_directives = _c_preprocessor_directives(fuzzer_source)
             database = cantools.database.load_file(database_path)
+
+            self.assertIn('#include "multiplex_2.h"', fuzzer_directives)
 
             self.assertIn('LLVMFuzzerTestOneInput', fuzzer_functions)
             entry_signature, entry_body = fuzzer_functions[
@@ -2910,7 +3109,7 @@ BATTERY_VT(
                     'LLVMFuzzerTestOneInput',
                     'const uint8_t *data_p, size_t size'))
             self.assertRegex(entry_body,
-                             r'\breturn\s*\(\s*0\s*\)\s*;')
+                             _return_statement_pattern('0'))
 
             for message in database.messages:
                 message_name = camel_to_snake_case(message.name)
@@ -2935,20 +3134,21 @@ BATTERY_VT(
                     rf'\bstruct\s+{prefix}_t\s+unpacked2\s*;')
                 self.assertRegex(
                     body,
-                    rf'\b{prefix}_unpack\s*\(\s*&unpacked\s*,\s*'
+                    rf'\b{prefix}_unpack\s*\(\s*&\s*unpacked\s*,\s*'
                     r'packed_p\s*,\s*size\s*\)')
                 self.assertRegex(
                     body,
-                    rf'\b{prefix}_pack\s*\(\s*&packed\s*\[\s*0\s*\]\s*,\s*'
-                    r'&unpacked\s*,\s*sizeof\s*\(\s*packed\s*\)\s*\)')
+                    rf'\b{prefix}_pack\s*\(\s*&\s*packed\s*\[\s*0\s*\]\s*,'
+                    r'\s*&\s*unpacked\s*,\s*sizeof\s*\(\s*packed\s*\)\s*\)')
                 self.assertRegex(
                     body,
-                    rf'\b{prefix}_unpack\s*\(\s*&unpacked2\s*,\s*'
-                    r'&packed\s*\[\s*0\s*\]\s*,\s*res\s*\)')
+                    rf'\b{prefix}_unpack\s*\(\s*&\s*unpacked2\s*,\s*'
+                    r'&\s*packed\s*\[\s*0\s*\]\s*,\s*res\s*\)')
                 self.assertRegex(
                     body,
-                    rf'\b{prefix}_pack\s*\(\s*&packed2\s*\[\s*0\s*\]\s*,\s*'
-                    r'&unpacked\s*,\s*sizeof\s*\(\s*packed2\s*\)\s*\)')
+                    rf'\b{prefix}_pack\s*\(\s*&\s*packed2\s*\[\s*0\s*\]'
+                    r'\s*,\s*&\s*unpacked\s*,\s*sizeof\s*\(\s*packed2'
+                    r'\s*\)\s*\)')
                 self.assertRegex(
                     body,
                     r'\bassert_first_pack\s*\(\s*res\s*\)')
@@ -2957,19 +3157,22 @@ BATTERY_VT(
                     r'\bassert_second_unpack\s*\(\s*res2\s*\)')
                 self.assertRegex(
                     body,
-                    r'\bassert_second_unpack_data\s*\(\s*&unpacked\s*,\s*'
-                    r'&unpacked2\s*,\s*sizeof\s*\(\s*unpacked\s*\)\s*\)')
+                    r'\bassert_second_unpack_data\s*\(\s*&\s*unpacked\s*,'
+                    r'\s*&\s*unpacked2\s*,\s*sizeof\s*\(\s*unpacked'
+                    r'\s*\)\s*\)')
                 self.assertRegex(
                     body,
                     r'\bassert_second_pack\s*\(\s*res\s*,\s*res2\s*\)')
                 self.assertRegex(
                     body,
-                    r'\bassert_second_pack_data\s*\(\s*&packed\s*\[\s*0\s*\]'
-                    r'\s*,\s*&packed2\s*\[\s*0\s*\]\s*,\s*res\s*\)')
+                    r'\bassert_second_pack_data\s*\(\s*&\s*packed\s*'
+                    r'\[\s*0\s*\]\s*,\s*&\s*packed2\s*\[\s*0\s*\]\s*,\s*'
+                    r'res\s*\)')
 
             makefile_variables, makefile_recipes = _parse_makefile(
                 fuzzer_makefile)
             self.assertEqual(makefile_variables.get('CC'), 'clang')
+            self.assertTrue(makefile_variables.get('EXE', '').strip())
             self.assertEqual(
                 makefile_variables.get('C_SOURCES'),
                 'multiplex_2.c multiplex_2_fuzzer.c')
@@ -2978,24 +3181,32 @@ BATTERY_VT(
             self.assertIn('-fsanitize=address,fuzzer', cflags)
             self.assertIn('-fsanitize=signed-integer-overflow', cflags)
             self.assertIn('-fno-sanitize-recover=all', cflags)
-            self.assertIn(
-                '$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)',
+            compile_pattern = re.compile(
+                r'^\$\(CC\)\s+\$\(CFLAGS\)\s+\$\(C_SOURCES\)\s+-o\s*'
+                r'"?\$\(EXE\)"?$')
+            self.assertTrue(
+                any(compile_pattern.fullmatch(command)
+                    for command in makefile_recipes.get('all', [])),
                 makefile_recipes.get('all', []))
-            self.assertEqual(
-                set(fuzzer_functions),
-                {
-                    'assert_first_pack',
-                    'assert_second_unpack',
-                    'assert_second_unpack_data',
-                    'assert_second_pack',
-                    'assert_second_pack_data',
-                    'LLVMFuzzerTestOneInput',
-                    *(
-                        f'test_multiplex_2_'
-                        f'{camel_to_snake_case(message.name)}'
-                        for message in database.messages
-                    ),
-                })
+            expected_test_names = {
+                f'test_multiplex_2_{camel_to_snake_case(message.name)}'
+                for message in database.messages
+            }
+            required_functions = {
+                'LLVMFuzzerTestOneInput',
+                'assert_first_pack',
+                'assert_second_unpack',
+                'assert_second_unpack_data',
+                'assert_second_pack',
+                'assert_second_pack_data',
+                *expected_test_names,
+            }
+            self.assertTrue(required_functions <= set(fuzzer_functions))
+            actual_test_names = {
+                name for name in fuzzer_functions
+                if name.startswith('test_multiplex_2_')
+            }
+            self.assertEqual(actual_test_names, expected_test_names)
             self.assertRegex(
                 fuzzer_functions['assert_first_pack'][1],
                 r'\bif\s*\(\s*res\s*<\s*0\s*\).*__builtin_trap')

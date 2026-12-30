@@ -1,4 +1,5 @@
 import logging
+import struct
 import unittest
 from xml.etree import ElementTree
 
@@ -520,6 +521,52 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
                          [('IO_State', 1), ('Pin_ID', 1)])
         self.assertEqual(did.decode(did.encode({'IO_State': 'on', 'Pin_ID': 'off'})),
                          {'IO_State': 'on', 'Pin_ID': 'off'})
+
+    def test_signed_and_float_data(self):
+        cdd = '''<CANDELA><ECUDOC>
+          <DATATYPES>
+            <IDENT id='signed'>
+              <NAME><TUV>Signed</TUV></NAME>
+              <CVALUETYPE bl='16' bo='21' enc='sgn'/>
+            </IDENT>
+            <TEXTTBL id='counter'>
+              <NAME><TUV>Counter</TUV></NAME>
+              <CVALUETYPE bl='8' bo='21' enc='sgn'/>
+              <TEXTMAP s='-128' e='-128'><TEXT><TUV>passed</TUV></TEXT></TEXTMAP>
+            </TEXTTBL>
+            <IDENT id='float'>
+              <NAME><TUV>Float</TUV></NAME>
+              <CVALUETYPE bl='32' bo='12' enc='flt'/>
+            </IDENT>
+            <IDENT id='double'>
+              <NAME><TUV>Double</TUV></NAME>
+              <CVALUETYPE bl='64' bo='21' enc='dbl'/>
+            </IDENT>
+            <IDENT id='unsigned'>
+              <NAME><TUV>Unsigned</TUV></NAME>
+              <CVALUETYPE bl='8' bo='21' enc='uns'/>
+            </IDENT>
+          </DATATYPES>
+          <ECU><VAR><DIAGCLASS><DIAGINST>
+            <QUAL>Did</QUAL>
+            <STATICVALUE v='1'/>
+            <SIMPLECOMPCONT>
+              <DATAOBJ dtref='signed'><QUAL>Signed</QUAL></DATAOBJ>
+              <DATAOBJ dtref='counter'><QUAL>Counter</QUAL></DATAOBJ>
+              <DATAOBJ dtref='float'><QUAL>Float</QUAL></DATAOBJ>
+              <DATAOBJ dtref='double'><QUAL>Double</QUAL></DATAOBJ>
+              <DATAOBJ dtref='unsigned'><QUAL>Unsigned</QUAL></DATAOBJ>
+            </SIMPLECOMPCONT>
+          </DIAGINST></DIAGCLASS></VAR></ECU>
+        </ECUDOC></CANDELA>'''
+        db = cantools.database.diagnostics.Database()
+        db.add_cdd_string(cdd)
+        did = db.get_did_by_name('Did')
+
+        values = {'Signed': -2, 'Counter': 'passed', 'Float': 1.5, 'Double': -0.1, 'Unsigned': 255}
+        encoded = did.encode(values)
+        self.assertEqual(encoded, struct.pack('>hb', -2, -128) + struct.pack('<f', 1.5) + struct.pack('>dB', -0.1, 255))
+        self.assertEqual(did.decode(encoded), values)
 
 
 # This file is not '__main__' when executed via 'python setup.py3

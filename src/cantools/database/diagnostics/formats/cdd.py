@@ -183,21 +183,25 @@ def _load_data_element(data: ElementTree.Element, offset: int, data_types: dict[
         scale=data_type.factor,
         offset=data_type.offset,
         choices=data_type.choices,
-        is_float=False
+        is_float=(data_type.encoding in ('flt', 'dbl')
+                  and data_type.bit_length in (16, 32, 64))
     )
 
     name = data.findtext('QUAL')
     if name is None:
         raise ParseError(f"Could not get QUAL text in data with id={data.attrib.get('id')}!")
 
-    return Data(name=name,
-                start=dbc_start_bitnum,
-                length=data_type.bit_length,
-                byte_order=data_type.byte_order,
-                conversion=conversion,
-                minimum=data_type.minimum,
-                maximum=data_type.maximum,
-                unit=data_type.unit)
+    result = Data(name=name,
+                  start=dbc_start_bitnum,
+                  length=data_type.bit_length,
+                  byte_order=data_type.byte_order,
+                  conversion=conversion,
+                  minimum=data_type.minimum,
+                  maximum=data_type.maximum,
+                  unit=data_type.unit)
+    result.is_signed = data_type.encoding == 'sgn'
+
+    return result
 
 
 def _load_did_element(did: ElementTree.Element, data_types: dict[str, DataType], did_data_lib: dict[str, ElementTree.Element]) -> Did:

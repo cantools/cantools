@@ -343,7 +343,9 @@ class Monitor(can.Listener):
         self._filtered_sorted_message_names.clear()
         self._message_signals.clear()
         self._formatted_messages.clear()
-        for msg in self._raw_messages.values():
+        self._messages_with_error.clear()
+        # updating a message can remove or reorder the raw messages
+        for msg in list(self._raw_messages.values()):
             self.try_update_message(msg)
 
         self._modified = True
@@ -371,7 +373,7 @@ class Monitor(can.Listener):
                 self._try_update_container(message, timestamp, data)
             else:
                 if len(data) < message.length:
-                    self._raw_messages[name] = raw_message
+                    self._store_raw_message(name, raw_message)
                     self._update_message_error(timestamp, name, data, f'{message.length - len(data)} bytes too short')
                     return MessageFormattingResult.DecodeError
 
@@ -383,18 +385,19 @@ class Monitor(can.Listener):
 
                 name, formatted = self._format_message(timestamp, message, decoded_signals)
                 self._update_formatted_message(name, formatted)
-            self._raw_messages[name] = raw_message
+                if name != message.name:
+                    self._discard_message_error(message.name)
+            self._store_raw_message(name, raw_message)
             return MessageFormattingResult.Ok
         except DecodeError as e:
             # Discard the message in case of any decoding error, like we do when the
             # CAN message ID or length doesn't match what's specified in the DBC.
-            self._raw_messages[name] = raw_message
+            self._store_raw_message(name, raw_message)
             self._update_message_error(timestamp, name, data, str(e))
             return MessageFormattingResult.DecodeError
 
     def _try_update_container(self, dbmsg, timestamp, data):
         decoded = dbmsg.decode(data, decode_containers=True)
-        self._clear_message_error(dbmsg.name)
 
         # handle the "table of contents" of the container message. To
         # avoid too much visual turmoil and the resulting usability issues,
@@ -416,19 +419,22 @@ class Monitor(can.Listener):
         # prefix their names with the name of the container followed
         # by '::'
         for cmsg_name, (cmsg, cdata) in zip(contained_names, decoded, strict=True):
+            base_name = f'{dbmsg.name} :: {cmsg_name}'
+
             # the data of unknown and undecodable messages are raw bytes
             if isinstance(cdata, bytes):
-                full_name = f'{dbmsg.name} :: {cmsg_name}'
-
                 if len(cdata) == 0:
                     cdata_str = f'<empty>'
                 else:
                     cdata_str = f'0x{cdata.hex()}'
 
-                formatted = self._format_lines(timestamp, full_name, [f'undecoded: {cdata_str}'])
+                formatted = self._format_lines(timestamp, base_name, [f'undecoded: {cdata_str}'])
+                self._update_formatted_message(base_name, formatted, is_error=True)
             else:
                 full_name, formatted = self._format_message(timestamp, cmsg, cdata, name_prefix=f'{dbmsg.name} :: ')
-            self._update_formatted_message(full_name, formatted)
+                self._update_formatted_message(full_name, formatted)
+                if full_name != base_name:
+                    self._discard_message_error(base_name)
 
     def _format_message(self, timestamp: float, message: database.Message, decoded_signals: SignalDictType, name_prefix: str = '') -> tuple[str, list[str]]:
         name = message.name
@@ -436,7 +442,6 @@ class Monitor(can.Listener):
             name = format_multiplexed_name(message, decoded_signals)
         name = f'{name_prefix}{name}'
 
-        self._clear_message_error(name)
         filtered_signals = self._filter_signals(name, decoded_signals)
         formatted_signals = format_signals(message, filtered_signals)
         return name, self._format_lines(timestamp, name, formatted_signals)
@@ -456,8 +461,8 @@ class Monitor(can.Listener):
 
     def _filter_signals(self, name: str, signals: SignalDictType) -> SignalDictType:
         if name not in self._message_signals:
-            self._message_signals[name] = self._message_filtered_signals[name] = set(signals.keys())
-            self.insort_filtered(name)
+            self._message_signals[name] = set(signals.keys())
+            self._message_filtered_signals[name] = self._signals_matching_filter(name)
 
         return {s: v for s, v in signals.items() if s in self._message_filtered_signals[name]}
 
@@ -472,19 +477,31 @@ class Monitor(can.Listener):
         self._formatted_messages[msg_name] = formatted
 
         if is_error:
+            # messages with an error are shown whether they match the filter or not
             self._messages_with_error.add(msg_name)
-
-        if msg_name not in self._filtered_sorted_message_names:
             self.insort_filtered(msg_name)
-
-    def _clear_message_error(self, msg_name):
-        # A message with an error is shown whether it matches the filter
-        # or not, so the filter must be applied once it can be decoded.
-        if msg_name in self._messages_with_error:
-            self._messages_with_error.remove(msg_name)
-
-            if msg_name in self._filtered_sorted_message_names:
+        else:
+            self._messages_with_error.discard(msg_name)
+            if self._message_matches_filter(msg_name):
+                self.insort_filtered(msg_name)
+            elif msg_name in self._filtered_sorted_message_names:
                 self._filtered_sorted_message_names.remove(msg_name)
+
+    def _store_raw_message(self, name, raw_message):
+        # Keep the raw messages in the order in which they were received, so
+        # that formatting them again ends up with the same messages on screen.
+        self._raw_messages.pop(name, None)
+        self._raw_messages[name] = raw_message
+
+    def _discard_message_error(self, name):
+        # The multiplexer value of an undecodable message is not known, so its
+        # error is shown under the plain message name. No decodable message
+        # replaces it there, because their names include the multiplexer value.
+        if name in self._messages_with_error:
+            self._messages_with_error.remove(name)
+            self._filtered_sorted_message_names.remove(name)
+            del self._formatted_messages[name]
+            self._raw_messages.pop(name, None)
 
     def _update_message_error(self, timestamp, msg_name, data, error):
         formatted = self._format_lines(

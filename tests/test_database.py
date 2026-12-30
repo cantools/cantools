@@ -11515,6 +11515,56 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
         self.assertSequenceEqual(loader._pdu_path_to_messages['/P/OnlyChild'], [contained_msg])
         self.assertSequenceEqual(loader._pdu_path_to_messages['/P/Container'], [container_msg])
 
+    def test_arxml_late_short_name_package(self):
+        base_xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+
+        # Move SHORT-NAME after ELEMENTS in first AR-PACKAGE with whitespace text -> must raise.
+        root = ElementTree.fromstring(base_xml)
+        pkg = root.find('.//{*}AR-PACKAGE')
+        sn = pkg.find('{*}SHORT-NAME')
+        orig_name = sn.text
+        pkg.remove(sn)
+        sn.text = '   '
+        pkg.append(sn)
+        with self.assertRaises(ParseError):
+            cantools.database.can.formats.arxml.load_string(
+                ElementTree.tostring(root, encoding='unicode')
+            )
+
+        # Valid late SHORT-NAME must still load cleanly.
+        sn.text = orig_name
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        self.assertIsNotNone(db.get_message_by_name('MY_MESSAGE_XIX_MY_CLUSTER'))
+
+    def test_arxml_lazy_unnamed_node_relative_reference(self):
+        """Ensure unnamed XML elements are omitted from _node_to_arxml_path
+        until a relative reference triggers lazy population.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/schema/r4.0}'
+        const_ref = root.find(f'.//{ns}CONSTANT-REFERENCE')
+        self.assertIsNotNone(const_ref)
+
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        self.assertNotIn(const_ref, loader._node_to_arxml_path)
+
+        resolved = loader._get_absolute_arxml_path(const_ref, 'BooleanFalse')
+        self.assertIn(const_ref, loader._node_to_arxml_path)
+        self.assertEqual(resolved, '/Constants/BooleanFalse')
+
+        db = loader.load()
+        self.assertGreater(len(db.messages), 0)
+
+    def test_arxml_absolute_references_keep_sparse_index(self):
+        root = ElementTree.parse('tests/files/arxml/compu_method_no_category.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        db = loader.load()
+        self.assertEqual(db.messages[0].autosar.pdu_paths, ['/PDU/MY_MESSAGE_XIX_MY_CLUSTER'])
+        pdu_ref = root.find('.//{*}PDU-REF')
+        self.assertIsNotNone(pdu_ref)
+        self.assertNotIn(pdu_ref, loader._node_to_arxml_path)
+
     def test_arxml_loader_releases_messages_on_success_and_failure(self):
         root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
         loader = SystemLoader(root, strict=True, sort_signals=None)

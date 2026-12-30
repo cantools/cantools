@@ -1274,7 +1274,9 @@ class SystemLoader:
                 assert child.contained_messages is None, \
                     "Nested containers are not supported!"
 
-                child.child_paths.append(self._node_to_arxml_path[contained_pdu])
+                contained_pdu_path = self._node_to_arxml_path.get(contained_pdu)
+                if contained_pdu_path is not None:
+                    child.child_paths.append(contained_pdu_path)
                 child_pdu_paths.extend(child.child_paths)
 
                 # create the autosar specifics of the contained_message
@@ -1325,7 +1327,9 @@ class SystemLoader:
             # ignore everything except for the payload.
             payload_pdu = self._require_child(pdu, ['&PAYLOAD', '&I-PDU'])
             payload = self._load_pdu(payload_pdu, frame_name, next_selector_idx, receivers)
-            payload.child_paths.append(self._node_to_arxml_path[payload_pdu])
+            payload_pdu_path = self._node_to_arxml_path.get(payload_pdu)
+            if payload_pdu_path is not None:
+                payload.child_paths.append(payload_pdu_path)
             return payload
 
         # load all data associated with this PDU.
@@ -2182,6 +2186,9 @@ class SystemLoader:
             # path is already absolute
             return arxml_path
 
+        if base_elem not in self._node_to_arxml_path:
+            self._populate_all_node_paths()
+
         base_path = self._node_to_arxml_path[base_elem]
         base_path_atoms = base_path.split("/")
 
@@ -2266,67 +2273,135 @@ class SystemLoader:
         return result
 
 
-    def _create_arxml_reference_dicts(self) -> None:
-        self._node_to_arxml_path: dict[ElementTree.Element, str] = {}
-        self._arxml_path_to_node: dict[str, ElementTree.Element] = {}
-        self._package_default_refbase_path: dict[str, str] = {}
-        # given a package name, produce a refbase label to ARXML path dictionary
-        self._package_refbase_paths: dict[str, dict[str, str]] = {}
-        self._port_to_ecu_name: dict[ElementTree.Element, str] = {}
+    def _populate_all_node_paths(self) -> None:
+        """Populate ``_node_to_arxml_path`` for unnamed XML elements on demand.
 
+        ``_create_arxml_reference_dicts()`` only records named elements because
+        most ARXML files use absolute references and ~90% of XML elements are
+        unnamed. This fallback runs only when a relative reference originates
+        from an unnamed element, reusing the already-indexed paths for named
+        elements.
+        """
+        node_to_arxml_path = self._node_to_arxml_path
+        stack: list[tuple[ElementTree.Element, str]] = [(self._root, '')]
+        while stack:
+            elem, elem_path = stack.pop()
+            named_path = node_to_arxml_path.get(elem)
+            if named_path is not None:
+                elem_path = named_path
+            else:
+                node_to_arxml_path[elem] = elem_path
+
+            for child in elem:
+                if len(child):
+                    stack.append((child, elem_path))
+                else:
+                    node_to_arxml_path[child] = elem_path
+
+    def _create_arxml_reference_dicts(self) -> None:
+        """Index ARXML paths, package reference bases, and ECU ports in a
+        single iterative pass over the XML tree.
+
+        Uses an explicit stack (avoiding ElementPath ``.find()`` overhead and
+        preventing a self-referencing closure cycle from retaining the
+        ElementTree) and records only named elements in ``_node_to_arxml_path``
+        unless relative references trigger ``_populate_all_node_paths()``.
+        """
+        node_to_arxml_path: dict[ElementTree.Element, str] = {}
+        arxml_path_to_node: dict[str, ElementTree.Element] = {}
+        package_default_refbase_path: dict[str, str] = {}
+        # given a package name, produce a refbase label to ARXML path dictionary
+        package_refbase_paths: dict[str, dict[str, str]] = {}
+        port_to_ecu_name: dict[ElementTree.Element, str] = {}
+        self._node_to_arxml_path = node_to_arxml_path
+        self._arxml_path_to_node = arxml_path_to_node
+        self._package_default_refbase_path = package_default_refbase_path
+        self._package_refbase_paths = package_refbase_paths
+        self._port_to_ecu_name = port_to_ecu_name
+
+        ns_tags = self._ns_tags
+        short_name_tag = ns_tags['SHORT-NAME']
+        ar_package_tag = ns_tags['AR-PACKAGE']
+        refbase_tag = ns_tags['REFERENCE-BASE']
         port_tags = {
-            f'{{{self.xml_namespace}}}FRAME-PORT',
-            f'{{{self.xml_namespace}}}I-SIGNAL-PORT',
-            f'{{{self.xml_namespace}}}I-PDU-PORT',
+            ns_tags['FRAME-PORT'],
+            ns_tags['I-PDU-PORT'],
+            ns_tags['I-SIGNAL-PORT'],
         }
         if not self.autosar_version_newer(4):
-            port_tags.add(f'{{{self.xml_namespace}}}SIGNAL-PORT')
-        ecu_instance_tag = f'{{{self.xml_namespace}}}ECU-INSTANCE'
+            port_tags.add(ns_tags['SIGNAL-PORT'])
+        ecu_instance_tag = ns_tags['ECU-INSTANCE']
+        leaf_tags = port_tags | {ar_package_tag, refbase_tag}
+        # AUTOSAR subtrees that never contain packages, ports,
+        # reference bases, or CAN-referenced elements.
+        skip_tags = {
+            ns_tags[tag]
+            for tag in (
+                'ADMIN-DATA',
+                'DESC',
+                'LONG-NAME',
+                'INTRODUCTION',
+                'SW-DATA-DEF-PROPS-VARIANTS',
+                'NETWORK-REPRESENTATION-PROPS',
+                'PHYSICAL-PROPS',
+                'INIT-VALUE',
+                'NUMERICAL-VALUE-SPECIFICATION',
+                'FIBEX-ELEMENT-REF-CONDITIONAL',
+                'I-SIGNAL-TRIGGERING-REF-CONDITIONAL',
+                'I-SIGNAL-PORT-REFS',
+                'COMPU-INTERNAL-TO-PHYS',
+                'DATA-CONSTR-RULES',
+            )
+        }
 
-        def add_sub_references(
-            elem: ElementTree.Element,
-            elem_path: str,
-            cur_package_path: str = "",
-            cur_ecu_name: str | None = None,
-        ) -> None:
-            """Recursively add all ARXML references contained within an XML
-            element to the dictionaries to handle ARXML references"""
+        # Iterative traversal avoids recursion overhead and avoids a
+        # self-referencing closure cycle that would keep the ElementTree alive
+        # until cyclic GC runs.
+        stack: list[tuple[ElementTree.Element, str, str, str | None]] = [
+            (self._root, '', '', None)
+        ]
 
-            # check if a short name has been attached to the current
-            # element. If yes update the ARXML path for this element
-            # and its children
-            short_name_elem = elem.find('ns:SHORT-NAME', self._xml_namespaces)
-            short_name = \
-                short_name_elem.text if short_name_elem is not None else None
+        while stack:
+            elem, elem_path, cur_package_path, cur_ecu_name = stack.pop()
+
+            # Check if a SHORT-NAME child is attached to the current element.
+            # Per XSD it is the first child; fall back to scanning children.
+            short_name: str | None = None
+            if len(elem):
+                if elem[0].tag == short_name_tag:
+                    short_name = elem[0].text
+                else:
+                    for child in elem:
+                        if child.tag == short_name_tag:
+                            short_name = child.text
+                            break
+
+            tag = elem.tag
 
             # elements without a usable name cannot be referenced
             if short_name is not None and short_name.strip():
                 elem_path = f'{elem_path}/{short_name}'
 
-                if elem_path in self._arxml_path_to_node:
+                if elem_path in arxml_path_to_node:
                     raise ParseError(f"File contains multiple elements with "
                                      f"path '{elem_path}'")
 
-                self._arxml_path_to_node[elem_path] = elem
-            elif elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
+                arxml_path_to_node[elem_path] = elem
+                node_to_arxml_path[elem] = elem_path
+            elif tag == ar_package_tag:
                 raise ParseError(f"AR-PACKAGE without SHORT-NAME under "
                                  f"'{elem_path}'.")
 
-            # register the ARXML path name of the current element
-            self._node_to_arxml_path[elem] = elem_path
-
             # if the current element is a package, update the ARXML
             # package path
-            if elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
+            if tag == ar_package_tag:
                 cur_package_path = elem_path
-
-            if elem.tag == ecu_instance_tag:
+            elif tag == ecu_instance_tag:
                 cur_ecu_name = (short_name or '').strip() or None
-            elif elem.tag in port_tags and cur_ecu_name is not None:
-                self._port_to_ecu_name[elem] = cur_ecu_name
-
-            # handle reference bases (for relative references)
-            if elem.tag == f'{{{self.xml_namespace}}}REFERENCE-BASE':
+            elif tag in port_tags and cur_ecu_name is not None:
+                port_to_ecu_name[elem] = cur_ecu_name
+            elif tag == refbase_tag:
+                # handle reference bases (for relative references)
                 refbase_name = self._require_text(
                     elem, 'SHORT-LABEL').strip()
                 refbase_path = self._require_text(
@@ -2340,14 +2415,14 @@ class SystemLoader:
                 )
 
                 current_default_refbase_path = \
-                    self._package_default_refbase_path.get(cur_package_path)
+                    package_default_refbase_path.get(cur_package_path)
 
                 if is_default and current_default_refbase_path is not None:
                     raise ParseError(f'Multiple default reference bases bases '
                                      f'specified for package '
                                      f'"{cur_package_path}".')
                 elif is_default:
-                    self._package_default_refbase_path[cur_package_path] = \
+                    package_default_refbase_path[cur_package_path] = \
                         refbase_path
 
                 is_global_elem = elem.find('./ns:IS-GLOBAL', self._xml_namespaces)
@@ -2362,22 +2437,22 @@ class SystemLoader:
                                               f'not yet supported.')
 
                 # ensure that a dictionary for the refbases of the package exists
-                if cur_package_path not in self._package_refbase_paths:
-                    self._package_refbase_paths[cur_package_path] = {}
-                elif refbase_name in \
-                     self._package_refbase_paths[cur_package_path]:
+                if cur_package_path not in package_refbase_paths:
+                    package_refbase_paths[cur_package_path] = {}
+                elif refbase_name in package_refbase_paths[cur_package_path]:
                     raise ParseError(f'Package "{cur_package_path}" specifies '
                                      f'multiple reference bases named '
                                      f'"{refbase_name}".')
-                self._package_refbase_paths[cur_package_path][refbase_name] = \
+                package_refbase_paths[cur_package_path][refbase_name] = \
                     refbase_path
 
-            # iterate over all children and add all references contained therein
-            for child in elem:
-                add_sub_references(child, elem_path, cur_package_path, cur_ecu_name)
-
-        self._arxml_path_to_node = {}
-        add_sub_references(self._root, '')
+            # Push children in reverse so the stack pops in document order.
+            # Leaf elements cannot have a SHORT-NAME and can be skipped unless
+            # they still require validation (empty AR-PACKAGE / REFERENCE-BASE)
+            # or ECU port mapping.
+            for child in reversed(elem):
+                if (len(child) and child.tag not in skip_tags) or child.tag in leaf_tags:
+                    stack.append((child, elem_path, cur_package_path, cur_ecu_name))
 
     def _resolve_ref_child(
         self,

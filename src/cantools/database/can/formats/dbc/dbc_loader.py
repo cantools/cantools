@@ -258,7 +258,7 @@ class DbcParser(Parser):
         }
 
         token_specs = [
-            ('SKIP',     r'[ \r\n\t]+|//.*?\n'),
+            ('SKIP',     r'[ \r\n\t]+|//[^\n]*'),
             ('NUMBER',   r'[-+]?\d+\.?\d*([eE][+-]?\d+)?'),
             ('WORD',     r'[A-Za-z0-9_]+'),
             ('STRING',   r'"(\\"|[^"])*?"'),
@@ -712,7 +712,30 @@ def _load_environment_variables(tokens: DbcTokens, comments: DbcComments, attrib
         if envvar is not None:
             envvar.data_size = int(dbc_assert_type(envvar_data_tokens[3], str))
 
+    for _choice_tokens in tokens.get('VAL_', []):
+        choice_tokens = dbc_assert_type(_choice_tokens, list)
+        if choice_tokens[1]:
+            # The choices of a signal have a frame id.
+            continue
+
+        short_name = dbc_assert_type(choice_tokens[2], str)
+        long_name = _get_envvar_long_name(attributes, short_name)
+        envvar = environment_variables.get(long_name)
+
+        if envvar is not None:
+            envvar.choices = _load_choice_pairs(choice_tokens) or None
+
     return environment_variables
+
+def _load_choice_pairs(choice_tokens: TokenList) -> Choices:
+    name = dbc_assert_type(choice_tokens[2], str)
+    choices: Choices = OrderedDict()
+
+    for number, text in dbc_assert_type(choice_tokens[3], list):
+        value = parse_int(number, f'a value of VAL_ {name}')
+        choices[value] = NamedSignalValue(value, text)
+
+    return choices
 
 def _load_choices(tokens: DbcTokens) -> ChoicesDict:
     choices: ChoicesDict = defaultdict(dict)
@@ -721,16 +744,11 @@ def _load_choices(tokens: DbcTokens) -> ChoicesDict:
         choice_tokens = dbc_assert_type(_choice_tokens, list)
         frame_id_list = dbc_assert_type(choice_tokens[1], list)
         if len(frame_id_list) == 0:
-            # No optional frame id specified, ignore this VAL_/choice.
+            # The choices of an environment variable have no frame id.
             continue
 
         signal_name = dbc_assert_type(choice_tokens[2], str)
-        pairs = dbc_assert_type(choice_tokens[3], list)
-        od: Choices = OrderedDict()
-
-        for v in pairs:
-            value = parse_int(v[0], f'a value of VAL_ {signal_name}')
-            od[value] = NamedSignalValue(value, v[1])
+        od = _load_choice_pairs(choice_tokens)
 
         if len(od) == 0:
             continue
@@ -1184,7 +1202,13 @@ def _load_messages(tokens: DbcTokens,
         frame_format: str | None = None
         if message_attributes is not None and 'VFrameFormat' in message_attributes:
             frame_format_choice = message_attributes['VFrameFormat'].value
-            frame_format = ref_definitions.choices[dbc_assert_type(frame_format_choice, int)]
+            index = dbc_assert_type(frame_format_choice, int)
+
+            if not 0 <= index < len(ref_definitions.choices):
+                raise ParseError(f'VFrameFormat {frame_format_choice} of the message '
+                                 f'with frame id {frame_id_dbc} is out of range.')
+
+            frame_format = ref_definitions.choices[index]
         elif ref_definitions.default_value is not None:
             frame_format = str(ref_definitions.default_value)
 

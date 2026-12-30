@@ -189,5 +189,27 @@ class CSourceRangeTest(unittest.TestCase):
         self.assertEqual(self._check_of(8, -10, 300), 'true')
 
 
+class CSourceLongSignalTest(unittest.TestCase):
+    """No C integer holds a signal longer than 64 bits."""
+
+    def test_signal_longer_than_64_bits(self):
+        signal = Signal(name='blob', start=0, length=65)
+        database = _database_with([Message(frame_id=1,
+                                           name='LONG',
+                                           length=16,
+                                           senders=['ECU1'],
+                                           signals=[signal])])
+
+        with self.assertRaisesRegex(ValueError,
+                                    "Signal 'blob' in message 'LONG' is 65 "
+                                    "bits long"):
+            _generate(database)
+
+        # ECU2 neither sends nor receives the message.
+        c_source.generate(database, 'db', 'db.h', 'db.c', 'db_fuzzer.c',
+                          node_name='ECU2')
+        signal.length = 64
+        _generate(database)
+
 if __name__ == '__main__':
     unittest.main()

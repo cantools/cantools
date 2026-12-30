@@ -2,6 +2,7 @@ import warnings
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .....typechecking import Choices
     from .dbc_specifics import DbcSpecifics
 
 
@@ -22,7 +23,8 @@ class DbcEnvironmentVariable:
                  access_nodes: list[str],
                  comment: str | None,
                  data_size: int | None,
-                 dbc_specifics: "DbcSpecifics") -> None:
+                 dbc_specifics: "DbcSpecifics",
+                 choices: "Choices | None" = None) -> None:
         self._name = name
         self._env_type = env_type
         self._minimum = minimum
@@ -35,6 +37,7 @@ class DbcEnvironmentVariable:
         self._comment = comment
         self._data_size = data_size
         self._dbc = dbc_specifics
+        self._choices = choices
 
     @property
     def name(self) -> str:
@@ -183,6 +186,19 @@ class DbcEnvironmentVariable:
     @data_size.setter
     def data_size(self, value: int | None) -> None:
         self._data_size = value
+
+    @property
+    def choices(self) -> "Choices | None":
+        """A dictionary mapping values of the environment variable to
+        enumerated choices, or ``None`` if unavailable.
+
+        """
+
+        return self._choices
+
+    @choices.setter
+    def choices(self, value: "Choices | None") -> None:
+        self._choices = value
 
     @property
     def comment(self) -> str | None:

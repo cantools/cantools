@@ -11,6 +11,7 @@ class AutosarMessageSpecifics:
 
     def __init__(self) -> None:
         self._pdu_paths: list[str] = []
+        self._is_mixed_addressing = False
         self._is_nm = False
         self._is_general_purpose = False
         self._secoc: AutosarSecOCProperties | None = None
@@ -26,6 +27,11 @@ class AutosarMessageSpecifics:
         different, though.
         """
         return self._pdu_paths
+
+    @property
+    def is_mixed_addressing(self) -> bool:
+        """True if CAN-ADDRESSING-MODE permits both standard and extended IDs."""
+        return self._is_mixed_addressing
 
     @property
     def is_nm(self) -> bool:

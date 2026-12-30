@@ -1,6 +1,7 @@
 import struct
 import time
 import unittest
+from pathlib import Path
 from queue import Empty, Queue
 
 import can
@@ -286,6 +287,34 @@ class CanToolsTesterTest(unittest.TestCase):
 
         tester.stop()
 
+    @parameterized.expand([(True, ), (False, )])
+    def test_expect_finds_queued_message(self, discard_other_messages):
+        """Test that a message which has already been received is found
+        behind other messages, even if there is no time left to wait.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x01\x00\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x02\x00\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x03\x04'))
+        deadline = time.monotonic() + 2
+        while tester._input_queue.qsize() < 3 and time.monotonic() < deadline:
+            time.sleep(0.001)
+
+        message = tester.expect('Message1',
+                                timeout=0.0,
+                                discard_other_messages=discard_other_messages)
+        self.assertEqual(message, {'Signal1': 3, 'Signal2': 4})
+
+        # The messages in front of it are only kept on request.
+        message = tester.expect('Message2', timeout=0.0)
+        if discard_other_messages:
+            self.assertIsNone(message)
+        else:
+            self.assertEqual(message, {'Signal1': 1, 'Signal2': 0, 'Signal3': 0})
+
     def test_flush_input(self):
         """Test the flush_input method.
 
@@ -488,6 +517,24 @@ class UndecodableFrameTest(unittest.TestCase):
 
 
 class SharedFrameIdTest(unittest.TestCase):
+
+    def test_mixed_addressing(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        db = cantools.database.load_string(xml.replace('>STANDARD<', '>MIXED<'), 'arxml')
+        message = db.messages[0]
+        bus = CanBus()
+        tester = cantools.tester.Tester(None, db, bus, message.bus_name)
+        try:
+            values = {message.signals[0].name: 1}
+            tester.send(message.name, values)
+            sent = bus.wait_for_send()
+            self.assertFalse(sent.is_extended_id)
+            for extended in (False, True):
+                bus.input_message(can.Message(arbitration_id=message.frame_id,
+                                              is_extended_id=extended, data=sent.data))
+                self.assertEqual(tester.expect(message.name, timeout=2), values)
+        finally:
+            tester.stop()
 
     def test_frame_id_used_on_another_bus(self):
         """A message of another bus with the same frame id does not hide the

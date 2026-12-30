@@ -711,12 +711,39 @@ class Signals:
                 plt_func = getattr(splot, sgo.plt_func)
                 if self.global_subplot_args.show_units and self.subplot_args[(sgo.subplot, sgo.axis)].show_units:
                     unit = self.get_signal_unit(signal_name)
-                    signal_name = f"{signal_name} [{unit}]"
-                container = plt_func(x, y, sgo.fmt, label=signal_name)
+                    if unit:
+                        signal_name = f"{signal_name} [{unit}]"
                 color = self.subplot_args[(sgo.subplot, sgo.axis)].color
-                if color is not None and self.contains_no_color(sgo.fmt):
-                    for line in container:
-                        line.set_color(color)
+                no_color = self.contains_no_color(sgo.fmt)
+                if any(isinstance(v, str) for v in y) and None in y:
+                    # Matplotlib's string category axis rejects None, so drop
+                    # break values for stem or split line plots into segments.
+                    if sgo.plt_func == 'stem':
+                        groups = [(
+                            [xi for xi, yi in zip(x, y, strict=True) if yi is not None],
+                            [str(yi) for yi in y if yi is not None],
+                        )]
+                    else:
+                        groups = []
+                        seg_x, seg_y = [], []
+                        for xi, yi in [*zip(x, y, strict=True), (None, None)]:
+                            if yi is not None:
+                                seg_x.append(xi)
+                                seg_y.append(str(yi))
+                            elif seg_x:
+                                groups.append((seg_x, seg_y))
+                                seg_x, seg_y = [], []
+                else:
+                    groups = [(x, y)]
+
+                kwargs = {'label': signal_name}
+                for i, (seg_x, seg_y) in enumerate(groups):
+                    container = plt_func(seg_x, seg_y, sgo.fmt, **kwargs)
+                    if i == 0 and color is not None and no_color:
+                        for line in container:
+                            line.set_color(color)
+                    if i == 0 and len(groups) > 1:
+                        kwargs = {'color': container[0].get_color()} if no_color else {}
                 plotted = True
 
             if not plotted:

@@ -6,6 +6,7 @@ from collections import OrderedDict
 from copy import deepcopy
 
 from cantools.database.can.internal_database import InternalDatabase
+from cantools.typechecking import Choices
 
 from ....errors import ParseError
 from ....utils import (
@@ -1298,12 +1299,22 @@ def _dump_choices(database: InternalDatabase, sort_signals: type_sort_signals, s
                 choices = signal.choices
 
             choice_lines.append(
-                'VAL_ {frame_id} {name} {choices} ;'.format(
-                    frame_id=get_dbc_frame_id(message),
-                    name=signal.name,
-                    choices=' '.join([f'{value} "{_escape_display_text(str(text))}"' for value, text in choices.items()])))
+                f'VAL_ {get_dbc_frame_id(message)} {signal.name} {_dump_choice_pairs(choices)} ;')
+
+    if database.dbc is not None:
+        for envvar in database.dbc.environment_variables.values():
+            if not envvar.choices:
+                continue
+
+            choices = sort_choices(envvar.choices) if sort_choices else envvar.choices
+            choice_lines.append(f'VAL_ {envvar.name} {_dump_choice_pairs(choices)} ;')
 
     return choice_lines
+
+
+def _dump_choice_pairs(choices: Choices) -> str:
+    return ' '.join(f'{value} "{_escape_display_text(str(text))}"'
+                    for value, text in choices.items())
 
 
 def _dump_signal_groups(database: InternalDatabase) -> list[str]:

@@ -2,6 +2,7 @@
 
 import collections
 import logging
+import math
 import re
 from collections import OrderedDict as odict
 from collections.abc import Callable
@@ -204,7 +205,7 @@ class SymParser60(Parser):
         sig_min = Sequence('/min:', 'NUMBER')
         sig_max = Sequence('/max:', 'NUMBER')
         sig_spn = Sequence('/spn:', 'NUMBER')
-        sig_default = Sequence('/d:', choice('NUMBER', 'WORD'))
+        sig_default = Sequence('/d:', choice('NUMBER', hex_number, 'WORD'))
         sig_long_name = Sequence('/ln:', 'STRING')
         sig_enum = Sequence('/e:', word)
         sig_places = Sequence('/p:', 'NUMBER')
@@ -370,6 +371,7 @@ def _load_signal_attributes(tokens, enum, enums, minimum, maximum, spn):
     factor = 1
     offset = 0
     unit = None
+    default = None
 
     for item in tokens:
         if isinstance(item, list):
@@ -387,6 +389,8 @@ def _load_signal_attributes(tokens, enum, enums, minimum, maximum, spn):
                 enum = _get_enum(enums, value)
             elif key == '/spn:':
                 spn = parse_int(value, 'the SPN')
+            elif key == '/d:':
+                default = _load_default(value)
             else:
                 LOGGER.debug("Ignoring unsupported message attribute '%s'.", key)
         elif item.startswith('/u:"'):
@@ -396,7 +400,35 @@ def _load_signal_attributes(tokens, enum, enums, minimum, maximum, spn):
         else:
             raise ParseError(f'Internal error {item}.')
 
-    return unit, factor, offset, enum, minimum, maximum, spn
+    return unit, factor, offset, enum, minimum, maximum, spn, default
+
+
+def _load_default(value):
+    """Return a SYM /d: default value as a number, or None if it is not one."""
+    try:
+        if re.fullmatch(r'-?[0-9A-F]+h', value):
+            default = int(value[:-1], 16)
+        else:
+            default = num(value)
+    except (ValueError, ParseError):
+        LOGGER.debug("Ignoring non-numeric default value '%s'.", value)
+        return None
+
+    if not math.isfinite(default):
+        LOGGER.debug("Ignoring non-finite default value '%s'.", value)
+        return None
+
+    return default
+
+
+def _default_to_raw(default, conversion):
+    """Convert a SYM /d: default value, which is a physical value, to a raw one."""
+    if default is None:
+        return None
+    if conversion.scale == 0:
+        LOGGER.debug("Ignoring default value %s of a signal with factor 0.", default)
+        return None
+    return conversion.scaled_to_raw(default)
 
 
 def _load_signal(tokens, enums):
@@ -426,7 +458,7 @@ def _load_signal(tokens, enums):
         comment = _load_comment(tokens[8][0])
 
     # The rest.
-    unit, factor, offset, enum, minimum, maximum, spn = _load_signal_attributes(
+    unit, factor, offset, enum, minimum, maximum, spn, default = _load_signal_attributes(
         tokens[7],
         enum,
         enums,
@@ -453,7 +485,8 @@ def _load_signal(tokens, enums):
                   unit=unit,
                   comment=comment,
                   is_multiplexer=False,
-                  spn=spn)
+                  spn=spn,
+                  raw_initial=_default_to_raw(default, conversion))
 
 
 def _load_signals(tokens, enums):
@@ -502,7 +535,8 @@ def _load_message_signal(tokens,
                   is_multiplexer=signal.is_multiplexer,
                   multiplexer_ids=multiplexer_ids,
                   multiplexer_signal=multiplexer_signal,
-                  spn=signal.spn)
+                  spn=signal.spn,
+                  raw_initial=signal.raw_initial)
 
 def _convert_start(start, byte_order):
     if byte_order == 'big_endian':
@@ -540,7 +574,7 @@ def _load_message_variable(tokens,
         comment = _load_comment(tokens[9][0])
 
     # The rest.
-    unit, factor, offset, enum, minimum, maximum, spn = _load_signal_attributes(
+    unit, factor, offset, enum, minimum, maximum, spn, default = _load_signal_attributes(
         tokens[8],
         enum,
         enums,
@@ -571,7 +605,8 @@ def _load_message_variable(tokens,
                   is_multiplexer=False,
                   multiplexer_ids=multiplexer_ids,
                   multiplexer_signal=multiplexer_signal,
-                  spn=spn)
+                  spn=spn,
+                  raw_initial=_default_to_raw(default, conversion))
 
 
 def _load_message_signals_inner(message_tokens,
@@ -1025,6 +1060,11 @@ def _dump_signal_attributes(signal: Signal, enum_name: str) -> str:
         signal_str += f' /min:{signal.minimum}'
     if signal.spn and signal.spn != 0:
         signal_str += f' /spn:{signal.spn}'
+    if signal.raw_initial is not None:
+        default = signal.conversion.raw_to_scaled(signal.raw_initial, decode_choices=False)
+        # SYM has no way to write inf or nan as a default value.
+        if isinstance(default, (int, float)) and math.isfinite(default):
+            signal_str += f' /d:{default}'
     if signal.choices:
         signal_str += f' /e:{enum_name}'
     if signal.comment:

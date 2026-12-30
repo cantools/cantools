@@ -2601,7 +2601,7 @@ class SystemLoader:
                     found_count += 1
                     if not is_nodeset and found_count > 1:
                         raise ParseError(
-                            f'Encountered a a non-unique child node '
+                            f'Encountered a non-unique child node '
                             f'of type {raw_tag.lstrip("*&")} which ought to '
                             f'be unique'
                         )

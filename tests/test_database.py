@@ -8185,7 +8185,7 @@ BO_ 287 Message01: 1 Vector__XXX
         with self.assertRaises(ParseError) as cm:
             loader._get_arxml_children(loader._root, ["AR-PACKAGES", "AR-PACKAGE"])
         self.assertEqual(str(cm.exception),
-                         "Encountered a a non-unique child node of type AR-PACKAGE which ought to be unique")
+                         "Encountered a non-unique child node of type AR-PACKAGE which ought to be unique")
 
         # test the reference cache
         foo = loader._follow_arxml_reference(loader._root, "/CanFrame/Message1", "CAN-FRAME")

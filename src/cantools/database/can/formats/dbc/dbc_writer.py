@@ -19,7 +19,7 @@ from ....utils import (
 )
 from ...message import Message
 from ...signal import Signal
-from .dbc_attribute import DbcAttribute, DbcAttributeType
+from .dbc_attribute import DbcAttribute, DbcAttributeType, escape_string
 from .dbc_attribute_definition import (
     DbcAttributeDefinition,
     DbcAttributeDefinitionType,
@@ -605,7 +605,7 @@ def _dump_nodes(database: InternalDatabase) -> list[str]:
 
 
 def _escape_display_text(text: str) -> str:
-    return text.replace('"', '\\"')
+    return escape_string(text)
 
 
 def _dump_value_tables(database: InternalDatabase) -> list[str]:
@@ -729,22 +729,18 @@ def _dump_comments(database: InternalDatabase, sort_signals: type_sort_signals) 
             next(iter(global_comment.values()), None))
 
     if global_comment is not None:
-        escaped_comment = global_comment.replace('"', '\\"')
+        escaped_comment = escape_string(global_comment)
         comment_lines.append(f'CM_ "{escaped_comment}";')
 
     for node in database.nodes:
         if node.comment is not None:
             comment_lines.append(
-                'CM_ BU_ {name} "{comment}";'.format(
-                    name=node.name,
-                    comment=node.comment.replace('"', '\\"')))
+                f'CM_ BU_ {node.name} "{escape_string(node.comment)}";')
 
     for message in database.messages:
         if message.comment is not None:
             comment_lines.append(
-                'CM_ BO_ {frame_id} "{comment}";'.format(
-                    frame_id=get_dbc_frame_id(message),
-                    comment=message.comment.replace('"', '\\"')))
+                f'CM_ BO_ {get_dbc_frame_id(message)} "{escape_string(message.comment)}";')
 
         if callable(sort_signals):
             signals = sort_signals(message.signals)
@@ -753,16 +749,13 @@ def _dump_comments(database: InternalDatabase, sort_signals: type_sort_signals) 
         for signal in signals:
             if signal.comment is not None:
                 comment_lines.append(
-                    'CM_ SG_ {frame_id} {name} "{comment}";'.format(
-                        frame_id=get_dbc_frame_id(message),
-                        name=signal.name,
-                        comment=signal.comment.replace('"', '\\"')))
+                    f'CM_ SG_ {get_dbc_frame_id(message)} {signal.name} "{escape_string(signal.comment)}";')
 
     if database.dbc is not None:
         # Dump environment variable comments (CM_ EV_ <name> "comment";)
         for envvar in database.dbc.environment_variables.values():
             if envvar.comment is not None:
-                escaped_comment = envvar.comment.replace('"', '\\"')
+                escaped_comment = escape_string(envvar.comment)
                 comment_lines.append(f'CM_ EV_ {envvar.name} "{escaped_comment}";')
 
     return comment_lines
@@ -1422,7 +1415,7 @@ def _dump_environment_variables(database: InternalDatabase) -> list[str]:
 
     for envvar in database.dbc.environment_variables.values():
         # escape unit quotes
-        unit = envvar.unit.replace('"', '\\"')
+        unit = escape_string(envvar.unit)
         envvar_lines.append(
             f'EV_ {envvar.name}: {envvar.env_type} [{envvar.minimum}|{envvar.maximum}] "{unit}" {envvar.initial_value} {envvar.env_id} {envvar.access_type} {",".join(envvar.access_nodes)};'
         )

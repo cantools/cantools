@@ -300,7 +300,9 @@ class Monitor(can.Listener):
             self._filter = self._old_filter
             del self._old_filter
             curses.curs_set(False)
-        elif key in ['KEY_BACKSPACE', '\b']:
+        elif key in ['KEY_BACKSPACE', '\b', '\x7f']:
+            # Many terminals send DEL, which curses only reports as
+            # KEY_BACKSPACE if the terminfo entry says so.
             if self._filter_cursor_pos > 0:
                 self._filter = \
                     self._filter[:self._filter_cursor_pos - 1] + \

@@ -287,6 +287,34 @@ class CanToolsTesterTest(unittest.TestCase):
 
         tester.stop()
 
+    @parameterized.expand([(True, ), (False, )])
+    def test_expect_finds_queued_message(self, discard_other_messages):
+        """Test that a message which has already been received is found
+        behind other messages, even if there is no time left to wait.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x01\x00\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x02\x00\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x03\x04'))
+        deadline = time.monotonic() + 2
+        while tester._input_queue.qsize() < 3 and time.monotonic() < deadline:
+            time.sleep(0.001)
+
+        message = tester.expect('Message1',
+                                timeout=0.0,
+                                discard_other_messages=discard_other_messages)
+        self.assertEqual(message, {'Signal1': 3, 'Signal2': 4})
+
+        # The messages in front of it are only kept on request.
+        message = tester.expect('Message2', timeout=0.0)
+        if discard_other_messages:
+            self.assertIsNone(message)
+        else:
+            self.assertEqual(message, {'Signal1': 1, 'Signal2': 0, 'Signal3': 0})
+
     def test_flush_input(self):
         """Test the flush_input method.
 

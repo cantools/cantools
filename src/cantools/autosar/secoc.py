@@ -30,17 +30,18 @@ def compute_authenticator(raw_payload: bytes,
         raise SecOCError(f'Message "{dbmsg.name}" is not secured')
 
     secoc_props = dbmsg.autosar.secoc
-    n_fresh = secoc_props.freshness_bit_length
+    # absent FRESHNESS-VALUE-LENGTH means that there is no freshness value
+    n_fresh = secoc_props.freshness_bit_length or 0
     payload_len = secoc_props.payload_length
     assert payload_len is not None
 
     # build the data that needs to be passed to authentificator function
     auth_data = bitstruct.pack(f'u16' # data ID
-                               f'r{payload_len*8}' # payload to be secured
-                               f'u{n_fresh}', # freshness value
+                               f'r{payload_len*8}', # payload to be secured
                                secoc_props.data_id,
-                               raw_payload[:payload_len],
-                               freshness_value)
+                               raw_payload[:payload_len])
+    if n_fresh > 0:
+        auth_data += bitstruct.pack(f'u{n_fresh}', freshness_value)
 
     # compute authenticator value
     return authenticator_fn(dbmsg, auth_data, freshness_value)

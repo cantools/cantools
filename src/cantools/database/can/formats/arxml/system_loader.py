@@ -201,6 +201,7 @@ class SystemLoader:
                 'DCM-I-PDU',
             )
         )
+        self._pdu_path_to_messages: dict[str, tuple[Message, ...]] = {}
 
         self._create_arxml_reference_dicts()
 
@@ -258,22 +259,26 @@ class SystemLoader:
                                             self._xml_namespaces)
 
         if root_packages is not None:
-            buses = self._load_buses(root_packages)
-            nodes = self._load_nodes(root_packages)
-            messages = self._load_messages(root_packages)
+            try:
+                buses = self._load_buses(root_packages)
+                nodes = self._load_nodes(root_packages)
+                messages = self._load_messages(root_packages)
+                self._build_pdu_message_index(messages)
 
-            # the senders and receivers can only be loaded once all
-            # messages are known...
-            self._load_senders_and_receivers(root_packages, messages)
+                # the senders and receivers can only be loaded once all
+                # messages are known...
+                self._load_senders_and_receivers(root_packages)
 
-            # although there must only be one system globally, it can be
-            # located within any package and the parameters which it
-            # specifies affect a bunch of messages at once. we thus have
-            # to load it separately...
-            comment = self._load_system(root_packages, messages)
+                # although there must only be one system globally, it can be
+                # located within any package and the parameters which it
+                # specifies affect a bunch of messages at once. we thus have
+                # to load it separately...
+                comment = self._load_system(root_packages, messages)
 
-            # the data IDs (for end-to-end protection)
-            self._load_e2e_properties(root_packages, messages)
+                # the data IDs (for end-to-end protection)
+                self._load_e2e_properties(root_packages)
+            finally:
+                self._pdu_path_to_messages.clear()
         else:
             buses = []
             nodes = []
@@ -379,21 +384,22 @@ class SystemLoader:
 
         return buses
 
-    # deal with the senders of messages and the receivers of signals
     def _load_senders_and_receivers(
         self,
         package_list: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
+        """Populate message senders and signal/message receivers across all
+        packages using the prebuilt PDU-to-message index.
+        """
         for package in self._get_arxml_children(package_list, '*AR-PACKAGE'):
             for ecu_instance in self._get_arxml_children(package,
                                                          [
                                                              'ELEMENTS',
                                                              '*ECU-INSTANCE'
                                                          ]):
-                self._load_senders_receivers_of_ecu(ecu_instance, messages)
+                self._load_senders_receivers_of_ecu(ecu_instance)
 
-            self._load_senders_receivers_of_nm_pdus(package, messages)
+            self._load_senders_receivers_of_nm_pdus(package)
 
             # handle sub-packages
             if self.autosar_version_newer(4):
@@ -402,46 +408,63 @@ class SystemLoader:
                 sub_package_list = self._get_child(package, 'SUB-PACKAGES')
 
             if sub_package_list is not None:
-                self._load_senders_and_receivers(sub_package_list, messages)
+                self._load_senders_and_receivers(sub_package_list)
 
-    # given a list of Message objects and an reference to a PDU by its absolute ARXML path,
-    # return the subset of messages of the list which feature the specified PDU.
+    def _build_pdu_message_index(self, msg_list: list[Message]) -> None:
+        """Index messages by their ARXML PDU paths for O(1) lookup during
+        sender/receiver, NM, and E2E resolution.
+
+        Top-level messages are indexed before contained messages to preserve
+        lookup order, duplicate PDU paths on a single message are deduplicated,
+        and entries are stored as tuples so lookups cannot mutate the index.
+        """
+        index: dict[str, list[Message]] = {}
+        for msg in msg_list:
+            if msg.autosar is not None:
+                for pdu_path in set(msg.autosar.pdu_paths):
+                    index.setdefault(pdu_path, []).append(msg)
+
+        for msg in msg_list:
+            if msg.contained_messages is None:
+                continue
+            for contained in msg.contained_messages:
+                if contained.autosar is not None:
+                    for pdu_path in set(contained.autosar.pdu_paths):
+                        index.setdefault(pdu_path, []).append(contained)
+
+        self._pdu_path_to_messages = {
+            pdu_path: tuple(msgs) for pdu_path, msgs in index.items()
+        }
+
     def __get_messages_of_pdu(
         self,
-        msg_list: list[Message],
         pdu_path: str | None,
-    ) -> list[Message]:
+    ) -> tuple[Message, ...]:
+        """Return all indexed messages featuring ``pdu_path``.
+
+        Requires ``_build_pdu_message_index()`` to have run first. Returns an
+        empty tuple (and logs at INFO level) when the PDU is unreferenced.
+        """
         if pdu_path is None:
-            return []
+            return ()
 
-        pdu_messages = [
-            x for x in msg_list
-            if x.autosar is not None and pdu_path in x.autosar.pdu_paths
-        ]
+        pdu_messages = self._pdu_path_to_messages.get(pdu_path)
 
-        # add all messages featured by container frames
-        for message in msg_list:
-            if message.contained_messages is None:
-                continue
-
-            pdu_messages.extend(
-                [
-                    x for x in message.contained_messages
-                    if x.autosar is not None and pdu_path in x.autosar.pdu_paths
-                ])
-
-        if len(pdu_messages) < 1:
+        if not pdu_messages:
             # hm: the data set seems to be inconsistent
             LOGGER.info(f'PDU "{pdu_path}" seems not to be '
                         f'featured by any message')
+            return ()
 
         return pdu_messages
 
     def _load_senders_receivers_of_ecu(
         self,
         ecu_instance: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
+        """Attach an ECU as sender or receiver on all messages whose PDUs
+        appear in its associated (or nested) PDU groups.
+        """
         # get the name of the ECU. Note that in cantools, ECUs
         # are called 'nodes' for all intents and purposes...
         ecu_name = self._require_text(ecu_instance, 'SHORT-NAME').strip()
@@ -509,8 +532,7 @@ class SystemLoader:
 
             for pdu in self._get_arxml_children(pdu_group, pdu_spec):
                 pdu_path = self._node_to_arxml_path.get(pdu)
-                pdu_messages = \
-                    self.__get_messages_of_pdu(messages, pdu_path)
+                pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                 if comm_dir == 'IN':
                     for pdu_message in pdu_messages:
@@ -526,12 +548,10 @@ class SystemLoader:
     def _load_senders_receivers_of_nm_pdus(
         self,
         package: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
-        ####
-        # senders and receivers of network management messages
-        ####
-
+        """Attach ECUs as senders or receivers of AUTOSAR 4 network management
+        PDUs declared in ``NM-CONFIG`` elements of ``package``.
+        """
         if not self.autosar_version_newer(4):
             # only AUTOSAR4 seems to support specifying senders and
             # receivers of network management PDUs...
@@ -582,8 +602,7 @@ class SystemLoader:
                                                            '*&RX-NM-PDU'
                                                        ]):
                     pdu_path = self._node_to_arxml_path.get(rx_pdu)
-                    pdu_messages = self.__get_messages_of_pdu(messages,
-                                                              pdu_path)
+                    pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                     for pdu_message in pdu_messages:
                         pdu_message.message_receivers.add(ecu_name)
@@ -598,8 +617,7 @@ class SystemLoader:
                                                            '*&TX-NM-PDU'
                                                        ]):
                     pdu_path = self._node_to_arxml_path.get(tx_pdu)
-                    pdu_messages = self.__get_messages_of_pdu(messages,
-                                                              pdu_path)
+                    pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                     for pdu_message in pdu_messages:
                         if ecu_name not in pdu_message.senders:
@@ -706,7 +724,6 @@ class SystemLoader:
     def _load_e2e_properties(
         self,
         package_list: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
         """Internalize AUTOSAR end-to-end protection properties required for
         implementing end-to-end protection (CRCs) of messages.
@@ -755,8 +772,7 @@ class SystemLoader:
                                 ])
                 for pdu in pdus:
                     pdu_path = self._node_to_arxml_path.get(pdu)
-                    pdu_messages = \
-                        self.__get_messages_of_pdu(messages, pdu_path)
+                    pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                     for message in pdu_messages:
                         if message.is_container or message.autosar is None:
@@ -786,7 +802,7 @@ class SystemLoader:
                                                 self._xml_namespaces)
 
             if sub_package_list is not None:
-                self._load_e2e_properties(sub_package_list, messages)
+                self._load_e2e_properties(sub_package_list)
 
     def _load_messages(
         self, package_list: ElementTree.Element

@@ -25,6 +25,10 @@ import cantools.autosar
 import cantools.database
 from cantools.database import Message, Signal
 from cantools.database.can.formats import arxml, dbc, kcd, sym
+from cantools.database.can.formats.arxml.message_specifics import (
+    AutosarMessageSpecifics,
+)
+from cantools.database.can.formats.arxml.system_loader import SystemLoader
 from cantools.database.can.formats.dbc import dbc_loader
 from cantools.database.can.formats.dbc.dbc_writer import LongNamesConverter
 from cantools.database.conversion import BaseConversion
@@ -11479,6 +11483,49 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
 
         self.assertEqual(db.version, '1.0')
         self.assertEqual([message.name for message in db.messages], ['M'])
+
+    def test_arxml_pdu_message_index_dedup_and_order(self):
+        """Ensure _build_pdu_message_index deduplicates PDU paths per message
+        and keeps top-level messages before contained messages.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        loader = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None)
+
+        top_spec = AutosarMessageSpecifics()
+        top_spec._pdu_paths = ['/P/Shared', '/P/Shared']
+        top_msg = cantools.database.can.Message(
+            frame_id=0x10, name='Top', length=8, signals=[], autosar_specifics=top_spec
+        )
+
+        contained_spec = AutosarMessageSpecifics()
+        contained_spec._pdu_paths = ['/P/Shared', '/P/OnlyChild', '/P/OnlyChild']
+        contained_msg = cantools.database.can.Message(
+            frame_id=1, header_id=0x20, name='Child', length=8, signals=[],
+            autosar_specifics=contained_spec,
+        )
+        container_spec = AutosarMessageSpecifics()
+        container_spec._pdu_paths = ['/P/Container']
+        container_msg = cantools.database.can.Message(
+            frame_id=0x11, name='Container', length=16, signals=[],
+            contained_messages=[contained_msg], autosar_specifics=container_spec,
+        )
+
+        loader._build_pdu_message_index([container_msg, top_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/Shared'], [top_msg, contained_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/OnlyChild'], [contained_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/Container'], [container_msg])
+
+    def test_arxml_loader_releases_messages_on_success_and_failure(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        with (
+            unittest.mock.patch.object(loader, '_load_e2e_properties', side_effect=ParseError('E2E')),
+            self.assertRaisesRegex(ParseError, 'E2E'),
+        ):
+            loader.load()
+        self.assertFalse(loader._pdu_path_to_messages)
+        self.assertTrue(loader.load().messages)
+        self.assertFalse(loader._pdu_path_to_messages)
 
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.

@@ -11308,6 +11308,13 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
         self.assertEqual(repr(node), "node('ECU1', None)")
         self.assertNotIn('CM_ BU_ ECU1', db.as_dbc_string())
 
+    def test_dbc_comment_on_last_line_without_newline(self):
+        db = cantools.database.load_string(
+            'VERSION "1.0"\nBO_ 1 M: 8 Vector__XXX\n// end', database_format='dbc')
+
+        self.assertEqual(db.version, '1.0')
+        self.assertEqual([message.name for message in db.messages], ['M'])
+
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.
 logging.basicConfig(level=logging.WARNING)

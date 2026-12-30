@@ -216,3 +216,15 @@ class TestNamedSignalConversion(unittest.TestCase):
 
         with self.assertRaises(KeyError):
             self.conversion.choice_to_number(choice)
+
+    def test_named_signal_value_is_hashable(self):
+        # Decoded choice values end up in sets and as dict keys when
+        # counting or grouping decoded frames. Equality with the plain
+        # name string must hold in hashed containers as well.
+        choice = NamedSignalValue(1, "High")
+
+        self.assertEqual(hash(choice), hash("High"))
+        self.assertIn(choice, {"High"})
+        self.assertIn("High", {choice})
+        self.assertEqual({choice: 1}["High"], 1)
+        self.assertEqual(len({choice, NamedSignalValue(1, "High")}), 1)

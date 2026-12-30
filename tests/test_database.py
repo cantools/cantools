@@ -2536,6 +2536,45 @@ BO_ 100 Msg: 2 Node
             '{http://kayak.2codeornot2code.org/1.0}NetworkDefinition, but '
             'got WrongRootElement."')
 
+    def test_kcd_unknown_node_ref(self):
+        # A Producer/Consumer NodeRef whose id is not declared by any
+        # Node element must not silently become a None sender/receiver
+        # (which later breaks dumping); it is a parse error instead.
+        for ref in ('<Producer><NodeRef id="99"/></Producer>',
+                    ('<Signal name="Signal1" offset="0" length="8">'
+                     '  <Consumer><NodeRef id="99"/></Consumer>'
+                     '</Signal>')):
+            with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
+                cantools.database.load_string(
+                    '<NetworkDefinition '
+                    'xmlns="http://kayak.2codeornot2code.org/1.0">'
+                    '  <Node id="1" name="Node1"/>'
+                    '  <Bus name="Bus1">'
+                    '    <Message id="1" name="Message1" length="8">'
+                    f'      {ref}'
+                    '    </Message>'
+                    '  </Bus>'
+                    '</NetworkDefinition>',
+                    database_format='kcd')
+
+            self.assertEqual(
+                str(cm.exception),
+                'KCD: "NodeRef references unknown node id \'99\'."')
+
+        # Whitespace around a declared id still resolves to that node.
+        db = cantools.database.load_string(
+            '<NetworkDefinition '
+            'xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '  <Node id=" 1 " name="Node1"/>'
+            '  <Bus name="Bus1">'
+            '    <Message id="1" name="Message1" length="8">'
+            '      <Producer><NodeRef id="1"/></Producer>'
+            '    </Message>'
+            '  </Bus>'
+            '</NetworkDefinition>',
+            database_format='kcd')
+        self.assertEqual(db.messages[0].senders, ['Node1'])
+
     def test_multiline_notes_kcd(self):
         # A Notes element may hold more than a single text node. Make sure
         # the whole note ends up in the comment instead of only the text

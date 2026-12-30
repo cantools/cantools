@@ -56,7 +56,8 @@ class Database:
     definitions, including defaults and relation definitions, must agree;
     otherwise ``cantools.database.errors.Error`` is raised.
     Messages are appended and duplicate message lookups use the
-    latest message. The version is replaced by the incoming version.
+    latest message, except that explicit frame formats take precedence
+    over AUTOSAR MIXED addressing. The version is replaced by the incoming version.
     """
 
     def __init__(self,
@@ -538,20 +539,28 @@ class Database:
                            self._name_to_message[message.name].name,
                            message.name)
 
-        masked_frame_id = (message.frame_id & self._frame_id_mask)
-        if message.is_extended_frame:
-            masked_frame_id |= 0x80000000
-
-        if masked_frame_id in self._frame_id_to_message:
-            LOGGER.warning(
-                "Overwriting message '%s' with '%s' in the frame id to message "
-                "dictionary because they have identical masked frame ids 0x%x.",
-                self._frame_id_to_message[masked_frame_id].name,
-                message.name,
-                masked_frame_id)
-
         self._name_to_message[message.name] = message
-        self._frame_id_to_message[masked_frame_id] = message
+        self._index_frame_id(self._frame_id_to_message, message)
+
+    def _masked_frame_id(self, frame_id: int, extended: bool) -> int:
+        return (frame_id & self._frame_id_mask) | (0x80000000 if extended else 0)
+
+    def _index_frame_id(self, index: dict[int, Message], message: Message) -> None:
+        mixed = message.autosar is not None and message.autosar.is_mixed_addressing
+        formats = (False, True) if mixed and message.frame_id <= 0x7ff else (message.is_extended_frame,)
+        for extended in formats:
+            key = self._masked_frame_id(message.frame_id, extended)
+            previous = index.get(key)
+            if previous is not None:
+                previous_mixed = previous.autosar is not None and previous.autosar.is_mixed_addressing
+                if mixed and not previous_mixed:
+                    continue
+                if mixed == previous_mixed and index is self._frame_id_to_message:
+                    LOGGER.warning(
+                        "Overwriting message '%s' with '%s' in the frame id to message "
+                        "dictionary because they have identical masked frame ids 0x%x.",
+                        previous.name, message.name, key)
+            index[key] = message
 
     def as_dbc_string(self, *,
                       sort_signals:type_sort_signals=SORT_SIGNALS_DEFAULT,
@@ -623,12 +632,12 @@ class Database:
     def get_message_by_frame_id(self, frame_id: int, force_extended_id: bool = False) -> Message:
         """Find the message object for given frame id `frame_id`.
 
+        For IDs up to 0x7ff, `force_extended_id` selects the extended
+        format. AUTOSAR MIXED messages match either format unless a
+        format-specific message is defined for that ID.
         """
-
-        if force_extended_id or frame_id > 0x7FF:
-            frame_id |= 0x80000000
-
-        return self._frame_id_to_message[frame_id & (0x80000000 | self._frame_id_mask)]
+        key = self._masked_frame_id(frame_id, force_extended_id or frame_id > 0x7ff)
+        return self._frame_id_to_message[key]
 
     def get_node_by_name(self, name: str) -> Node:
         """Find the node object for given name `name`.

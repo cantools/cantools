@@ -1,6 +1,7 @@
 import struct
 import time
 import unittest
+from pathlib import Path
 from queue import Empty, Queue
 
 import can
@@ -488,6 +489,24 @@ class UndecodableFrameTest(unittest.TestCase):
 
 
 class SharedFrameIdTest(unittest.TestCase):
+
+    def test_mixed_addressing(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        db = cantools.database.load_string(xml.replace('>STANDARD<', '>MIXED<'), 'arxml')
+        message = db.messages[0]
+        bus = CanBus()
+        tester = cantools.tester.Tester(None, db, bus, message.bus_name)
+        try:
+            values = {message.signals[0].name: 1}
+            tester.send(message.name, values)
+            sent = bus.wait_for_send()
+            self.assertFalse(sent.is_extended_id)
+            for extended in (False, True):
+                bus.input_message(can.Message(arbitration_id=message.frame_id,
+                                              is_extended_id=extended, data=sent.data))
+                self.assertEqual(tester.expect(message.name, timeout=2), values)
+        finally:
+            tester.stop()
 
     def test_frame_id_used_on_another_bus(self):
         """A message of another bus with the same frame id does not hide the

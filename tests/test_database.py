@@ -8043,7 +8043,7 @@ BO_ 287 Message01: 1 Vector__XXX
     def test_arxml_3_signal_types(self):
         xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
         extra_types = """
-          <SW-BASE-TYPE><SHORT-NAME>Signed</SHORT-NAME><BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>Signed</SHORT-NAME><BASE-TYPE-SIZE>3</BASE-TYPE-SIZE><BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING></SW-BASE-TYPE>
           <SW-BASE-TYPE><SHORT-NAME>Alias</SHORT-NAME><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/Signed</BASE-TYPE-REF></SW-BASE-TYPE>
           <SW-BASE-TYPE><SHORT-NAME>IEEE32</SHORT-NAME><BASE-TYPE-ENCODING>IEEE754</BASE-TYPE-ENCODING></SW-BASE-TYPE>
           <SW-BASE-TYPE><SHORT-NAME>NoEnc</SHORT-NAME></SW-BASE-TYPE>
@@ -8069,6 +8069,8 @@ BO_ 287 Message01: 1 Vector__XXX
                     f'<DATA-TYPE-REF DEST="{dest}">{dt}</DATA-TYPE-REF>',
                     1,
                 )
+                if dt == '/DataTypes/SignedViaBase':
+                    case = re.sub(r'(MovementStop/literal</INIT-VALUE-REF>)\s*<LENGTH>3</LENGTH>', r'\1', case)
                 if dest == 'REAL-TYPE':
                     case = re.sub(
                         r'<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/MovementStop/literal</INIT-VALUE-REF>'
@@ -8921,6 +8923,165 @@ BO_ 287 Message01: 1 Vector__XXX
             cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time
         )
 
+    def test_arxml_network_representation_scale_linear(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        ref = '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>'
+        xml = xml.replace(ref, '').replace('</BASE-TYPE-REF>', '</BASE-TYPE-REF>' + ref)
+        xml = xml.replace('<BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>', '')
+        xml = xml.replace(
+            '<COMPU-INTERNAL-TO-PHYS>\n            <COMPU-SCALES/>\n          </COMPU-INTERNAL-TO-PHYS>',
+            '<CATEGORY>SCALE_LINEAR</CATEGORY>'
+            '<UNIT-REF DEST="UNIT">/Semantics/U_MY_SIGNAL</UNIT-REF>'
+            '<COMPU-INTERNAL-TO-PHYS><COMPU-SCALES><COMPU-SCALE>'
+            '<COMPU-RATIONAL-COEFFS>'
+            '<COMPU-NUMERATOR><V>10</V><V>2</V></COMPU-NUMERATOR>'
+            '<COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>'
+            '</COMPU-RATIONAL-COEFFS>'
+            '</COMPU-SCALE></COMPU-SCALES></COMPU-INTERNAL-TO-PHYS>',
+        )
+        xml = xml.replace(
+            '</COMPU-METHOD>',
+            '</COMPU-METHOD>'
+            '<UNIT><SHORT-NAME>U_MY_SIGNAL</SHORT-NAME>'
+            '<LONG-NAME><L-4 L="EN">rpm</L-4></LONG-NAME></UNIT>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        sig = db.messages[0].signals[0]
+        self.assertEqual(sig.scale, 2.0)
+        self.assertEqual(sig.offset, 10.0)
+        self.assertEqual(sig.unit, 'rpm')
+        self.assertFalse(sig.is_signed)
+        self.assertFalse(sig.is_float)
+
+    def test_arxml_compu_method_rat_func_and_identical(self):
+        base_xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        placeholder = '<COMPU-INTERNAL-TO-PHYS>\n            <COMPU-SCALES/>\n          </COMPU-INTERNAL-TO-PHYS>'
+
+        # Linear RAT_FUNC with trailing-zero denominator [2, 0]
+        xml_linear = base_xml.replace(
+            placeholder,
+            '<CATEGORY>RAT_FUNC</CATEGORY>'
+            '<COMPU-INTERNAL-TO-PHYS><COMPU-SCALES><COMPU-SCALE>'
+            '<COMPU-RATIONAL-COEFFS>'
+            '<COMPU-NUMERATOR><V>10</V><V>4</V><V>0</V></COMPU-NUMERATOR>'
+            '<COMPU-DENOMINATOR><V>2</V><V>0</V></COMPU-DENOMINATOR>'
+            '</COMPU-RATIONAL-COEFFS>'
+            '</COMPU-SCALE></COMPU-SCALES></COMPU-INTERNAL-TO-PHYS>',
+        )
+        sig = cantools.database.load_string(xml_linear, 'arxml').messages[0].signals[0]
+        self.assertEqual(sig.scale, 2.0)
+        self.assertEqual(sig.offset, 5.0)
+
+        piecewise = xml_linear.replace('</COMPU-SCALES>', '<COMPU-SCALE/></COMPU-SCALES>')
+        for variant in (
+            xml_linear.replace('<V>2</V><V>0</V>', '<V>0</V><V>2</V>'),
+            xml_linear.replace('<V>4</V><V>0</V>', '<V>4</V><V>1</V>'),
+            piecewise,
+            piecewise.replace('RAT_FUNC', 'SCALE_LINEAR'),
+        ):
+            with self.subTest(xml=variant), self.assertLogs('cantools.database.can.formats.arxml', 'WARNING'):
+                sig = arxml.load_string(variant).messages[0].signals[0]
+                self.assertEqual((sig.scale, sig.offset), (1, 0))
+
+        # IDENTICAL category
+        xml_ident = base_xml.replace(placeholder, '<CATEGORY>IDENTICAL</CATEGORY>')
+        sig_id = cantools.database.load_string(xml_ident, 'arxml').messages[0].signals[0]
+        self.assertEqual(sig_id.scale, 1)
+        self.assertEqual(sig_id.offset, 0)
+
+    def test_arxml_multiplexed_without_repeated_selector(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        selector = "{*}I-SIGNAL-TO-I-PDU-MAPPING[{*}SHORT-NAME='multiplexed_message_selector']"
+        for mappings in root.findall('.//{*}I-SIGNAL-TO-PDU-MAPPINGS'):
+            for mapping in mappings.findall(selector):
+                mappings.remove(mapping)
+
+        def load_mux():
+            xml = ElementTree.tostring(root, encoding='unicode')
+            return cantools.database.load_string(xml, 'arxml').get_message_by_name('MultiplexedMessage')
+
+        msg = load_mux()
+        self.assertIn('Hello', msg.decode(bytes(msg.length)))
+        self.assertIn('World1', msg.decode(b'\x40' + bytes(msg.length - 1)))
+
+        mux = root.find('.//{*}MULTIPLEXED-I-PDU')
+        root.find(".//{*}CAN-FRAME[{*}SHORT-NAME='MultiplexedMessage']/{*}FRAME-LENGTH").text = '3'
+        order = ElementTree.Element('{http://autosar.org/schema/r4.0}SELECTOR-FIELD-BYTE-ORDER')
+        order.text = 'OPAQUE'
+        mux.insert(list(mux).index(mux.find('{*}SELECTOR-FIELD-LENGTH')), order)
+        mux.find('{*}SELECTOR-FIELD-START-POSITION').text = '16'
+        mux.find('{*}SELECTOR-FIELD-LENGTH').text = '8'
+        msg = load_mux()
+        self.assertIn('World1', msg.decode(b'\x00\x00\x01'))
+
+    def test_arxml_container_triggering_header_id_override(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        # Remove message2's PDU-level HEADER-ID-SHORT-HEADER before adding triggering-level props.
+        xml = xml.replace('<HEADER-ID-SHORT-HEADER>0x1D2E3F</HEADER-ID-SHORT-HEADER>', '', 1)
+        # Add triggering-level override for message1 (which keeps its PDU-level header ID)
+        # and triggering-level header ID for message2 (which no longer has a PDU-level one).
+        xml = xml.replace(
+            '<CONTAINED-PDU-TRIGGERING-REFS>',
+            '<CONTAINED-I-PDU-TRIGGERING-PROPSS>'
+            '<CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-PDU-TRIGGERING-REF DEST="PDU-TRIGGERING">/Cluster/Cluster0/Pch0/message1_triggering</CONTAINED-PDU-TRIGGERING-REF>'
+            '<HEADER-ID-SHORT-HEADER>9001</HEADER-ID-SHORT-HEADER>'
+            '</CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-PDU-TRIGGERING-REF DEST="PDU-TRIGGERING">/Cluster/Cluster0/Pch0/message2_triggering</CONTAINED-PDU-TRIGGERING-REF>'
+            '<HEADER-ID-SHORT-HEADER>9002</HEADER-ID-SHORT-HEADER>'
+            '</CONTAINED-I-PDU-PROPS>'
+            '</CONTAINED-I-PDU-TRIGGERING-PROPSS>'
+            '<CONTAINED-PDU-TRIGGERING-REFS>',
+            1,
+        )
+
+        db = cantools.database.load_string(xml, 'arxml')
+        container = db.get_message_by_name('OneToContainThemAll')
+        self.assertEqual(len(container.contained_messages), 5)
+        self.assertEqual(container.get_contained_message_by_name('message1').header_id, 9001)
+        self.assertEqual(container.get_contained_message_by_name('message2').header_id, 9002)
+
+        # R26-11 no longer needs the separate list of triggerings.
+        xml = re.sub(r'(?s)<CONTAINED-PDU-TRIGGERING-REFS>.*?</CONTAINED-PDU-TRIGGERING-REFS>', '', xml)
+        xml = xml.replace('<HEADER-ID-SHORT-HEADER>9001</HEADER-ID-SHORT-HEADER>', '')
+        container = cantools.database.load_string(xml, 'arxml').get_message_by_name('OneToContainThemAll')
+        self.assertEqual([(m.name, m.header_id) for m in container.contained_messages],
+                         [('message1', 0x0a0b0c), ('message2', 9002)])
+
+    def test_arxml_invalid_value_constant_ref_and_multilang_unit(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>',
+            '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>'
+            '<INVALID-VALUE><CONSTANT-REFERENCE>'
+            '<CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Semantics/C_INV</CONSTANT-REF>'
+            '</CONSTANT-REFERENCE></INVALID-VALUE>'
+            '<UNIT-REF DEST="UNIT">/Semantics/U_MULTI</UNIT-REF>',
+        )
+        xml = xml.replace(
+            '</COMPU-METHOD>',
+            '</COMPU-METHOD>'
+            '<CONSTANT-SPECIFICATION><SHORT-NAME>C_INV</SHORT-NAME>'
+            '<VALUE-SPEC><NUMERICAL-VALUE-SPECIFICATION><VALUE>1</VALUE>'
+            '</NUMERICAL-VALUE-SPECIFICATION></VALUE-SPEC>'
+            '</CONSTANT-SPECIFICATION>'
+            '<UNIT><SHORT-NAME>U_MULTI</SHORT-NAME>'
+            '<LONG-NAME><L-4 L="DE">Umdrehungen</L-4><L-4 L="EN">rpm</L-4></LONG-NAME>'
+            '</UNIT>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        sig = db.messages[0].signals[0]
+        self.assertEqual(sig.raw_invalid, 1)
+        self.assertEqual(sig.unit, 'rpm')
+
+        xml = xml.replace('>NONE</BASE-TYPE-ENCODING>', '>IEEE754</BASE-TYPE-ENCODING>')
+        xml = xml.replace('<LENGTH>1</LENGTH>', '<LENGTH>32</LENGTH>')
+        xml = xml.replace('<BASE-TYPE-SIZE>1', '<BASE-TYPE-SIZE>32')
+        xml = xml.replace('<START-POSITION>15', '<START-POSITION>0')
+        xml = xml.replace('<VALUE>1</VALUE>', '<VALUE>1.25</VALUE>')
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].raw_invalid, 1.25)
+
     def _arxml_with_ports(self):
         xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
         # Remove ASSOCIATED-COM-I-PDU-GROUP-REFS and change one I-SIGNAL-PORT to IN
@@ -9386,6 +9547,70 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(msg.signals, [])
         self.assertEqual(msg.senders, ['TX_ECU'])
         self.assertEqual(msg.receivers, {'RX_ECU'})
+
+    def test_arxml_mixed_addressing_mode(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<CAN-ADDRESSING-MODE>STANDARD</CAN-ADDRESSING-MODE>',
+                          '<CAN-ADDRESSING-MODE>MIXED</CAN-ADDRESSING-MODE>')
+        db_std = cantools.database.load_string(xml, 'arxml')
+        mixed = db_std.messages[0]
+        self.assertFalse(mixed.is_extended_frame)
+        self.assertIs(db_std.get_message_by_frame_id(1520), mixed)
+        self.assertIs(db_std.get_message_by_frame_id(1520, force_extended_id=True), mixed)
+        values = {mixed.signals[0].name: 1}
+        data = db_std.encode_message(1520, values)
+        self.assertEqual(db_std.decode_message(1520, data, force_extended_id=True), values)
+
+        db_ext = cantools.database.load_string(
+            xml.replace('<IDENTIFIER>1520</IDENTIFIER>', '<IDENTIFIER>4096</IDENTIFIER>'),
+            'arxml',
+        )
+        self.assertTrue(db_ext.messages[0].is_extended_frame)
+        self.assertIs(db_ext.get_message_by_frame_id(4096), db_ext.messages[0])
+        masked = cantools.database.Database(messages=db_ext.messages, frame_id_mask=0x7ff)
+        with self.assertRaises(KeyError):
+            masked.get_message_by_frame_id(0)
+
+    def test_arxml_mixed_addressing_prefers_explicit_format(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        mixed = arxml.load_string(xml.replace('>STANDARD<', '>MIXED<')).messages[0]
+        for extended, mixed_first in product((False, True), repeat=2):
+            with self.subTest(extended=extended, mixed_first=mixed_first):
+                explicit = Message(mixed.frame_id, 'Explicit', 8, [], is_extended_frame=extended)
+                messages = [mixed, explicit] if mixed_first else [explicit, mixed]
+                db = cantools.database.Database(messages=messages, frame_id_mask=0x7ff)
+                self.assertIs(db.get_message_by_frame_id(mixed.frame_id, extended), explicit)
+                self.assertIs(db.get_message_by_frame_id(mixed.frame_id, not extended), mixed)
+                self.assertIs(db.get_message_by_name(mixed.name), mixed)
+
+    def test_arxml_can_frame_rx_behavior_any_no_warning(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml_any = xml.replace('<CAN-FRAME-RX-BEHAVIOR>CAN-20</CAN-FRAME-RX-BEHAVIOR>',
+                              '<CAN-FRAME-RX-BEHAVIOR>ANY</CAN-FRAME-RX-BEHAVIOR>')
+        with self.assertNoLogs('cantools.database.can.formats.arxml', level='WARNING'):
+            db = cantools.database.load_string(xml_any, 'arxml')
+        self.assertFalse(db.messages[0].is_fd)
+
+        # RX-only frame with RX-BEHAVIOR=ANY should still consult CAN-FD-FRAME-SUPPORT.
+        xml_rx_only_fd = xml_any.replace(
+            '<CAN-FRAME-TX-BEHAVIOR>CAN-20</CAN-FRAME-TX-BEHAVIOR>',
+            '<CAN-FD-FRAME-SUPPORT>1</CAN-FD-FRAME-SUPPORT>',
+        )
+        db_fd = cantools.database.load_string(xml_rx_only_fd, 'arxml')
+        self.assertTrue(db_fd.messages[0].is_fd)
+
+    def test_arxml_signal_length_base_type_size_fallback(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<BASE-TYPE-SIZE>1', '<BASE-TYPE-SIZE>8')
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].length, 1)
+        xml = xml.replace('<LENGTH>1</LENGTH>', '', 1)
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].length, 8)
+
+        # A physical base type alone cannot determine the wire layout.
+        ref = '<BASE-TYPE-REF DEST="SW-BASE-TYPE">/BaseType/BT_MY_SIGNAL</BASE-TYPE-REF>'
+        xml = xml.replace(ref, '').replace('<COMPU-METHOD-REF', ref + '<COMPU-METHOD-REF')
+        with self.assertRaisesRegex(ParseError, 'does not specify a length'):
+            arxml.load_string(xml)
 
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
@@ -11094,6 +11319,13 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
                 cantools.database.load_string(string, database_format='dbc')
 
             self.assertIn('is out of range', str(cm.exception))
+
+    def test_dbc_comment_on_last_line_without_newline(self):
+        db = cantools.database.load_string(
+            'VERSION "1.0"\nBO_ 1 M: 8 Vector__XXX\n// end', database_format='dbc')
+
+        self.assertEqual(db.version, '1.0')
+        self.assertEqual([message.name for message in db.messages], ['M'])
 
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.

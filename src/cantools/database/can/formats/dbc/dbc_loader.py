@@ -258,7 +258,7 @@ class DbcParser(Parser):
         }
 
         token_specs = [
-            ('SKIP',     r'[ \r\n\t]+|//.*?\n'),
+            ('SKIP',     r'[ \r\n\t]+|//[^\n]*'),
             ('NUMBER',   r'[-+]?\d+\.?\d*([eE][+-]?\d+)?'),
             ('WORD',     r'[A-Za-z0-9_]+'),
             ('STRING',   r'"(\\"|[^"])*?"'),

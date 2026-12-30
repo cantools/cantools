@@ -680,6 +680,33 @@ class CanToolsMonitorTest(unittest.TestCase):
     @patch('curses.init_pair')
     @patch('curses.curs_set')
     @patch('curses.use_default_colors')
+    def test_filter_backspace(self,
+                              _use_default_colors,
+                              _curs_set,
+                              _init_pair,
+                              is_term_resized,
+                              color_pair,
+                              _create_bus,
+                              _notifier):
+        color_pair.side_effect = lambda i: self.color_pair_side_effect[i]
+        is_term_resized.return_value = False
+
+        for backspace in ['KEY_BACKSPACE', '\b', '\x7f']:
+            with self.subTest(backspace=backspace):
+                stdscr = StdScr(user_input=['f', 'E', 'X', backspace, '\n', 'q'])
+                monitor = Monitor(stdscr, Args('tests/files/dbc/motohawk.dbc'))
+                monitor.run(1)
+
+                self.assertEqual(stdscr.addstr.call_args_list[-3],
+                                 call(0, 0, 'Received: 0, Discarded: 0, Errors: 0, Filter: E'))
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized')
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
     def test_filter_signal(self,
                     _use_default_colors,
                     _curs_set,

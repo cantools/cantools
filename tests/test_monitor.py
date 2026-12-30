@@ -2188,6 +2188,69 @@ class CanToolsMonitorTest(unittest.TestCase):
             ])
 
     @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_undecodable_message_is_kept_when_filtering(self, *_mocks):
+        # The motohawk message is 8 bytes long.
+        for text in ['', 'Average', 'Enable']:
+            with self.subTest(text):
+                stdscr = StdScr(user_input=['f', *text, '\n', 'q'])
+                monitor = Monitor(stdscr, Args('tests/files/dbc/motohawk.dbc'))
+                monitor.on_message_received(can.Message(
+                    arbitration_id=496,
+                    is_extended_id=False,
+                    data=b'\xc0\x06',
+                    timestamp=1.0))
+                monitor.run()
+
+                stdscr.addstr.reset_mock()
+                monitor.redraw()
+                self.assertIn(
+                    call(2, 0, '       0.000  ExampleMessage(undecoded, 6 bytes too short: 0xc006)'),
+                    stdscr.addstr.call_args_list)
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_filter_is_applied_after_undecodable_message(self, *_mocks):
+        datas = [
+            ('NoMatch', []),
+            ('Average', [
+                call(2, 0, '       1.000  ExampleMessage('),
+                call(3, 0, '                  AverageRadius: 3.2 m'),
+                call(4, 0, '              )')
+            ])
+        ]
+
+        for filter_regex, expected in datas:
+            with self.subTest(filter_regex):
+                stdscr = StdScr()
+                args = Args('tests/files/dbc/motohawk.dbc')
+                args.filter_regex = filter_regex
+                monitor = Monitor(stdscr, args)
+
+                for timestamp, data in [(1.0, b'\xc0\x06'),
+                                        (2.0, b'\xc0\x06\xe0\x00\x00\x00\x00\x00')]:
+                    monitor.on_message_received(can.Message(
+                        arbitration_id=496,
+                        is_extended_id=False,
+                        data=data,
+                        timestamp=timestamp))
+
+                monitor.run(1)
+
+                # Skip the stats, the title and the menu.
+                self.assertEqual(stdscr.addstr.call_args_list[2:-1], expected)
+
+    @patch('can.Notifier')
     @patch('can.Bus')
     @patch('curses.color_pair')
     @patch('curses.is_term_resized')

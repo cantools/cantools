@@ -371,6 +371,7 @@ class Monitor(can.Listener):
                 self._try_update_container(message, timestamp, data)
             else:
                 if len(data) < message.length:
+                    self._raw_messages[name] = raw_message
                     self._update_message_error(timestamp, name, data, f'{message.length - len(data)} bytes too short')
                     return MessageFormattingResult.DecodeError
 
@@ -387,11 +388,13 @@ class Monitor(can.Listener):
         except DecodeError as e:
             # Discard the message in case of any decoding error, like we do when the
             # CAN message ID or length doesn't match what's specified in the DBC.
+            self._raw_messages[name] = raw_message
             self._update_message_error(timestamp, name, data, str(e))
             return MessageFormattingResult.DecodeError
 
     def _try_update_container(self, dbmsg, timestamp, data):
         decoded = dbmsg.decode(data, decode_containers=True)
+        self._clear_message_error(dbmsg.name)
 
         # handle the "table of contents" of the container message. To
         # avoid too much visual turmoil and the resulting usability issues,
@@ -433,6 +436,7 @@ class Monitor(can.Listener):
             name = format_multiplexed_name(message, decoded_signals)
         name = f'{name_prefix}{name}'
 
+        self._clear_message_error(name)
         filtered_signals = self._filter_signals(name, decoded_signals)
         formatted_signals = format_signals(message, filtered_signals)
         return name, self._format_lines(timestamp, name, formatted_signals)
@@ -469,11 +473,18 @@ class Monitor(can.Listener):
 
         if is_error:
             self._messages_with_error.add(msg_name)
-        else:
-            self._messages_with_error.discard(msg_name)
 
         if msg_name not in self._filtered_sorted_message_names:
             self.insort_filtered(msg_name)
+
+    def _clear_message_error(self, msg_name):
+        # A message with an error is shown whether it matches the filter
+        # or not, so the filter must be applied once it can be decoded.
+        if msg_name in self._messages_with_error:
+            self._messages_with_error.remove(msg_name)
+
+            if msg_name in self._filtered_sorted_message_names:
+                self._filtered_sorted_message_names.remove(msg_name)
 
     def _update_message_error(self, timestamp, msg_name, data, error):
         formatted = self._format_lines(

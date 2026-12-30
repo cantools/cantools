@@ -1609,13 +1609,15 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
         # A negative factor reverses the order of the raw limits.
         minimum, maximum = maximum, minimum
 
-    if cg_signal.signal.conversion.is_float:
+    can_minimum = cg_signal.minimum_can_raw_value
+    can_maximum = cg_signal.maximum_can_raw_value
+
+    if can_minimum is None or can_maximum is None:
+        # The bits of a floating point signal set no limits.
         minimum = None if minimum is None else float(minimum)
         maximum = None if maximum is None else float(maximum)
     else:
         # The bits of the signal cannot hold any other raw value.
-        can_minimum = cast("int", cg_signal.minimum_can_raw_value)
-        can_maximum = cast("int", cg_signal.maximum_can_raw_value)
         minimum = can_minimum if minimum is None else max(round(minimum), can_minimum)
         maximum = can_maximum if maximum is None else min(round(maximum), can_maximum)
 

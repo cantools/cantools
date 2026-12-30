@@ -59,6 +59,21 @@ def test_candump_numeric_time_matches_across_layouts(timestamp: str) -> None:
     assert long.timestamp_format == compact.timestamp_format
 
 
+def test_candump_colors_preserve_raw_input() -> None:
+    rows = [
+        ' (001.000000) \x1b[31mcan0\x1b[0m 123 [1] 01',
+        ' (002.000000) \x1b[1;32mcan1 123 [1] 02\x1b[0m',
+        ' \x1b[33m(003.000000) can2 123 [1] 03\x1b[0m',
+    ]
+    parser = cantools.logreader.Parser(io.StringIO('\n'.join(rows)))
+    pattern = parser.detect_pattern(rows[-1])
+    assert pattern is not None and pattern.match(rows[-1]) is not None
+    parsed = list(parser.iterlines())
+    assert [raw for raw, _ in parsed] == rows
+    assert [(f.channel, f.data) for _, f in parsed] == [
+        ('can0', b'\x01'), ('can1', b'\x02'), ('can2', b'\x03')]
+
+
 def test_pcan_status_records() -> None:
     parser = cantools.logreader.Parser()
     assert parser.parse('1 1059.900 DT 1 0300 Rx - 1 00') is not None

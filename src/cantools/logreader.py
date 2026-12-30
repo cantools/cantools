@@ -14,6 +14,9 @@ TZ_LOCAL: Literal['local'] = 'local'
 
 # SocketCAN marks an error frame by this bit of the CAN id (linux/can.h)
 CAN_ERR_FLAG = 0x20000000
+# ANSI color sequences emitted by `candump -c`, stripped only during matching
+# so callers like `decode` still receive the original colored line.
+_ANSI_COLOR = re.compile(r'\x1b\[[0-9;]*m')
 
 
 def _parse_candump_date(timestamp: str) -> datetime.datetime:
@@ -94,6 +97,8 @@ class BasePattern:
         """Parse ``line`` into a ``DataFrame``, an ``IgnoredRecord`` for
         recognized non-data records, or ``None`` if it does not match.
         """
+        if '\x1b' in line:
+            line = _ANSI_COLOR.sub('', line)
         mo = self.pattern.match(line)
         if mo:
             return self.unpack(mo)

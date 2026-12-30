@@ -5350,6 +5350,24 @@ BA_ "GenMsgSendType" BO_ 1 "";
         self.assertEqual(sorted(decoded), ['S0', 'S1', 'S6', 'S7'])
         self.assertEqual(decoded['S1'], 1)
 
+    def test_dbc_undefined_range(self):
+        dbc = ('VERSION ""\n'
+               'BU_: Node\n'
+               'BO_ 1 Message: 1 Node\n'
+               ' SG_ Signal : 0|8@1+ (1,0) [{}] "" Node\n')
+
+        for signal_range in ('0|0', '0.0|0.0', '0|0.0', '0.00|0', '-0.0|0.0'):
+            with self.subTest(signal_range=signal_range):
+                db = cantools.database.load_string(dbc.format(signal_range), 'dbc')
+                signal = db.messages[0].signals[0]
+                self.assertIsNone(signal.minimum)
+                self.assertIsNone(signal.maximum)
+                self.assertEqual(db.encode_message('Message', {'Signal': 5}), b'\x05')
+
+        db = cantools.database.load_string(dbc.format('0.0|1.5'), 'dbc')
+        signal = db.messages[0].signals[0]
+        self.assertEqual((signal.minimum, signal.maximum), (0, 1.5))
+
     def test_multiplex_scaled_multiplexer_decode(self):
         # The multiplexer ids are raw values, so a multiplexer with an
         # offset must select the same signals whether or not the

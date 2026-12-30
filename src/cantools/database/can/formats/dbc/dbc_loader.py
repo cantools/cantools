@@ -984,13 +984,14 @@ def _load_signals(tokens: list[MatchObject],
         return [_get_node_long_name(attributes, receiver) for receiver in receivers]
 
     def get_signal_minimum(minimum: str, maximum: str) -> int | float | None:
-        if minimum == maximum == '0':
+        # [0|0] means that there is no range. Some tools write [0.0|0.0].
+        if num(minimum) == num(maximum) == 0:
             return None
         else:
             return num(minimum)
 
     def get_signal_maximum(minimum: str, maximum: str) -> int | float | None:
-        if minimum == maximum == '0':
+        if num(minimum) == num(maximum) == 0:
             return None
         else:
             return num(maximum)

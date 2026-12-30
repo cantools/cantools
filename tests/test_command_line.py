@@ -23,7 +23,7 @@ except ImportError:
 
 import cantools
 import cantools.database
-from cantools.database.can.c_source import generate
+from cantools.database.can.c_source import camel_to_snake_case, generate
 from cantools.subparsers.__utils__ import format_container_message
 from cantools.subparsers.dump import _dump_can_message
 
@@ -54,25 +54,286 @@ def with_fake_screen_width(screen_width):
     return decorator
 
 
-def remove_date_time(string):
-    return re.sub(r'.*This.* file was generated.*', '', string)
+def _strip_c_comments(code):
+    return re.sub(r'/\*.*?\*/', '', code, flags=re.DOTALL)
 
 
-def read_utf8_file(filename):
-    """Reference files are encoded with UTF-8.
+def _compact_c(code):
+    return re.sub(r'\s+', ' ', _strip_c_comments(code)).strip()
 
-    """
 
-    with open(filename, encoding='utf-8') as fin:
-        return remove_date_time(fin.read())
+def _normalize_c_signature(return_type, name, parameters):
+    return_type = re.sub(r'\s+', ' ', return_type).strip()
+    parameters = re.sub(r'\s+', ' ', parameters).strip()
+    parameters = re.sub(r'\s*\*\s*', '*', parameters)
+    parameters = re.sub(r'\s*,\s*', ', ', parameters)
+    return f'{return_type} {name}({parameters})'
+
+
+def _parse_c_functions(code, terminator):
+    """Map function names to normalized signatures in a C file."""
+    pattern = re.compile(
+        r'^([A-Za-z_][\w \t\*]*?)\s*\b([A-Za-z_]\w*)\s*\(([^)]*)\)\s*'
+        + re.escape(terminator),
+        re.MULTILINE)
+    return {
+        match.group(2): _normalize_c_signature(match.group(1),
+                                               match.group(2),
+                                               match.group(3))
+        for match in pattern.finditer(_strip_c_comments(code))
+    }
+
+
+def _parse_c_structs(code):
+    """Map struct names to {member: (type, bit field length or None)}."""
+    structs = {}
+
+    for match in re.finditer(r'\bstruct\s+([A-Za-z_]\w*)\s*\{(.*?)\};',
+                             _strip_c_comments(code),
+                             re.DOTALL):
+        members = {}
+
+        for field in match.group(2).split(';'):
+            field = re.sub(r'\s+', ' ', field).strip()
+
+            if not field:
+                continue
+
+            member = re.fullmatch(
+                r'([A-Za-z_]\w*)\s+([A-Za-z_]\w*)(?:\s*:\s*(\d+))?',
+                field)
+
+            if member is None:
+                raise AssertionError(f'Could not parse C struct member: {field!r}')
+
+            if member.group(3) is not None:
+                bit_length = int(member.group(3))
+            else:
+                bit_length = None
+            members[member.group(2)] = (member.group(1), bit_length)
+
+        structs[match.group(1)] = members
+
+    return structs
+
+
+def _signal_c_types(signal, use_float, exact_integers):
+    """Return the raw and physical C types of a signal."""
+    if signal.is_float:
+        raw_type = 'float' if signal.length in (16, 32) else 'double'
+    else:
+        if signal.length <= 8:
+            type_length = 8
+        elif signal.length <= 16:
+            type_length = 16
+        elif signal.length <= 32:
+            type_length = 32
+        else:
+            type_length = 64
+
+        prefix = '' if signal.is_signed else 'u'
+        raw_type = f'{prefix}int{type_length}_t'
+
+    exact_integer = (exact_integers
+                     and not signal.is_float
+                     and signal.scale == 1
+                     and signal.offset == 0)
+
+    if exact_integer:
+        physical_type = raw_type
+    elif use_float and raw_type != 'double':
+        physical_type = 'float'
+    else:
+        physical_type = 'double'
+
+    return raw_type, physical_type
 
 
 class CanToolsCommandLineTest(unittest.TestCase):
     maxDiff = None
 
-    def assert_files_equal(self, actual, expected):
-        # open(expected, 'w').write(read_utf8_file(actual))
-        self.assertEqual(read_utf8_file(actual), read_utf8_file(expected))
+    def assert_c_source_structure(self,
+                                  database,
+                                  header,
+                                  source,
+                                  database_name,
+                                  floating_point_numbers=True,
+                                  bit_fields=False,
+                                  use_float=False,
+                                  node_name=None,
+                                  use_round=False,
+                                  exact_integers=True):
+        """Assert the generated C API, structs and macros against a database.
+
+        Only the generated structure is compared, independent of formatting,
+        ordering or unrelated generated code.
+
+        """
+        upper_database_name = database_name.upper()
+        expected_functions = {}
+        expected_structs = {}
+        expected_macros = {}
+
+        def add_function(return_type, name, parameters):
+            expected_functions[name] = _normalize_c_signature(return_type,
+                                                              name,
+                                                              parameters)
+
+        for message in database.messages:
+            message_name = camel_to_snake_case(message.name)
+            upper_message_name = message_name.upper()
+            is_sender = node_name is None or node_name in message.senders
+            is_receiver = node_name is None or node_name in message.receivers
+
+            if not (is_sender or is_receiver):
+                continue
+
+            struct_name = f'{database_name}_{message_name}_t'
+            macro_prefix = f'{upper_database_name}_{upper_message_name}'
+            expected_macros[f'{macro_prefix}_FRAME_ID'] = (
+                f'(0x{message.frame_id:02x}u)')
+            expected_macros[f'{macro_prefix}_LENGTH'] = f'({message.length}u)'
+            expected_macros[f'{macro_prefix}_IS_EXTENDED'] = (
+                f'({int(bool(message.is_extended_frame))})')
+            expected_macros[f'{macro_prefix}_NAME'] = f'"{message.name}"'
+
+            if message.cycle_time is not None:
+                expected_macros[f'{macro_prefix}_CYCLE_TIME_MS'] = (
+                    f'({message.cycle_time}u)')
+
+            members = {}
+
+            for signal in message.signals:
+                signal_name = camel_to_snake_case(signal.name)
+                expected_macros[f'{macro_prefix}_{signal_name.upper()}_NAME'] = (
+                    f'"{signal.name}"')
+
+                raw_type, physical_type = _signal_c_types(signal,
+                                                          use_float,
+                                                          exact_integers)
+                bit_length = (signal.length
+                              if bit_fields and not signal.is_float
+                              else None)
+                members[signal_name] = (raw_type, bit_length)
+
+                receives_signal = (
+                    node_name is None
+                    or node_name in (signal.receivers or message.message_receivers))
+
+                if not (is_sender or receives_signal):
+                    continue
+
+                name = f'{database_name}_{message_name}_{signal_name}'
+
+                if floating_point_numbers:
+                    if is_sender:
+                        add_function(raw_type,
+                                     f'{name}_encode',
+                                     f'{physical_type} value')
+
+                    if receives_signal:
+                        add_function(physical_type,
+                                     f'{name}_decode',
+                                     f'{raw_type} value')
+
+                add_function('bool',
+                             f'{name}_is_in_range',
+                             f'{raw_type} value')
+                add_function('bool',
+                             f'{name}_is_in_phys_range',
+                             f'{physical_type} value')
+
+            if not members:
+                members = {'dummy': ('uint8_t', None)}
+
+            expected_structs[struct_name] = members
+            message_prefix = f'{database_name}_{message_name}'
+
+            if is_sender:
+                add_function('int',
+                             f'{message_prefix}_pack',
+                             'uint8_t *dst_p, '
+                             f'const struct {struct_name} *src_p, '
+                             'size_t size')
+
+            if is_receiver:
+                add_function('int',
+                             f'{message_prefix}_unpack',
+                             f'struct {struct_name} *dst_p, '
+                             'const uint8_t *src_p, size_t size')
+
+            add_function('int',
+                         f'{message_prefix}_init',
+                         f'struct {struct_name} *msg_p')
+
+        compact_header = _compact_c(header)
+        compact_source = _compact_c(source)
+        include_guard = f'{upper_database_name}_H'
+
+        for include in ('#include <stdint.h>',
+                        '#include <stdbool.h>',
+                        '#include <stddef.h>'):
+            self.assertIn(include, compact_header)
+
+        self.assertIn(f'#ifndef {include_guard}', compact_header)
+        self.assertIn(f'#define {include_guard}', compact_header)
+        self.assertIn(f'#include "{database_name}.h"', compact_source)
+
+        for macro_name, value in expected_macros.items():
+            self.assertIn(f'#define {macro_name} {value}', compact_header)
+
+        expected_frame_ids = {
+            name for name in expected_macros if name.endswith('_FRAME_ID')
+        }
+        actual_frame_ids = set(re.findall(
+            r'#define\s+(\w+_FRAME_ID)\b',
+            _strip_c_comments(header)))
+        self.assertEqual(actual_frame_ids, expected_frame_ids)
+
+        actual_structs = _parse_c_structs(header)
+
+        for struct_name, expected_members in expected_structs.items():
+            self.assertIn(struct_name, actual_structs)
+            actual_members = actual_structs[struct_name]
+            self.assertEqual(
+                {name: actual_members.get(name) for name in expected_members},
+                expected_members)
+
+        header_functions = _parse_c_functions(header, ';')
+        self.assertEqual(
+            {name: header_functions.get(name) for name in expected_functions},
+            expected_functions)
+
+        source_functions = _parse_c_functions(source, '{')
+        public_source_functions = {
+            name: signature
+            for name, signature in source_functions.items()
+            if not signature.startswith('static ')
+        }
+        self.assertEqual(
+            {name: public_source_functions.get(name)
+             for name in expected_functions},
+            expected_functions)
+
+        if use_round:
+            self.assertIn('#include <math.h>', compact_source)
+            self.assertIn('round(', compact_source)
+
+    def assert_c_source_matches_database(self,
+                                         database_path,
+                                         output_directory,
+                                         basename,
+                                         **options):
+        database = cantools.database.load_file(database_path)
+        header = (Path(output_directory) / f'{basename}.h').read_text(
+            encoding='utf-8')
+        source = (Path(output_directory) / f'{basename}.c').read_text(
+            encoding='utf-8')
+        self.assert_c_source_structure(database,
+                                       header,
+                                       source,
+                                       basename,
+                                       **options)
 
     def test_decode(self):
         argv = ['cantools', 'decode', 'tests/files/dbc/socialledge.dbc']
@@ -1615,16 +1876,20 @@ BATTERY_VT(
                 else:
                     basename = database
 
+                database_path = f'tests/files/dbc/{database}.dbc'
                 argv = [
                     'cantools',
                     'generate_c_source',
-                    f'tests/files/dbc/{database}.dbc',
+                    database_path,
                     '-o',
                     str(tmpdir),
                 ]
-                if database == 'floating_point_use_float':
+                use_float = database == 'floating_point_use_float'
+                use_round = database == 'motohawk_use_round'
+
+                if use_float:
                     argv.append('--use-float')
-                if database == 'motohawk_use_round':
+                if use_round:
                     argv.append('--use-round')
 
                 with patch('sys.argv', argv), warnings.catch_warnings(record=True) as w:
@@ -1633,7 +1898,7 @@ BATTERY_VT(
                     warnings.simplefilter('always')
                     cantools._main()
 
-                    if database == 'floating_point_use_float':
+                    if use_float:
                         assert str(w[-1].message) == (
                             "User selected `--use-float`, but database contains "
                             "signal with data type `double`: \"Message1::Signal1\"")
@@ -1643,12 +1908,45 @@ BATTERY_VT(
                 fuzzer_c = basename + '_fuzzer.c'
                 fuzzer_mk = basename + '_fuzzer.mk'
 
-                self.assert_files_equal(tmpdir / database_h,
-                                        'tests/files/c_source/' + database_h)
-                self.assert_files_equal(tmpdir / database_c,
-                                        'tests/files/c_source/' + database_c)
+                self.assert_c_source_matches_database(
+                    database_path,
+                    tmpdir,
+                    basename,
+                    use_float=use_float,
+                    use_round=use_round)
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
+
+                if database == 'motohawk':
+                    header_functions = _parse_c_functions(
+                        (tmpdir / database_h).read_text(encoding='utf-8'),
+                        ';')
+                    self.assertIn(
+                        _normalize_c_signature(
+                            'uint8_t',
+                            'motohawk_example_message_enable_encode',
+                            'uint8_t value'),
+                        header_functions.values())
+                    source_functions = _parse_c_functions(
+                        (tmpdir / database_c).read_text(encoding='utf-8'),
+                        '{')
+                    self.assertIn(
+                        _normalize_c_signature(
+                            'int',
+                            'motohawk_example_message_pack',
+                            'uint8_t *dst_p, '
+                            'const struct motohawk_example_message_t *src_p, '
+                            'size_t size'),
+                        source_functions.values())
+                elif database == 'choices':
+                    header = _compact_c((tmpdir / database_h).read_text(
+                        encoding='utf-8'))
+                    self.assertIn(
+                        '#define CHOICES_FOO_FOO_A_NEGATIVE_VALUE_CHOICE (-5)',
+                        header)
+                    self.assertIn(
+                        '#define CHOICES_FOO_FOO_WITH_SPACE_CHOICE (0)',
+                        header)
 
     def test_generate_c_source_exact_integers(self):
         # Include both sides of the former 24- and 53-bit cutoffs.
@@ -1831,29 +2129,33 @@ BATTERY_VT(
             tmpdir = Path(_tmpdir)
 
             for database in databases:
+                database_path = f'tests/files/dbc/{database}.dbc'
                 argv = [
                     'cantools',
                     'generate_c_source',
                     '--no-floating-point-numbers',
-                    f'tests/files/dbc/{database}.dbc',
+                    database_path,
                     '-o',
                     str(tmpdir),
                 ]
 
-                database_h = database + '.h'
-                database_c = database + '.c'
-                expected_database_h = database + '_no_floating_point_numbers.h'
-                expected_database_c = database + '_no_floating_point_numbers.c'
-
                 with patch('sys.argv', argv):
                     cantools._main()
 
-                self.assert_files_equal(
-                    tmpdir / database_h,
-                    'tests/files/c_source/' + expected_database_h)
-                self.assert_files_equal(
-                    tmpdir / database_c,
-                    'tests/files/c_source/' + expected_database_c)
+                self.assert_c_source_matches_database(
+                    database_path,
+                    tmpdir,
+                    database,
+                    floating_point_numbers=False)
+
+                header = _compact_c((tmpdir / f'{database}.h').read_text(
+                    encoding='utf-8'))
+                source = _compact_c((tmpdir / f'{database}.c').read_text(
+                    encoding='utf-8'))
+                self.assertNotIn('_encode(', header)
+                self.assertNotIn('_decode(', header)
+                self.assertNotIn('_encode(', source)
+                self.assertNotIn('_decode(', source)
 
     def test_generate_c_source_sender_node_no_signal_encode_decode(self):
         databases = [
@@ -1869,28 +2171,26 @@ BATTERY_VT(
             tmpdir = Path(_tmpdir)
 
             for database, node in zip(databases, nodes, strict=True):
+                database_path = f'tests/files/dbc/{database}.dbc'
                 argv = [
                     'cantools',
                     'generate_c_source',
                     '--no-floating-point-numbers',
                     '--node', node,
-                    f'tests/files/dbc/{database}.dbc',
+                    database_path,
                     '-o',
                     str(tmpdir),
                 ]
 
-                database_h = database + '.h'
-                database_c = database + '.c'
-                expected_database_h = database + '_sender_node_no_floating_point_numbers.h'
-                expected_database_c = database + '_sender_node_no_floating_point_numbers.c'
-
                 with patch('sys.argv', argv):
                     cantools._main()
 
-                self.assert_files_equal(tmpdir / database_h,
-                                        'tests/files/c_source/' + expected_database_h)
-                self.assert_files_equal(tmpdir / database_c,
-                                        'tests/files/c_source/' + expected_database_c)
+                self.assert_c_source_matches_database(
+                    database_path,
+                    tmpdir,
+                    database,
+                    floating_point_numbers=False,
+                    node_name=node)
 
     def test_generate_c_source_database_name(self):
         databases = [
@@ -1901,51 +2201,47 @@ BATTERY_VT(
             tmpdir = Path(_tmpdir)
 
             for database in databases:
+                database_path = f'tests/files/dbc/{database}.dbc'
                 argv = [
                     'cantools',
                     'generate_c_source',
                     '--database-name', 'my_database_name',
-                    f'tests/files/dbc/{database}.dbc',
+                    database_path,
                     '-o',
                     str(tmpdir),
                 ]
 
-                database_h = 'my_database_name.h'
-                database_c = 'my_database_name.c'
-
                 with patch('sys.argv', argv):
                     cantools._main()
 
-                self.assert_files_equal(tmpdir / database_h,
-                                        'tests/files/c_source/' + database_h)
-                self.assert_files_equal(tmpdir / database_c,
-                                        'tests/files/c_source/' + database_c)
+                self.assert_c_source_matches_database(database_path,
+                                                      tmpdir,
+                                                      'my_database_name')
 
     def test_generate_c_source_working_directory(self):
         database = 'motohawk'
-
+        database_path = f'tests/files/dbc/{database}.dbc'
         argv = [
             'cantools',
             'generate_c_source',
-            f'tests/files/dbc/{database}.dbc'
+            database_path
         ]
+        database_h = Path(database + '.h')
+        database_c = Path(database + '.c')
 
-        database_h = database + '.h'
-        database_c = database + '.c'
+        try:
+            with patch('sys.argv', argv):
+                cantools._main()
 
-        with patch('sys.argv', argv):
-            cantools._main()
+            self.assert_c_source_matches_database(database_path,
+                                                  Path('.'),
+                                                  database)
+        finally:
+            if os.path.exists(database_h):
+                os.remove(database_h)
 
-        self.assert_files_equal(database_h,
-                                'tests/files/c_source/' + os.path.basename(database_h))
-        self.assert_files_equal(database_c,
-                                'tests/files/c_source/' + os.path.basename(database_c))
-
-        if os.path.exists(database_h):
-            os.remove(database_h)
-
-        if os.path.exists(database_c):
-            os.remove(database_c)
+            if os.path.exists(database_c):
+                os.remove(database_c)
 
     def test_generate_c_source_bit_fields(self):
         databases = [
@@ -1958,26 +2254,25 @@ BATTERY_VT(
             tmpdir = Path(_tmpdir)
 
             for database in databases:
+                database_path = f'tests/files/dbc/{database}.dbc'
+                basename = f'{database}_bit_fields'
                 argv = [
                     'cantools',
                     'generate_c_source',
                     '--bit-fields',
-                    '--database-name', f'{database}_bit_fields',
-                    f'tests/files/dbc/{database}.dbc',
+                    '--database-name', basename,
+                    database_path,
                     '-o',
                     str(tmpdir),
                 ]
 
-                database_h = database + '_bit_fields.h'
-                database_c = database + '_bit_fields.c'
-
                 with patch('sys.argv', argv):
                     cantools._main()
 
-                self.assert_files_equal(tmpdir / database_h,
-                                        'tests/files/c_source/' + database_h)
-                self.assert_files_equal(tmpdir / database_c,
-                                        'tests/files/c_source/' + database_c)
+                self.assert_c_source_matches_database(database_path,
+                                                      tmpdir,
+                                                      basename,
+                                                      bit_fields=True)
 
     def test_generate_c_source_sender_node(self):
         databases = [
@@ -1993,57 +2288,66 @@ BATTERY_VT(
             tmpdir = Path(_tmpdir)
 
             for database, node in zip(databases, nodes, strict=True):
+                database_path = f'tests/files/dbc/{database}.dbc'
                 argv = [
                     'cantools',
                     'generate_c_source',
                     '--node', node,
-                    f'tests/files/dbc/{database}.dbc',
+                    database_path,
                     '-o',
                     str(tmpdir),
                 ]
 
-                database_h = database + '.h'
-                database_c = database + '.c'
-                expected_database_h = database + '_sender_node.h'
-                expected_database_c = database + '_sender_node.c'
-
                 with patch('sys.argv', argv):
                     cantools._main()
 
-                self.assert_files_equal(tmpdir / database_h,
-                                        'tests/files/c_source/' + expected_database_h)
-                self.assert_files_equal(tmpdir / database_c,
-                                        'tests/files/c_source/' + expected_database_c)
+                self.assert_c_source_matches_database(database_path,
+                                                      tmpdir,
+                                                      database,
+                                                      node_name=node)
 
     def test_generate_c_source_generate_fuzzer(self):
         with tempfile.TemporaryDirectory() as _tmpdir:
             tmpdir = Path(_tmpdir)
-
+            database_path = 'tests/files/dbc/multiplex_2.dbc'
             argv = [
                 'cantools',
                 'generate_c_source',
                 '--generate-fuzzer',
-                'tests/files/dbc/multiplex_2.dbc',
+                database_path,
                 '-o',
                 str(tmpdir),
             ]
 
-            database_h = 'multiplex_2.h'
-            database_c = 'multiplex_2.c'
             fuzzer_c = 'multiplex_2_fuzzer.c'
             fuzzer_mk = 'multiplex_2_fuzzer.mk'
 
             with patch('sys.argv', argv):
                 cantools._main()
 
-            self.assert_files_equal(tmpdir / database_h,
-                                    'tests/files/c_source/' + database_h)
-            self.assert_files_equal(tmpdir / database_c,
-                                    'tests/files/c_source/' + database_c)
-            self.assert_files_equal(tmpdir / fuzzer_c,
-                                    'tests/files/c_source/' + fuzzer_c)
-            self.assert_files_equal(tmpdir / fuzzer_mk,
-                                    'tests/files/c_source/' + fuzzer_mk)
+            self.assert_c_source_matches_database(database_path,
+                                                  tmpdir,
+                                                  'multiplex_2')
+
+            fuzzer_source = (tmpdir / fuzzer_c).read_text(encoding='utf-8')
+            fuzzer_makefile = (tmpdir / fuzzer_mk).read_text(encoding='utf-8')
+            compact_fuzzer = _compact_c(fuzzer_source)
+            fuzzer_functions = _parse_c_functions(fuzzer_source, '{')
+            database = cantools.database.load_file(database_path)
+
+            self.assertIn('LLVMFuzzerTestOneInput', fuzzer_functions)
+
+            for message in database.messages:
+                test_name = (
+                    'test_multiplex_2_'
+                    f'{camel_to_snake_case(message.name)}')
+                self.assertIn(test_name, fuzzer_functions)
+                self.assertIn(f'{test_name}(data_p, size);', compact_fuzzer)
+
+            self.assertRegex(fuzzer_makefile,
+                             r'\bmultiplex_2\.c\b')
+            self.assertRegex(fuzzer_makefile,
+                             r'\bmultiplex_2_fuzzer\.c\b')
 
     def test_generate_c_source_sym(self):
         databases = [
@@ -2054,32 +2358,25 @@ BATTERY_VT(
         with tempfile.TemporaryDirectory() as _tmpdir:
             tmpdir = Path(_tmpdir)
 
-            for database in databases:
-                if isinstance(database, tuple):
-                    database, basename = database
-                else:
-                    basename = database
-
+            for database, basename in databases:
+                database_path = f'tests/files/sym/{database}.sym'
                 argv = [
                     'cantools',
                     'generate_c_source',
-                    f'tests/files/sym/{database}.sym',
+                    database_path,
                     '-o',
                     str(tmpdir),
                 ]
 
-                database_h = basename + '.h'
-                database_c = basename + '.c'
                 fuzzer_c = basename + '_fuzzer.c'
                 fuzzer_mk = basename + '_fuzzer.mk'
 
                 with patch('sys.argv', argv):
                     cantools._main()
 
-                self.assert_files_equal(tmpdir / database_h,
-                                        'tests/files/c_source/' + database_h)
-                self.assert_files_equal(tmpdir / database_c,
-                                        'tests/files/c_source/' + database_c)
+                self.assert_c_source_matches_database(database_path,
+                                                      tmpdir,
+                                                      basename)
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 

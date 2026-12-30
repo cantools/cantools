@@ -222,7 +222,12 @@ class CandumpTimestampedPattern(CandumpBasePattern):
         return timestamp, timestamp_format
 
 
-class CandumpDefaultLogPattern(CandumpBasePattern):
+class CandumpDefaultLogPattern(CandumpTimestampedPattern):
+    """Compact ``candump -l``/``-L`` format.
+
+    Inherits ``CandumpTimestampedPattern`` so numeric timestamps use the same
+    absolute-vs-relative classification as long candump rows.
+    """
     # (1579857014.345944) can2 486#82967A6B006B07F8
     # (1613656104.501098) can2 14C##16A0FFE00606E022400000000000000A0FFFF00FFFF25000600000000000000FE
     # (1579857014.346087) can2 486#R8
@@ -244,28 +249,6 @@ class CandumpDefaultLogPattern(CandumpBasePattern):
                 return None
 
         return super().unpack(match_object)
-
-    def __init__(self, tz: TimezoneType) -> None:
-        if tz == TZ_LOCAL:
-            tz = None
-            self.convert_to_timezone_aware_object = True
-        else:
-            self.convert_to_timezone_aware_object = False
-        self.tz = tz
-
-    def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
-        timestamp_text = match_object.group('timestamp')
-        seconds = float(timestamp_text)
-        # candump pads epoch seconds to ten digits. With -tz it pads
-        # elapsed seconds to three digits, growing the field as needed.
-        if len(timestamp_text.partition('.')[0]) < 10:
-            return datetime.timedelta(seconds=seconds), TimestampFormat.RELATIVE
-
-        timestamp = datetime.datetime.fromtimestamp(seconds, self.tz)
-        if self.convert_to_timezone_aware_object:
-            timestamp = timestamp.astimezone()
-        timestamp_format = TimestampFormat.ABSOLUTE
-        return timestamp, timestamp_format
 
 
 class CandumpAbsoluteLogPattern(CandumpBasePattern):

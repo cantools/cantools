@@ -50,6 +50,15 @@ def test_candump_layout_lock() -> None:
         datetime.datetime.fromtimestamp(seconds, datetime.UTC) for seconds in (1700000000, 1700000004)]
 
 
+@pytest.mark.parametrize('timestamp', ['0000000001.25', '691200.25', '700000000.25'])
+def test_candump_numeric_time_matches_across_layouts(timestamp: str) -> None:
+    long = cantools.logreader.Parser(tz=datetime.UTC).parse(f'({timestamp}) can0 123 [1] 01')
+    compact = cantools.logreader.Parser(tz=datetime.UTC).parse(f'({timestamp}) can0 123#02')
+    assert long is not None and compact is not None
+    assert long.timestamp == compact.timestamp
+    assert long.timestamp_format == compact.timestamp_format
+
+
 def test_pcan_status_records() -> None:
     parser = cantools.logreader.Parser()
     assert parser.parse('1 1059.900 DT 1 0300 Rx - 1 00') is not None

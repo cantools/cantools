@@ -5905,6 +5905,8 @@ SG_MUL_VAL_ 100 B Inner 3-3;
 
         # Signal outside the message.
         datas = [
+            Data(start=-1, length=1, byte_order='big_endian'),
+            Data(start=-1, length=1, byte_order='little_endian'),
             Data(start=56, length=2, byte_order='big_endian'),
             Data(start=63, length=2, byte_order='little_endian'),
             Data(start=64, length=1, byte_order='big_endian'),
@@ -6024,6 +6026,18 @@ SG_MUL_VAL_ 100 B Inner 3-3;
         self.assertEqual(
             str(cm.exception),
             'The signals Child0 and Other are overlapping in message M.')
+
+    def test_strict_mixed_endian_cross_byte_boundaries(self):
+        # Big-endian signal occupies bits 1, 0, 15, 14, leaving bits 2..13.
+        big = Signal('Big', 1, 4, byte_order='big_endian')
+        little = Signal('Little', 2, 12, byte_order='little_endian')
+        message = Message(1, 'M', 2, [big, little], strict=True)
+        self.assertEqual(message.encode({'Big': 15, 'Little': 0}), b'\x03\xc0')
+        self.assertEqual(message.encode({'Big': 0, 'Little': 4095}), b'\xfc\x3f')
+
+        for start in (1, 2):
+            with self.subTest(start=start), self.assertRaisesRegex(Error, 'overlapping'):
+                Message(1, 'M', 2, [big, Signal('Little', start, 13)], strict=True)
 
     def test_strict_multiplexer(self):
         # Signals not overlapping.

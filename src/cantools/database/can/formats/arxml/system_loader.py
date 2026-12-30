@@ -918,27 +918,23 @@ class SystemLoader:
         name = self._load_message_name(can_frame)
         frame_id = self._load_message_frame_id(can_frame_triggering)
         length = self._load_message_length(can_frame)
-        is_extended_frame = \
-            self._load_message_is_extended_frame(can_frame_triggering)
+        mode = self._get_text(can_frame_triggering, 'CAN-ADDRESSING-MODE')
+        autosar_specifics._is_mixed_addressing = mode == 'MIXED'
+        # Transmit MIXED frames as standard whenever the ID fits.
+        is_extended_frame = mode == 'EXTENDED' or (mode == 'MIXED' and frame_id > 0x7ff)
         comments = self._load_comments(can_frame)
 
-        rx_behavior = \
-            self._get_child(can_frame_triggering, 'CAN-FRAME-RX-BEHAVIOR')
-        tx_behavior = \
-            self._get_child(can_frame_triggering, 'CAN-FRAME-TX-BEHAVIOR')
-        if rx_behavior is not None and tx_behavior is not None and \
-           rx_behavior.text != tx_behavior.text:
+        rx_behavior = self._get_text(can_frame_triggering, 'CAN-FRAME-RX-BEHAVIOR')
+        tx_behavior = self._get_text(can_frame_triggering, 'CAN-FRAME-TX-BEHAVIOR')
+        if tx_behavior is not None and rx_behavior not in (None, 'ANY', tx_behavior):
             LOGGER.warning(f'Frame "{name}" specifies different receive '
                            f'and send behavior. This is currently '
                            f'unsupported by cantools.')
 
-        if rx_behavior is None and tx_behavior is None:
+        if tx_behavior is None and rx_behavior in (None, 'ANY'):
             is_fd = bool(self._get_int(can_frame_triggering, 'CAN-FD-FRAME-SUPPORT'))
         else:
-            is_fd = (
-                (rx_behavior is not None and rx_behavior.text == 'CAN-FD')
-                or (tx_behavior is not None and tx_behavior.text == 'CAN-FD')
-            )
+            is_fd = 'CAN-FD' in (rx_behavior, tx_behavior)
 
         frame_port_receivers: list[str] = []
         for port in ports:
@@ -1170,16 +1166,31 @@ class SystemLoader:
                     child_paths=[],
                 )
 
-            contained_pdus = \
-                self._get_arxml_children(pdu,
-                                         [
-                                             'CONTAINED-PDU-TRIGGERING-REFS',
-                                             '*&CONTAINED-PDU-TRIGGERING',
-                                             '&I-PDU'
-                                         ])
+            # Newer AUTOSAR versions replace the list of triggering
+            # references with per-triggering properties. Preserve the
+            # legacy order when both are present.
+            triggering_header_ids: dict[ElementTree.Element, int | None] = dict.fromkeys(
+                self._get_arxml_children(
+                    pdu, ['CONTAINED-PDU-TRIGGERING-REFS', '*&CONTAINED-PDU-TRIGGERING']
+                )
+            )
+            for contained_props in self._get_arxml_children(
+                pdu,
+                ['CONTAINED-I-PDU-TRIGGERING-PROPSS', '*CONTAINED-I-PDU-PROPS'],
+            ):
+                triggering = self._get_child(contained_props, '&CONTAINED-PDU-TRIGGERING')
+                if triggering is not None:
+                    triggering_header_ids[triggering] = self._get_int(
+                        contained_props, 'HEADER-ID-SHORT-HEADER'
+                    )
+
             child_pdu_paths: list[str] = []
             contained_messages: list[Message] = []
-            for contained_pdu in contained_pdus:
+            for contained_triggering, header_id in triggering_header_ids.items():
+                contained_pdu = self._get_child(contained_triggering, '&I-PDU')
+                if contained_pdu is None:
+                    continue
+
                 name = self._require_text(
                     contained_pdu, 'SHORT-NAME'
                 )
@@ -1188,13 +1199,11 @@ class SystemLoader:
                     contained_pdu, 'LENGTH'
                 )
 
-                header_id = self._require_int(
-                    contained_pdu,
-                    [
-                        'CONTAINED-I-PDU-PROPS',
-                        'HEADER-ID-SHORT-HEADER'
-                    ]
-                )
+                if header_id is None:
+                    header_id = self._require_int(
+                        contained_pdu,
+                        ['CONTAINED-I-PDU-PROPS', 'HEADER-ID-SHORT-HEADER']
+                    )
 
                 comments = self._load_comments(contained_pdu)
 
@@ -1328,25 +1337,13 @@ class SystemLoader:
     ) -> _PduInfo:
         child_pdu_paths: list[str] = []
 
-        selector_pos = self._require_int(
-            pdu, 'SELECTOR-FIELD-START-POSITION'
+        selector_pos, selector_byte_order = self._load_bit_layout(
+            pdu, 'SELECTOR-FIELD-START-POSITION', 'SELECTOR-FIELD-BYTE-ORDER'
         )
 
         selector_len = self._require_int(
             pdu, 'SELECTOR-FIELD-LENGTH'
         )
-
-        selector_byte_order_elem = \
-            self._get_child(pdu, 'SELECTOR-FIELD-BYTE-ORDER')
-        selector_byte_order: ByteOrder
-        if selector_byte_order_elem is not None:
-            if selector_byte_order_elem.text == 'MOST-SIGNIFICANT-BYTE-FIRST':
-                selector_byte_order = 'big_endian'
-            else:
-                assert selector_byte_order_elem.text == 'MOST-SIGNIFICANT-BYTE-LAST'
-                selector_byte_order = 'little_endian'
-        else:
-            selector_byte_order = 'little_endian'
 
         selector_signal = Signal(
             name=f'{frame_name}_selector{next_selector_idx}',
@@ -1415,26 +1412,34 @@ class SystemLoader:
                 assert selector_signal.raw_initial is None
                 selector_signal.raw_initial = dynalt_selector_value
 
-            # remove the selector signal from the dynamic part (because it
-            # logically is in the static part, despite the fact that AUTOSAR
-            # includes it in every dynamic part)
+            # remove the selector signal from the dynamic part if it is
+            # also defined there (AUTOSAR does not require repeating it in
+            # every dynamic part alternative)
             dynalt_selector_signals = \
                 [ x for x in dynalt_signals if x.start == selector_pos ]
-            assert len(dynalt_selector_signals) == 1
-            dselsig = dynalt_selector_signals[0]
-            assert dselsig.start == selector_pos
-            assert dselsig.length == selector_len
+            if len(dynalt_selector_signals) > 1:
+                raise ParseError(
+                    f"Multiple selector signals at start position {selector_pos} "
+                    f"in multiplexed PDU '{frame_name}'."
+                )
+            if dynalt_selector_signals:
+                dselsig = dynalt_selector_signals[0]
+                if dselsig.length != selector_len:
+                    raise ParseError(
+                        f"Selector length mismatch in multiplexed PDU '{frame_name}': "
+                        f"expected {selector_len}, got {dselsig.length}."
+                    )
 
-            if dynalt_selector_signals[0].choices is not None:
-                selector_signal_choices.update(dynalt_selector_signals[0].choices)
+                if dselsig.choices is not None:
+                    selector_signal_choices.update(dselsig.choices)
 
-            if dynalt_selector_signals[0].raw_invalid is not None:
-                # TODO: this may lead to undefined behaviour if
-                # multiple PDU define the choices of their selector
-                # signals differently (who does this?)
-                selector_signal.raw_invalid = dynalt_selector_signals[0].raw_invalid
+                if dselsig.raw_invalid is not None:
+                    # TODO: this may lead to undefined behaviour if
+                    # multiple PDU define the choices of their selector
+                    # signals differently (who does this?)
+                    selector_signal.raw_invalid = dselsig.raw_invalid
 
-            dynalt_signals.remove(dynalt_selector_signals[0])
+                dynalt_signals.remove(dselsig)
 
             # copy the non-selector signals into the list of signals
             # for the PDU. TODO: It would be nicer if the hierarchic
@@ -1562,15 +1567,6 @@ class SystemLoader:
     def _load_message_length(self, can_frame: ElementTree.Element) -> int:
         return self._require_int(can_frame, 'FRAME-LENGTH')
 
-    def _load_message_is_extended_frame(
-        self, can_frame_triggering: ElementTree.Element
-    ) -> bool:
-        can_addressing_mode = \
-            self._get_child(can_frame_triggering, 'CAN-ADDRESSING-MODE')
-
-        return False if can_addressing_mode is None \
-                     else can_addressing_mode.text == 'EXTENDED'
-
     def _load_comments(self, node: ElementTree.Element) -> Comments | None:
         result: Comments = {}
 
@@ -1675,15 +1671,16 @@ class SystemLoader:
         # Name, start position, length and byte order.
         name = self._load_signal_name(i_signal)
 
-        start_position = \
-            self._load_signal_start_position(i_signal_to_i_pdu_mapping)
-        length = self._load_signal_length(i_signal, system_signal)
+        start_position, byte_order = self._load_bit_layout(
+            i_signal_to_i_pdu_mapping, 'START-POSITION', 'PACKING-BYTE-ORDER'
+        )
+        base_type = self._get_sw_base_type(i_signal, system_signal)
+        length = self._load_signal_length(i_signal, system_signal, base_type)
         if length is None:
             raise ParseError(f"Signal '{name}' does not specify a length.")
-        byte_order = self._load_signal_byte_order(i_signal_to_i_pdu_mapping)
 
         # Type.
-        is_signed, is_float = self._load_signal_type(i_signal, system_signal)
+        is_signed, is_float = self._load_signal_type(base_type, system_signal)
 
         metadata = self._load_system_signal(i_signal, system_signal)
 
@@ -1697,7 +1694,7 @@ class SystemLoader:
                 LOGGER.warning(f'The initial value ("{initial_string}") of signal '
                                f'{name} does not represent a number')
 
-        raw_invalid = self._load_arxml_invalid_int_value(i_signal, system_signal)
+        raw_invalid = self._load_arxml_invalid_value(i_signal, system_signal, is_float)
 
         conversion = BaseConversion.factory(
             scale=metadata.factor,
@@ -1726,39 +1723,30 @@ class SystemLoader:
     def _load_signal_name(self, i_signal: ElementTree.Element) -> str:
         return self._require_text(i_signal, 'SHORT-NAME')
 
-    def _load_signal_start_position(
-        self, i_signal_to_i_pdu_mapping: ElementTree.Element
-    ) -> int:
-        start_position = \
-            self._require_int(i_signal_to_i_pdu_mapping, 'START-POSITION')
-
-        if self._get_text(i_signal_to_i_pdu_mapping,
-                          'PACKING-BYTE-ORDER') == 'OPAQUE':
-            return convert_opaque_start_position(start_position)
-
-        return start_position
+    def _load_bit_layout(
+        self, element: ElementTree.Element, position_tag: str, order_tag: str
+    ) -> tuple[int, ByteOrder]:
+        start = self._require_int(element, position_tag)
+        order = self._get_text(element, order_tag)
+        if order == 'OPAQUE':
+            return convert_opaque_start_position(start), 'big_endian'
+        elif order == 'MOST-SIGNIFICANT-BYTE-FIRST':
+            return start, 'big_endian'
+        else:
+            return start, 'little_endian'
 
     def _load_signal_length(
         self,
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
+        base_type: ElementTree.Element | None,
     ) -> int | None:
-        i_signal_length = self._get_child(i_signal, 'LENGTH')
-
-        if i_signal_length is not None:
-            return parse_number_string(i_signal_length.text)
-
-        if not self.autosar_version_newer(4) and system_signal is not None:
-            # AUTOSAR3 supports specifying the signal length via the
-            # system signal. (AR4 does not.)
-            system_signal_length = \
-                self._get_child(system_signal, 'LENGTH')
-
-            if system_signal_length is not None:
-                # get the length from the system signal.
-                return parse_number_string(system_signal_length.text)
-
-        return None # error?!
+        length = self._get_int(i_signal, 'LENGTH')
+        if length is None and not self.autosar_version_newer(4) and system_signal is not None:
+            length = self._get_int(system_signal, 'LENGTH')
+        if length is None and base_type is not None:
+            length = self._get_int(base_type, 'BASE-TYPE-SIZE')
+        return length
 
     def _load_arxml_init_value_string(
         self,
@@ -1786,62 +1774,31 @@ class SystemLoader:
 
             return self._load_arxml_init_value_string_helper(system_signal)
 
-    def _load_arxml_invalid_int_value(
+    def _load_arxml_invalid_value(
         self,
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
-    ) -> int | None:
-        """Load a signal's internal value which indicates that it is not valid
-
-        i.e., this returns the value which is transferred over the bus
-        before scaling and resolving the named choices. We currently
-        only support boolean and integer literals, any other value
-        specification will be ignored.
-        """
+        is_float: bool,
+    ) -> int | float | None:
+        """Load the invalid value before scaling or resolving named choices."""
+        invalid_val = self._get_signal_property(
+            i_signal, system_signal, ['INVALID-VALUE'], prefer_network=True
+        )
+        if invalid_val is None:
+            return None
 
         if self.autosar_version_newer(4):
-            invalid_val = \
-                self._get_child(i_signal,
-                                [
-                                    'NETWORK-REPRESENTATION-PROPS',
-                                    'SW-DATA-DEF-PROPS-VARIANTS',
-                                    '*SW-DATA-DEF-PROPS-CONDITIONAL',
-                                    'INVALID-VALUE',
-                                    'NUMERICAL-VALUE-SPECIFICATION',
-                                    'VALUE',
-                                ])
+            val_text = self._resolve_value_specification(
+                invalid_val.find('*'),
+                context='signal invalid value',
+            )
+            return None if val_text is None else parse_number_string(val_text, allow_float=is_float)
 
-            if invalid_val is None:
-                return None
-
-            return parse_number_string(invalid_val.text)
-
-        else:
-            if system_signal is None:
-                return None
-
-            invalid_val = self._get_signal_property(i_signal, system_signal, ['INVALID-VALUE'])
-
-            if invalid_val is None:
-                return None
-
-            literal = self._get_child(invalid_val,
-                                      [
-                                          'INTEGER-LITERAL',
-                                          'VALUE',
-                                      ])
-            if literal is not None:
-                return parse_number_string(literal.text)
-
-            literal = self._get_child(invalid_val,
-                                      [
-                                          'BOOLEAN-LITERAL',
-                                          'VALUE',
-                                      ])
-            if literal is not None and literal.text is not None:
-                return literal.text.lower().strip() == 'true'
-
-            return None
+        literal = self._get_child(invalid_val, ['INTEGER-LITERAL', 'VALUE'])
+        if literal is not None:
+            return parse_number_string(literal.text)
+        boolean = self._get_text(invalid_val, ['BOOLEAN-LITERAL', 'VALUE'])
+        return None if boolean is None else boolean.lower().strip() == 'true'
 
     def _load_arxml_init_value_string_helper(
         self, signal_elem: ElementTree.Element
@@ -1855,7 +1812,6 @@ class SystemLoader:
         is_ar4 = self.autosar_version_newer(4)
         if is_ar4:
             value_spec = signal_elem.find('ns:INIT-VALUE/*', self._xml_namespaces)
-            const_value_path = 'ns:VALUE-SPEC/*'
         else:
             ref = signal_elem.find('ns:INIT-VALUE-REF', self._xml_namespaces)
             if ref is None:
@@ -1863,12 +1819,24 @@ class SystemLoader:
             value_spec = self._follow_arxml_reference(
                 signal_elem, ref.text, ref.get('DEST'), ref.get('BASE')
             )
-            const_value_path = 'ns:VALUE/*'
 
-        visited = set()
+        return self._resolve_value_specification(
+            value_spec,
+            context='signal initial value',
+        )
+
+    def _resolve_value_specification(
+        self,
+        value_spec: ElementTree.Element | None,
+        *,
+        context: str,
+    ) -> str | None:
+        is_ar4 = self.autosar_version_newer(4)
+        const_value_path = 'ns:VALUE-SPEC/*' if is_ar4 else 'ns:VALUE/*'
+        visited: set[ElementTree.Element] = set()
         while value_spec is not None and value_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
             if value_spec in visited:
-                raise ParseError('Circular CONSTANT-REFERENCE in signal initial value.')
+                raise ParseError(f'Circular CONSTANT-REFERENCE in {context}.')
             visited.add(value_spec)
             constant = self._get_child(value_spec, '&CONSTANT')
             if constant is None:
@@ -1881,39 +1849,31 @@ class SystemLoader:
             return None
         return self._get_text(value_spec, 'VALUE')
 
-    def _load_signal_byte_order(
-        self, i_signal_to_i_pdu_mapping: ElementTree.Element
-    ) -> ByteOrder:
-        packing_byte_order = \
-            self._get_child(i_signal_to_i_pdu_mapping, 'PACKING-BYTE-ORDER')
-
-        if packing_byte_order is not None \
-           and packing_byte_order.text in ('MOST-SIGNIFICANT-BYTE-FIRST', 'OPAQUE'):
-            return 'big_endian'
-        else:
-            return 'little_endian'
-
     def _load_signal_unit(
         self,
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
         compu_method: ElementTree.Element | None,
     ) -> str | None:
-        res = self._get_signal_property(i_signal, system_signal, ['&UNIT', 'DISPLAY-NAME'])
+        unit_elem = self._get_signal_property(i_signal, system_signal, ['&UNIT'])
 
-        if res is None and compu_method is not None:
-            # try to go via the compu_method
-            res = self._get_child(compu_method,
-                                  [
-                                      '&UNIT',
-                                      'DISPLAY-NAME'
-                                  ])
+        if unit_elem is None and compu_method is not None:
+            unit_elem = self._get_child(compu_method, '&UNIT')
 
-        ignorelist = ( 'NoUnit', )
+        return self._load_unit_name(unit_elem)
 
-        if res is None or res.text in ignorelist:
+    def _load_unit_name(self, unit: ElementTree.Element | None) -> str | None:
+        if unit is None:
             return None
-        return res.text
+
+        name = self._get_text(unit, 'DISPLAY-NAME')
+        if not name:
+            names = {
+                entry.get('L'): ''.join(entry.itertext()).strip()
+                for entry in self._get_arxml_children(unit, ['LONG-NAME', '*L-4'])
+            }
+            name = names.get('FOR-ALL') or names.get('EN') or next(filter(None, names.values()), None)
+        return None if name == 'NoUnit' else name
 
     def _load_choice(
         self,
@@ -1945,26 +1905,29 @@ class SystemLoader:
         return NamedSignalValue(lower, vt.text, self._load_comments(scale))
 
     def _load_linear_scale(
-        self, compu_scale: ElementTree.Element
-    ) -> tuple[float | None, float | None, float, float]:
-        # load the scaling factor an offset
+        self, compu_scale: ElementTree.Element, info: _SystemSignalInfo, category: str
+    ) -> None:
         compu_rational_coeffs = \
             self._get_child(compu_scale, 'COMPU-RATIONAL-COEFFS')
 
         if compu_rational_coeffs is None:
+            if category == 'RAT_FUNC':
+                LOGGER.warning('Missing RAT_FUNC coefficients; using raw values.')
+                return
             factor = 1.0
             offset = 0.0
         else:
-            numerators = self._load_coefficients(compu_rational_coeffs,
-                                                 'COMPU-NUMERATOR')
+            numerators = self._load_coefficients(compu_rational_coeffs, 'COMPU-NUMERATOR', 2)
+            denominators = self._load_coefficients(compu_rational_coeffs, 'COMPU-DENOMINATOR', 1)
+
+            if category == 'RAT_FUNC' and (len(numerators) != 2 or len(denominators) != 1):
+                LOGGER.warning('Non-linear RAT_FUNC conversion is not supported; using raw values.')
+                return
 
             if len(numerators) != 2:
                 raise ParseError(
                     f'Expected 2 numerator values for linear scaling, but '
                     f'got {len(numerators)}.')
-
-            denominators = self._load_coefficients(compu_rational_coeffs,
-                                                   'COMPU-DENOMINATOR')
 
             if len(denominators) != 1:
                 raise ParseError(
@@ -1998,8 +1961,9 @@ class SystemLoader:
                            f'factors. Expect spurious '
                            f'results!')
 
-        minimum, maximum = self._scale_limits(lower_limit, upper_limit, factor, offset)
-        return minimum, maximum, factor, offset
+        info.minimum, info.maximum = self._scale_limits(lower_limit, upper_limit, factor, offset)
+        info.factor = factor
+        info.offset = offset
 
     @staticmethod
     def _scale_limits(
@@ -2011,14 +1975,18 @@ class SystemLoader:
                 None if upper is None else upper * factor + offset)
 
     def _load_coefficients(
-        self, compu_rational_coeffs: ElementTree.Element, location: str
+        self, compu_rational_coeffs: ElementTree.Element, location: str, expected: int
     ) -> list[int | float]:
         # some tools write an empty element for a coefficient without a value
-        return [
+        coeffs = [
             parse_number_string(v.text, True)
             for v in self._get_arxml_children(compu_rational_coeffs, [location, '*V'])
             if v.text and v.text.strip()
         ]
+        # Higher powers with zero coefficients do not change the polynomial.
+        while len(coeffs) > expected and coeffs[-1] == 0:
+            coeffs.pop()
+        return coeffs
 
     def _load_scale_limits(
         self, compu_scale: ElementTree.Element
@@ -2066,13 +2034,15 @@ class SystemLoader:
     def _load_compu_method(self, compu_method: ElementTree.Element, info: _SystemSignalInfo) -> None:
         # Some tools omit the category. The mixed one covers both kinds of scales.
         category = self._get_text(compu_method, 'CATEGORY') or 'SCALE_LINEAR_AND_TEXTTABLE'
-        if category not in ('LINEAR', 'TEXTTABLE', 'SCALE_LINEAR_AND_TEXTTABLE'):
+        if category == 'IDENTICAL':
+            return
+        mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
+        if mixed or category == 'TEXTTABLE':
+            info.choices = OrderedDict()
+        elif category not in ('LINEAR', 'SCALE_LINEAR', 'RAT_FUNC'):
             LOGGER.debug('Compu method category %s is not yet implemented.', category)
             return
 
-        mixed = category == 'SCALE_LINEAR_AND_TEXTTABLE'
-        if category != 'LINEAR':
-            info.choices = OrderedDict()
         linear_scale = None
         for scale in self._get_arxml_children(
             compu_method, ['COMPU-INTERNAL-TO-PHYS', 'COMPU-SCALES', '*COMPU-SCALE']
@@ -2087,11 +2057,14 @@ class SystemLoader:
                     continue
 
             if linear_scale is not None:
+                if category in ('SCALE_LINEAR', 'RAT_FUNC'):
+                    LOGGER.warning('Piecewise %s conversion is not supported; using raw values.', category)
+                    return
                 raise ParseError(f'Multiple linear scales are not supported for {category}.')
             linear_scale = scale
 
         if linear_scale is not None:
-            info.minimum, info.maximum, info.factor, info.offset = self._load_linear_scale(linear_scale)
+            self._load_linear_scale(linear_scale, info, category)
         if mixed and not info.choices:
             info.choices = None
 
@@ -2103,9 +2076,7 @@ class SystemLoader:
         for tag in ('PHYS-CONSTRS', 'INTERNAL-CONSTRS'):
             for limits in self._get_arxml_children(rules, tag):
                 if tag == 'PHYS-CONSTRS' and info.unit is None:
-                    unit = self._get_text(limits, ['&UNIT', 'DISPLAY-NAME'])
-                    if unit != 'NoUnit':
-                        info.unit = unit
+                    info.unit = self._load_unit_name(self._get_child(limits, '&UNIT'))
                 if info.minimum is not None and info.maximum is not None:
                     continue
                 lower, upper = self._load_scale_limits(limits)
@@ -2118,34 +2089,17 @@ class SystemLoader:
 
     def _load_signal_type(
         self,
-        i_signal: ElementTree.Element,
+        base_type: ElementTree.Element | None,
         system_signal: ElementTree.Element | None,
     ) -> tuple[bool, bool]:
-        is_ar4 = self.autosar_version_newer(4)
-        # In AUTOSAR 4 only the network representation determines the wire type.
-        base_type = self._get_signal_property(i_signal, None if is_ar4 else system_signal, ['&BASE-TYPE'])
-        if not is_ar4:
-            visited = set()
-            while base_type is not None:
-                if base_type in visited:
-                    raise ParseError('Circular BASE-TYPE-REF in signal data type.')
-                visited.add(base_type)
-                target = self._get_child(base_type, '&BASE-TYPE')
-                if target is None:
-                    break
-                base_type = target
-
         if base_type is not None:
             encoding = self._get_child(base_type, 'BASE-TYPE-ENCODING')
             if encoding is not None:
                 encoding_text = (encoding.text or '').strip()
                 # As in AUTOSAR 4, approximate 1C and SM as two's complement.
                 return encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754'
-            if is_ar4:
-                name = self._get_text(base_type, 'SHORT-NAME')
-                raise ParseError(f'BASE-TYPE-ENCODING in base type "{name}" does not exist.')
 
-        if not is_ar4 and system_signal is not None:
+        if not self.autosar_version_newer(4) and system_signal is not None:
             data_type = self._get_child(system_signal, '&DATA-TYPE')
             if data_type is not None:
                 if data_type.tag == f'{{{self.xml_namespace}}}REAL-TYPE':
@@ -2576,21 +2530,25 @@ class SystemLoader:
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
         location: list[str],
+        *,
+        prefer_network: bool = False,
     ) -> ElementTree.Element | None:
         """Get a data definition property of a signal.
 
         AUTOSAR 3 stores properties on the system signal's data type.
         In AUTOSAR 4 the property can be part of the physical representation of the
         system signal or of the network representation of the I-signal.
-        If both specify it, the physical representation is used.
+        If both specify it, the physical representation is used unless
+        prefer_network is True.
         """
         if not self.autosar_version_newer(4):
             if system_signal is None:
                 return None
             return self._get_child(system_signal, ['&DATA-TYPE', 'SW-DATA-DEF-PROPS', *location])
 
-        for elem, props in ((system_signal, 'PHYSICAL-PROPS'),
-                            (i_signal, 'NETWORK-REPRESENTATION-PROPS')):
+        network = (i_signal, 'NETWORK-REPRESENTATION-PROPS')
+        physical = (system_signal, 'PHYSICAL-PROPS')
+        for elem, props in ((network, physical) if prefer_network else (physical, network)):
             if elem is None:
                 continue
 
@@ -2606,3 +2564,23 @@ class SystemLoader:
 
         return None
 
+    def _get_sw_base_type(
+        self,
+        i_signal: ElementTree.Element,
+        system_signal: ElementTree.Element | None,
+    ) -> ElementTree.Element | None:
+        if self.autosar_version_newer(4):
+            # The physical data type need not match the wire representation.
+            return self._get_signal_property(i_signal, None, ['&BASE-TYPE'])
+
+        base_type = self._get_signal_property(i_signal, system_signal, ['&BASE-TYPE'])
+        visited: set[ElementTree.Element] = set()
+        while base_type is not None:
+            if base_type in visited:
+                raise ParseError('Circular BASE-TYPE-REF in signal data type.')
+            visited.add(base_type)
+            target = self._get_child(base_type, '&BASE-TYPE')
+            if target is None:
+                break
+            base_type = target
+        return base_type

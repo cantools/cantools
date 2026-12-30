@@ -929,9 +929,15 @@ class _SymSignals:
         for message in database.messages:
             signals = sort_signals(message.signals) if sort_signals else message.signals
             names: set[str] = set()
+            written_names: dict[str, str] = {}
 
             for signal in signals:
-                name = _get_unique_signal_name(signal, names)
+                # Signals in different multiplexer branches of a message
+                # may share a name, and are written with the same name.
+                name = written_names.get(signal.name)
+                if name is None:
+                    name = _get_unique_signal_name(signal, names)
+                    written_names[signal.name] = name
                 self._names[id(signal)] = name
                 shared = self.shared.setdefault(name, signal)
 
@@ -1171,19 +1177,32 @@ def _dump_one_message(message: Message, sym_signals: _SymSignals,
                       min_frame_id: int, max_frame_id: int | None) -> list[str]:
     message_dumps = []
     if message.is_multiplexed():
-        non_multiplexed_signals = []
-        # Store all non-multiplexed signals first
-        for signal_tree_signal in message.signal_tree:
-            if not isinstance(signal_tree_signal, collections.abc.Mapping):
-                non_multiplexed_signals.append(signal_tree_signal)
+        # _dump_messages() allows one multiplexer per message, so one
+        # pass sorts the signals into the multiplexer, the signals of each
+        # multiplexer id and the non-multiplexed signals. Signals in
+        # different branches may share a name, so they are not looked up
+        # by name.
+        multiplexer_signal: Signal | None = None
+        signals_by_multiplexer_id: dict[int, list[Signal]] = {}
+        non_multiplexed_signals: list[Signal] = []
+        for signal in message.signals:
+            if signal.is_multiplexer:
+                multiplexer_signal = signal
+            elif signal.multiplexer_ids is not None:
+                for multiplexer_id in signal.multiplexer_ids:
+                    signals_by_multiplexer_id.setdefault(multiplexer_id, []).append(signal)
+            elif signal.multiplexer_signal is None:
+                non_multiplexed_signals.append(signal)
 
         for signal_tree_signal in message.signal_tree:
             if isinstance(signal_tree_signal, collections.abc.Mapping):
-                signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
+                _signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
                 is_first_message = True
-                for multiplexer_id, signals_for_multiplexer in multiplexed_signals.items():
-                    message_dumps.append(_dump_message(message, [message.get_signal_by_name(s) for s in signals_for_multiplexer] + [message.get_signal_by_name(s) for s in non_multiplexed_signals], sym_signals,
-                                                       min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, message.get_signal_by_name(signal_name)))
+                # The signal tree also lists multiplexer ids without
+                # signals, which are written as empty Mux= blocks.
+                for multiplexer_id in multiplexed_signals:
+                    message_dumps.append(_dump_message(message, signals_by_multiplexer_id.get(multiplexer_id, []) + non_multiplexed_signals, sym_signals,
+                                                       min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, multiplexer_signal))
                     is_first_message = False
     else:
         message_dumps.append(_dump_message(message, message.signals, sym_signals, min_frame_id, max_frame_id))

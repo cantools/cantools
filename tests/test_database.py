@@ -11083,6 +11083,18 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
         self.assertEqual(repr(node), "node('ECU1', None)")
         self.assertNotIn('CM_ BU_ ECU1', db.as_dbc_string())
 
+    def test_dbc_frame_format_out_of_range(self):
+        for value in (-1, 16):
+            string = ('BO_ 1 M: 8 Vector__XXX\n'
+                      'BA_DEF_ BO_ "VFrameFormat" INT 0 15;\n'
+                      'BA_DEF_DEF_ "VFrameFormat" 0;\n'
+                      f'BA_ "VFrameFormat" BO_ 1 {value};\n')
+
+            with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
+                cantools.database.load_string(string, database_format='dbc')
+
+            self.assertIn('is out of range', str(cm.exception))
+
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.
 logging.basicConfig(level=logging.WARNING)

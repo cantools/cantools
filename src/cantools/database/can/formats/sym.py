@@ -929,9 +929,15 @@ class _SymSignals:
         for message in database.messages:
             signals = sort_signals(message.signals) if sort_signals else message.signals
             names: set[str] = set()
+            written_names: dict[str, str] = {}
 
             for signal in signals:
-                name = _get_unique_signal_name(signal, names)
+                # Signals in different multiplexer branches of a message
+                # may share a name, and are written with the same name.
+                name = written_names.get(signal.name)
+                if name is None:
+                    name = _get_unique_signal_name(signal, names)
+                    written_names[signal.name] = name
                 self._names[id(signal)] = name
                 shared = self.shared.setdefault(name, signal)
 
@@ -1167,6 +1173,20 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
             message_str += f'Sig={_dump_string(sym_signals.name(signal))} {start}\n'
     return message_str
 
+def _get_multiplexed_signal(message: Message, name: str,
+                            multiplexer_name: str, multiplexer_id: int) -> Signal:
+    """Returns the signal called ``name`` in the multiplexer branch
+    ``multiplexer_id``. Signals in different branches may share a name,
+    so Message.get_signal_by_name() can return the one of another branch.
+
+    """
+    for signal in message.signals:
+        if (signal.name == name
+                and signal.multiplexer_signal == multiplexer_name
+                and multiplexer_id in (signal.multiplexer_ids or [])):
+            return signal
+    return message.get_signal_by_name(name)
+
 def _dump_one_message(message: Message, sym_signals: _SymSignals,
                       min_frame_id: int, max_frame_id: int | None) -> list[str]:
     message_dumps = []
@@ -1182,7 +1202,9 @@ def _dump_one_message(message: Message, sym_signals: _SymSignals,
                 signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
                 is_first_message = True
                 for multiplexer_id, signals_for_multiplexer in multiplexed_signals.items():
-                    message_dumps.append(_dump_message(message, [message.get_signal_by_name(s) for s in signals_for_multiplexer] + [message.get_signal_by_name(s) for s in non_multiplexed_signals], sym_signals,
+                    multiplexed = [_get_multiplexed_signal(message, s, signal_name, multiplexer_id)
+                                   for s in signals_for_multiplexer]
+                    message_dumps.append(_dump_message(message, multiplexed + [message.get_signal_by_name(s) for s in non_multiplexed_signals], sym_signals,
                                                        min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, message.get_signal_by_name(signal_name)))
                     is_first_message = False
     else:

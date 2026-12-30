@@ -55,6 +55,11 @@ import datetime
 import re
 import struct
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from matplotlib.artist import Artist
+    from matplotlib.axes import Axes
 
 from argparse_addons import Integer  # type: ignore
 
@@ -78,7 +83,7 @@ PYPLOT_BASE_COLORS = "bgrcmykwC"
 
 class MatplotlibNotInstalledError(errors.Error):
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("The matplotlib package not installed and is required "
                          "for producing plots.")
 
@@ -441,25 +446,25 @@ class Plotter:
 
     # ------- initialization -------
 
-    def __init__(self, dbase, args):
+    def __init__(self, dbase: database.can.Database, args: argparse.Namespace) -> None:
         self.dbase = dbase
-        self.decode_choices = not args.no_decode_choices
-        self.show_invalid_syntax = args.show_invalid_syntax
-        self.show_unknown_frames = args.show_unknown_frames
-        self.show_invalid_data = args.show_invalid_data
-        self.ignore_invalid_syntax = args.ignore_invalid_syntax
-        self.ignore_unknown_frames = args.ignore_unknown_frames
-        self.ignore_invalid_data = args.ignore_invalid_data
-        self.output_filename = args.output_file
+        self.decode_choices: bool = not args.no_decode_choices
+        self.show_invalid_syntax: bool = args.show_invalid_syntax
+        self.show_unknown_frames: bool = args.show_unknown_frames
+        self.show_invalid_data: bool = args.show_invalid_data
+        self.ignore_invalid_syntax: bool = args.ignore_invalid_syntax
+        self.ignore_unknown_frames: bool = args.ignore_unknown_frames
+        self.ignore_invalid_data: bool = args.ignore_invalid_data
+        self.output_filename: str | None = args.output_file
         self.signals = Signals(args.signals, args.case_sensitive, args.break_time, args, args.auto_color_ylabels, dbase)
 
-        self.x_invalid_syntax = []
-        self.x_unknown_frames = []
-        self.x_invalid_data = []
+        self.x_invalid_syntax: list[Coordinate] = []
+        self.x_unknown_frames: list[Coordinate] = []
+        self.x_invalid_data: list[Coordinate] = []
 
     # ------- while reading data -------
 
-    def get_message(self, frame_id, is_extended_frame):
+    def get_message(self, frame_id: int, is_extended_frame: bool) -> database.can.Message:
         if is_extended_frame:
             try:
                 return self.dbase.get_message_by_frame_id(
@@ -470,7 +475,13 @@ class Plotter:
 
         return self.dbase.get_message_by_frame_id(frame_id)
 
-    def add_msg(self, timestamp, frame_id, data, is_extended_frame):
+    def add_msg(
+        self,
+        timestamp: Coordinate,
+        frame_id: int,
+        data: bytes,
+        is_extended_frame: bool,
+    ) -> None:
         try:
             message = self.get_message(frame_id, is_extended_frame)
         except KeyError:
@@ -481,7 +492,8 @@ class Plotter:
             return
 
         try:
-            decoded_signals = message.decode(data, self.decode_choices)
+            # Plot only consumes flat signal mappings, not container layouts.
+            decoded_signals = message.decode_simple(data, self.decode_choices)
         except Exception as e:
             if self.show_invalid_data:
                 self.x_invalid_data.append(timestamp)
@@ -489,15 +501,13 @@ class Plotter:
                 print(f'Failed to parse data of frame id {frame_id} (0x{frame_id:x}): {e}')
             return
 
-        for signal in decoded_signals:
-            x = timestamp
-            y = decoded_signals[signal]
-            if isinstance(y, NamedSignalValue):
-                y = str(y)
+        for signal, raw_value in decoded_signals.items():
+            # Convert NamedSignalValue to plain str for matplotlib's category axis.
+            y: PlotValue = str(raw_value) if isinstance(raw_value, NamedSignalValue) else raw_value
             signal = message.name + '.' + signal
-            self.signals.add_value(signal, x, y)
+            self.signals.add_value(signal, timestamp, y)
 
-    def failed_to_parse_line(self, timestamp, line):
+    def failed_to_parse_line(self, timestamp: Coordinate, line: str) -> None:
         if self.show_invalid_syntax:
             self.x_invalid_syntax.append(timestamp)
         if not self.ignore_invalid_syntax:
@@ -505,7 +515,8 @@ class Plotter:
 
     # ------- at end -------
 
-    def plot(self, xlabel):
+    def plot(self, xlabel: str) -> None:
+        assert plt is not None
         self.signals.plot(xlabel, self.x_invalid_syntax, self.x_unknown_frames, self.x_invalid_data)
         if self.output_filename:
             plt.savefig(self.output_filename)
@@ -627,7 +638,7 @@ class Signals:
                 return previous + self.break_time / 2
         return None
 
-    def add_signal(self, signal):
+    def add_signal(self, signal: str) -> None:
         if self.SEP_FMT in signal:
             signal, fmt = signal.split(self.SEP_FMT, 1)
             if fmt.startswith(self.FMT_STEM):
@@ -654,7 +665,7 @@ class Signals:
         sgo = Signal(reo, self.subplot, self.subplot_axis, plt_func, fmt)
         self.signals.append(sgo)
 
-    def compile_reo(self):
+    def compile_reo(self) -> None:
         self.reo = re.compile('|'.join(sg.reo.pattern for sg in self.signals), re.IGNORECASE)
 
     # ------- while reading data -------
@@ -675,21 +686,28 @@ class Signals:
         graph.x.append(x)
         graph.y.append(y)
 
-    def is_displayed_signal(self, signal):
+    def is_displayed_signal(self, signal: str) -> re.Match[str] | None:
         return self.reo.match(signal)
 
     # ------- at end -------
 
     SUBPLOT_DIRECT_NAMES = ('title', 'ylabel')
-    def plot(self, xlabel, x_invalid_syntax, x_unknown_frames, x_invalid_data):
+    def plot(
+        self,
+        xlabel: str,
+        x_invalid_syntax: list[Coordinate],
+        x_unknown_frames: list[Coordinate],
+        x_invalid_data: list[Coordinate],
+    ) -> None:
+        assert plt is not None
         self.default_xlabel = xlabel
-        splot = None
+        splot: Axes | None = None
         last_subplot = self.FIRST_SUBPLOT - 1
-        last_axis = None
+        last_axis = self.FIRST_AXIS - 1
         axis_format_uninitialized = True
         sorted_signal_names = sorted(self.values.keys())
-        self.legend_handles = []
-        self.legend_labels = []
+        self.legend_handles: list[Artist] = []
+        self.legend_labels: list[str] = []
         for sgo in self.signals:
             if sgo.subplot > last_subplot:
                 if splot is None:
@@ -703,10 +721,12 @@ class Signals:
                 last_subplot = sgo.subplot
                 last_axis = sgo.axis
             elif sgo.axis > last_axis:
+                assert splot is not None
                 self.finish_axis(splot, self.subplot_args[(last_subplot, last_axis)])
                 splot = splot.twinx()
                 last_axis = sgo.axis
 
+            assert splot is not None
             plotted = False
             for signal_name in sorted_signal_names:
                 graph = self.values[signal_name]
@@ -721,7 +741,11 @@ class Signals:
                 x = graph.x
                 y = graph.y
                 if axis_format_uninitialized and x:
+                    # Relative timestamps are floats; line numbers are ints and
+                    # absolute timestamps are datetimes, so only relative axes
+                    # get timedelta formatting.
                     if isinstance(x[0], float):
+                        assert splot.axes is not None
                         splot.axes.xaxis.set_major_formatter(lambda x,pos: str(datetime.timedelta(seconds=x)))
                     axis_format_uninitialized = False
                 plt_func = getattr(splot, sgo.plt_func)
@@ -730,19 +754,22 @@ class Signals:
                     signal_name = f"{signal_name} [{unit}]"
                 color = self.subplot_args[(sgo.subplot, sgo.axis)].color
                 no_color = self.contains_no_color(sgo.fmt)
+                groups: list[tuple[list[Coordinate], list[PlotValue | None]]]
                 if any(isinstance(v, str) for v in y) and None in y:
                     # Matplotlib's string category axis rejects None, so drop
                     # break values for stem or split line plots into segments.
                     if sgo.plt_func == 'stem':
+                        stem_y: list[PlotValue | None] = [str(yi) for yi in y if yi is not None]
                         groups = [(
                             [xi for xi, yi in zip(x, y, strict=True) if yi is not None],
-                            [str(yi) for yi in y if yi is not None],
+                            stem_y,
                         )]
                     else:
                         groups = []
-                        seg_x, seg_y = [], []
+                        seg_x: list[Coordinate] = []
+                        seg_y: list[PlotValue | None] = []
                         for xi, yi in [*zip(x, y, strict=True), (None, None)]:
-                            if yi is not None:
+                            if xi is not None and yi is not None:
                                 seg_x.append(xi)
                                 seg_y.append(str(yi))
                             elif seg_x:
@@ -764,12 +791,13 @@ class Signals:
             if not plotted:
                 print(f"WARNING: signal {sgo.reo.pattern!r} with format {sgo.fmt!r} was not plotted.")
 
+        assert splot is not None
         self.plot_error(splot, x_invalid_syntax, 'invalid syntax', self.COLOR_INVALID_SYNTAX)
         self.plot_error(splot, x_unknown_frames, 'unknown frames', self.COLOR_UNKNOWN_FRAMES)
         self.plot_error(splot, x_invalid_data, 'invalid data', self.COLOR_INVALID_DATA)
         self.finish_subplot(splot, self.subplot_args[(last_subplot, last_axis)])
 
-    def finish_axis(self, splot, subplot_args):
+    def finish_axis(self, splot: 'Axes', subplot_args: argparse.Namespace) -> None:
         kw = {key:val for key,val in vars(subplot_args).items() if val is not None and key in self.SUBPLOT_DIRECT_NAMES}
         for key in self.SUBPLOT_DIRECT_NAMES:
             if key not in kw:
@@ -792,6 +820,7 @@ class Signals:
         if subplot_args.ymax is None:
             subplot_args.ymax = self.global_subplot_args.ymax
         if subplot_args.ymin is not None or subplot_args.ymax is not None:
+            assert splot.axes is not None
             splot.axes.set_ylim(subplot_args.ymin, subplot_args.ymax)
 
         if subplot_args.color is not None:
@@ -802,27 +831,37 @@ class Signals:
         self.legend_handles.extend(handles)
         self.legend_labels.extend(labels)
 
-    def finish_subplot(self, splot, subplot_args):
+    def finish_subplot(self, splot: 'Axes', subplot_args: argparse.Namespace) -> None:
         self.finish_axis(splot, subplot_args)
         splot.legend(self.legend_handles, self.legend_labels)
         self.legend_handles = []
         self.legend_labels = []
 
-    def contains_no_color(self, fmt):
+    def contains_no_color(self, fmt: str) -> bool:
         for c in fmt:
             if c in PYPLOT_BASE_COLORS:
                 return False
         return True
 
-    def plot_error(self, splot, xs, label, color):
+    def plot_error(
+        self,
+        splot: 'Axes',
+        xs: list[Coordinate],
+        label: str,
+        color: str,
+    ) -> None:
         if xs:
             label += f" ({len(xs)})"
-            xs = iter(xs)
-            splot.axvline(next(xs), color=color, linewidth=self.ERROR_LINEWIDTH, label=label)
-            for x in xs:
-                splot.axvline(x, color=color, linewidth=self.ERROR_LINEWIDTH)
+            coords = iter(xs)
+            splot.axvline(next(coords), color=color, linewidth=self.ERROR_LINEWIDTH, label=label)  # type: ignore[arg-type]
+            for x in coords:
+                splot.axvline(x, color=color, linewidth=self.ERROR_LINEWIDTH)  # type: ignore[arg-type]
 
-    def is_replotting_desired(self, current_signal, previously_plotted_signal):
+    def is_replotting_desired(
+        self,
+        current_signal: 'Signal',
+        previously_plotted_signal: 'Signal',
+    ) -> bool:
         if current_signal.reo.pattern == previously_plotted_signal.reo.pattern:
             # if the user bothers to type out the same regex twice
             # it is probably intended to be plotted twice
@@ -832,7 +871,7 @@ class Signals:
         # (a wildcard is an unescaped dot in the pattern)
         return '.' not in current_signal.reo.pattern.replace(self.SEP_SG, '')
 
-    def get_signal_unit(self, signal_name):
+    def get_signal_unit(self, signal_name: str) -> str | None:
         msg, signal = re.split(self.SEP_SG, signal_name)
         return self.dbase.get_message_by_name(msg).get_signal_by_name(signal).unit
 
@@ -866,7 +905,7 @@ class Signal:
 
     # ------- while reading data -------
 
-    def match(self, signal):
+    def match(self, signal: str) -> re.Match[str] | None:
         return self.reo.match(signal)
 
 class Graph:
@@ -884,10 +923,10 @@ class Graph:
 
     __slots__ = ('plotted_signal', 'x', 'y')
 
-    def __init__(self):
-        self.x = []
-        self.y = []
-        self.plotted_signal = None
+    def __init__(self) -> None:
+        self.x: list[Coordinate] = []
+        self.y: list[PlotValue | None] = []
+        self.plotted_signal: Signal | None = None
 
 
 class RawDescriptionArgumentDefaultsHelpFormatter(
@@ -895,7 +934,7 @@ class RawDescriptionArgumentDefaultsHelpFormatter(
     pass
 
 
-def add_subparser(subparsers):
+def add_subparser(subparsers: argparse._SubParsersAction) -> None:
     '''
     Is called from ../__init__.py.
     It adds the options for this subprogram to the argparse parser.
@@ -1019,7 +1058,7 @@ Otherwise they are used as default value for each subplot/axis.
 ''')
     add_subplot_options(subplot_arggroup)
 
-def add_subplot_options(arg_group):
+def add_subplot_options(arg_group: argparse._ActionsContainer) -> argparse._ActionsContainer:
     arg_group.add_argument('--title')
     arg_group.add_argument('--color',
         help='The color to be used for the y-label and the signals (unless a different color is given for the signal). '

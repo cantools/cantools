@@ -141,6 +141,12 @@ def _load_data_types(ecu_doc: ElementTree.Element | None) -> dict[str, DataType]
                                  f"attribute 'f' of COMP in data type {type_name}")
             offset = parse_float(_attribute(comp, 'o'),
                                  f"attribute 'o' of COMP in data type {type_name}")
+            # physical value = raw value * f / div + o
+            what = f"attribute 'div' of COMP in data type {type_name}"
+            divisor = parse_float(comp.attrib.get('div', '1'), what)
+            if divisor == 0:
+                raise ParseError(f"Expected a number other than 0 for {what}.")
+            factor /= divisor
 
         if bit_length == 0:
             raise ParseError("CVALUETYPE element cannot have bit length 0!")

@@ -78,9 +78,9 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
         self.assertEqual(did.identifier, 244)
 
         decoded_did = {
-            'ampl': 1,
-            'period': 40,
-            'value': 3
+            'ampl': 1 / 255,
+            'period': 2 * (20 / 255),
+            'value': 3 * (1 / 255)
         }
         encoded_did = b'\x01\x02\x03'
 
@@ -101,13 +101,13 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
         self.assertEqual(did.identifier, 243)
         self.assertEqual(did.datas[1].name, 'period')
         self.assertEqual(did.datas[1].unit, 'sec')
-        self.assertEqual(did.datas[1].scale, 20)
+        self.assertEqual(did.datas[1].scale, 20 / 255)
         self.assertEqual(did.datas[1].offset, 0)
 
         decoded_did = {
-            'ampl': 1,
-            'period': 40,
-            'value': 3
+            'ampl': 1 / 255,
+            'period': 2 * (20 / 255),
+            'value': 3 * (1 / 255)
         }
         encoded_did = b'\x01\x02\x03'
 
@@ -224,9 +224,9 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
         self.assertEqual(did.identifier, 244)
 
         decoded_did = {
-            'ampl': 1,
-            'period': 40,
-            'value': 3
+            'ampl': 1 / 255,
+            'period': 2 * (20 / 255),
+            'value': 3 * (1 / 255)
         }
         encoded_did = b'\x01\x02\x03'
 
@@ -247,13 +247,13 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
         self.assertEqual(did.identifier, 243)
         self.assertEqual(did.datas[1].name, 'period')
         self.assertEqual(did.datas[1].unit, 'sec')
-        self.assertEqual(did.datas[1].scale, 20)
+        self.assertEqual(did.datas[1].scale, 20 / 255)
         self.assertEqual(did.datas[1].offset, 0)
 
         decoded_did = {
-            'ampl': 1,
-            'period': 40,
-            'value': 3
+            'ampl': 1 / 255,
+            'period': 2 * (20 / 255),
+            'value': 3 * (1 / 255)
         }
         encoded_did = b'\x01\x02\x03'
 
@@ -333,14 +333,14 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
             "  data('Resistance', 23, 16, 'big_endian', 10, 0, 0, 255, 'Ohm', None)\n"
             "\n"
             "did('SawTooth', 0x00f4)\n"
-            "  data('ampl', 7, 8, 'big_endian', 1, 0, 0, 255, 'None', None)\n"
-            "  data('period', 15, 8, 'big_endian', 20, 0, 0, 255, 'sec', None)\n"
-            "  data('value', 23, 8, 'big_endian', 1, 0, 0, 255, 'None', None)\n"
+            "  data('ampl', 7, 8, 'big_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
+            "  data('period', 15, 8, 'big_endian', 0.0784313725490196, 0.0, 0, 255, 'sec', None)\n"
+            "  data('value', 23, 8, 'big_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
             "\n"
             "did('Sine', 0x00f3)\n"
-            "  data('ampl', 7, 8, 'big_endian', 1, 0, 0, 255, 'None', None)\n"
-            "  data('period', 15, 8, 'big_endian', 20, 0, 0, 255, 'sec', None)\n"
-            "  data('value', 23, 8, 'big_endian', 1, 0, 0, 255, 'None', None)\n"
+            "  data('ampl', 7, 8, 'big_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
+            "  data('period', 15, 8, 'big_endian', 0.0784313725490196, 0.0, 0, 255, 'sec', None)\n"
+            "  data('value', 23, 8, 'big_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
             "\n"
             "did('FaultMemory_identified', 0x00f2)\n"
             "  data('Number', 7, 8, 'big_endian', 1, 0, 0, 255, 'None', None)\n"
@@ -426,14 +426,14 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
             "  data('Resistance', 16, 16, 'little_endian', 10, 0, 0, 255, 'Ohm', None)\n"
             "\n"
             "did('SawTooth', 0x00f4)\n"
-            "  data('ampl', 0, 8, 'little_endian', 1, 0, 0, 255, 'None', None)\n"
-            "  data('period', 8, 8, 'little_endian', 20, 0, 0, 255, 'sec', None)\n"
-            "  data('value', 16, 8, 'little_endian', 1, 0, 0, 255, 'None', None)\n"
+            "  data('ampl', 0, 8, 'little_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
+            "  data('period', 8, 8, 'little_endian', 0.0784313725490196, 0.0, 0, 255, 'sec', None)\n"
+            "  data('value', 16, 8, 'little_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
             "\n"
             "did('Sine', 0x00f3)\n"
-            "  data('ampl', 0, 8, 'little_endian', 1, 0, 0, 255, 'None', None)\n"
-            "  data('period', 8, 8, 'little_endian', 20, 0, 0, 255, 'sec', None)\n"
-            "  data('value', 16, 8, 'little_endian', 1, 0, 0, 255, 'None', None)\n"
+            "  data('ampl', 0, 8, 'little_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
+            "  data('period', 8, 8, 'little_endian', 0.0784313725490196, 0.0, 0, 255, 'sec', None)\n"
+            "  data('value', 16, 8, 'little_endian', 0.00392156862745098, 0.0, 0, 255, 'None', None)\n"
             "\n"
             "did('FaultMemory_identified', 0x00f2)\n"
             "  data('Number', 0, 8, 'little_endian', 1, 0, 0, 255, 'None', None)\n"
@@ -502,6 +502,30 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
     def test_datarefs(self):
         db = cantools.database.load_file('tests/files/cdd/example-diddatarefs.cdd', encoding = 'iso-8859-1')
         self.assertEqual(len(db.dids[-1].datas), 2)
+
+    def test_comp_divisor(self):
+        with open('tests/files/cdd/example.cdd', encoding='iso-8859-1') as fin:
+            cdd = fin.read()
+
+        def load_did(comp):
+            db = cantools.database.diagnostics.Database()
+            db.add_cdd_string(cdd.replace("<COMP f='1' div='255' o='0'>", comp))
+            return db.get_did_by_name('SawTooth')
+
+        did = load_did("<COMP f='1' div='255' o='0'>")
+        decoded = did.decode(b'\xff\x33\x00')
+        self.assertAlmostEqual(decoded['ampl'], 1)
+        self.assertAlmostEqual(decoded['period'], 4)
+        self.assertAlmostEqual(decoded['value'], 0)
+        self.assertEqual(did.encode(decoded), b'\xff\x33\x00')
+
+        # the offset is not divided
+        did = load_did("<COMP f='3' div='2' o='-10'>")
+        self.assertEqual(did.decode(b'\x04\x00\x00')['ampl'], -4)
+
+        for divisor in ['0', '', 'abc']:
+            with self.assertRaises(ParseError):
+                load_did(f"<COMP f='1' div='{divisor}' o='0'>")
 
     def test_struct_data_objects(self):
         # without its DIDDATAREF, the data objects of Control_Digital_IO

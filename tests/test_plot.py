@@ -1067,7 +1067,7 @@ Failed to parse line: '(1609395081.246193) vcan0 00000343##1B504CB04AE04BC04_C'
         ]
         expected_subplot_calls = [
             [
-                mock.call.stem(xs, ys, '', label='Foo.Foo [None]'),
+                mock.call.stem(xs, ys, '', label='Foo.Foo'),
                 mock.call.set_xlabel(self.XLABEL_tA % self.parse_start_time(xs[0])),
             ],
         ]
@@ -2331,6 +2331,31 @@ after 6
             mock.call.set_xlabel(self.XLABEL_LINE_NUMBER),
         ])
 
+    def test_signal_without_unit(self):
+        database = cantools.database.Database(messages=[
+            cantools.database.Message(0x123, 'Message', 3, [
+                cantools.database.Signal('Voltage', 0, 8, unit='V'),
+                cantools.database.Signal('Counter', 8, 8, unit=None),
+                cantools.database.Signal('State', 16, 8, unit=''),
+            ]),
+        ])
+        argv = ['cantools', 'plot', 'fixture.dbc']
+        input_data = " can0  123   [3]  01 02 03\n"
+
+        subplots = [SubplotMock()]
+        plt = PyplotMock()
+        plt.subplot.side_effect = subplots
+
+        with mock.patch('cantools.database.load_file', return_value=database), mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.argv', argv), plt:
+            cantools._main()
+
+        self.assertListEqual(subplots[0].mock_calls, [
+            mock.call.plot([1], [2], '', label='Message.Counter'),
+            mock.call.plot([1], [3], '', label='Message.State'),
+            mock.call.plot([1], [1], '', label='Message.Voltage [V]'),
+            mock.call.set_xlabel(self.XLABEL_LINE_NUMBER),
+        ])
+
     def test_do_not_replot(self):
         argv = ['cantools', 'plot', self.DBC_FILE, '*fl:-o', '*:o']
         input_data = """\
@@ -2398,8 +2423,8 @@ after 6
         ]
         expected_subplot_calls = [
             [
-                mock.call.plot(xs, ys, 'b-', label='Foo.Foo [None]'),
-                mock.call.plot(xs, ys, 'rd', label='Foo.Foo [None]'),
+                mock.call.plot(xs, ys, 'b-', label='Foo.Foo'),
+                mock.call.plot(xs, ys, 'rd', label='Foo.Foo'),
                 mock.call.set_xlabel(self.XLABEL_tz),
             ],
         ]

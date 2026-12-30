@@ -406,6 +406,49 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         self.assertEqual(
             dumped_db.dbc.environment_variables['PlainEnvVar'].data_size, None)
 
+    def test_environment_variable_choices(self):
+        long_name = 'EnvVarWithANameOfMoreThan32Characters'
+        db = cantools.database.load_string(
+            'BU_: Node0\n'
+            'BO_ 1 Message0: 8 Node0\n'
+            ' SG_ Switch : 0|8@1+ (1,0) [0|0] "" Node0\n'
+            'EV_ Switch: 0 [0|2] "" 0 1 DUMMY_NODE_VECTOR0 Node0;\n'
+            'EV_ LongEnvVar: 0 [0|1] "" 0 2 DUMMY_NODE_VECTOR0 Node0;\n'
+            'EV_ PlainEnvVar: 0 [0|1] "" 0 3 DUMMY_NODE_VECTOR0 Node0;\n'
+            'BA_DEF_ EV_ "SystemEnvVarLongSymbol" STRING ;\n'
+            'BA_DEF_DEF_ "SystemEnvVarLongSymbol" "";\n'
+            f'BA_ "SystemEnvVarLongSymbol" EV_ LongEnvVar "{long_name}";\n'
+            'VAL_ Switch 2 "The \\"high\\" beam" 0 "Off" -1 "Error" ;\n'
+            'VAL_ LongEnvVar 1 "On" 0 "Off" ;\n'
+            'VAL_ PlainEnvVar ;\n'
+            'VAL_ UnknownEnvVar 0 "Zero" ;\n'
+            'VAL_ 1 Switch 0 "Released" ;\n',
+            'dbc')
+
+        def choices(database):
+            return {
+                name: None if envvar.choices is None else [
+                    (value, str(text)) for value, text in envvar.choices.items()]
+                for name, envvar in database.dbc.environment_variables.items()
+            }
+
+        expected = {
+            'Switch': [(2, 'The "high" beam'), (0, 'Off'), (-1, 'Error')],
+            long_name: [(1, 'On'), (0, 'Off')],
+            'PlainEnvVar': None
+        }
+        self.assertEqual(choices(db), expected)
+        self.assertEqual(db.messages[0].signals[0].choices, {0: 'Released'})
+
+        # The choices survive a dump/load round trip.
+        dumped_db = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(choices(dumped_db), expected)
+        self.assertEqual(dumped_db.messages[0].signals[0].choices, {0: 'Released'})
+
+        # They are sorted like the choices of signals.
+        dumped = db.as_dbc_string(sort_choices=sort_choices_by_value)
+        self.assertIn('VAL_ Switch -1 "Error" 0 "Off" 2 "The \\"high\\" beam" ;', dumped)
+
     def test_dbc_load_bus_float_baudrate(self):
         db = cantools.database.load_string(
             'VERSION "1.0"\n'

@@ -1184,7 +1184,13 @@ def _load_messages(tokens: DbcTokens,
         frame_format: str | None = None
         if message_attributes is not None and 'VFrameFormat' in message_attributes:
             frame_format_choice = message_attributes['VFrameFormat'].value
-            frame_format = ref_definitions.choices[dbc_assert_type(frame_format_choice, int)]
+            index = dbc_assert_type(frame_format_choice, int)
+
+            if not 0 <= index < len(ref_definitions.choices):
+                raise ParseError(f'VFrameFormat {frame_format_choice} of the message '
+                                 f'with frame id {frame_id_dbc} is out of range.')
+
+            frame_format = ref_definitions.choices[index]
         elif ref_definitions.default_value is not None:
             frame_format = str(ref_definitions.default_value)
 

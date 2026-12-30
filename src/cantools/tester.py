@@ -80,6 +80,29 @@ def invert_signal_tree(tree: SignalTreeType) -> dict:
     """
     return _invert_signal_tree(tree)
 
+def _get_multiplexer_ids(
+        tree: SignalTreeType,
+        multiplexer_ids: dict[str, set[int]] | None = None
+) -> dict[str, set[int]]:
+    """Return a mapping of multiplexers to their valid ids, including the
+    ones without any signals.
+
+    """
+
+    if multiplexer_ids is None:
+        multiplexer_ids = {}
+
+    for node in tree:
+        if isinstance(node, Mapping):
+            for name, branches in node.items():
+                multiplexer_ids.setdefault(name, set()).update(branches)
+
+                for branch in branches.values():
+                    _get_multiplexer_ids(branch, multiplexer_ids)
+
+    return multiplexer_ids
+
+
 class Listener(can.Listener):
 
     def __init__(self, database, messages, input_queue, on_message):
@@ -141,7 +164,6 @@ class Message(UserDict):
                  strict: bool = True) -> None:
         super().__init__()
         self.database = database
-        self._mplex_map = invert_signal_tree(database.signal_tree)
         self._can_bus = can_bus
         self._input_queue = input_queue
         self.decode_choices = decode_choices
@@ -294,31 +316,60 @@ class Message(UserDict):
     def _prepare_initial_signal_values(self):
         initial_sig_values = {}
 
-        # Choose a valid set of mux settings
+        # Choose a valid set of mux settings, which select signals
         mplex_settings = {}
-        mplex_ids = {}
-        for m0 in reversed(self._mplex_map.values()):
+        for m0 in reversed(invert_signal_tree(self.database.signal_tree).values()):
             for m1 in m0:
                 mplex_settings.update(m1)
-                for name, mplex_id in m1:
-                    mplex_ids.setdefault(name, set()).add(mplex_id)
+
+        multiplexer_ids = _get_multiplexer_ids(self.database.signal_tree)
 
         for signal in self.database.signals:
             initial = signal.initial if self.scaling else signal.raw_initial
-            if signal.name in mplex_ids and signal.raw_initial not in mplex_ids[signal.name]:
-                # The message cannot be encoded with this multiplexer id.
+            valid_ids = multiplexer_ids.get(signal.name, set())
+            if initial is not None and valid_ids and signal.raw_initial not in valid_ids:
+                LOGGER.warning("Ignoring initial value %s of multiplexer '%s' in message '%s', "
+                               "as it is not a valid multiplexer id",
+                               signal.raw_initial,
+                               signal.name,
+                               self.database.name)
                 initial = None
             if initial is not None:
                 # Use the declared initial value in the encoder's units.
                 initial_sig_values[signal.name] = initial
             elif signal.is_multiplexer:
-                raw = mplex_settings.get(signal.name, 0)
+                raw = self._default_multiplexer_id(
+                    signal, valid_ids, mplex_settings.get(signal.name))
                 initial_sig_values[signal.name] = (
                     signal.conversion.raw_to_scaled(raw, decode_choices=False)
                     if self.scaling else raw)
             else:
                 initial_sig_values[signal.name] = self._default_signal_value(signal)
         return initial_sig_values
+
+    def _default_multiplexer_id(self, signal, valid_ids, preferred_id):
+        """Get the preferred raw multiplexer id if there is one and it is in the
+        range of the signal, otherwise the lowest valid one in this range.
+
+        """
+
+        # Compare like the encoder does.
+        tolerance = abs(signal.conversion.scale) * 1e-6
+
+        def is_in_range(multiplexer_id):
+            value = signal.conversion.raw_to_scaled(multiplexer_id, decode_choices=False)
+            return ((signal.minimum is None or value >= signal.minimum - tolerance)
+                    and (signal.maximum is None or value <= signal.maximum + tolerance))
+
+        candidates = sorted(valid_ids)
+        if preferred_id is not None:
+            candidates.insert(0, preferred_id)
+
+        for candidate in candidates:
+            if is_in_range(candidate):
+                return candidate
+
+        return candidates[0] if candidates else 0
 
     def _default_signal_value(self, signal):
         """Get 0 if the signal can take it, otherwise its lowest value, or its

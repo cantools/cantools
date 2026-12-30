@@ -1,4 +1,5 @@
 import codecs
+import contextlib
 import functools
 import io
 import os
@@ -55,7 +56,54 @@ def with_fake_screen_width(screen_width):
 
 
 def _strip_c_comments(code):
-    return re.sub(r'/\*.*?\*/', '', code, flags=re.DOTALL)
+    """Replace C comments with whitespace, respecting string/char literals."""
+    result = []
+    index = 0
+    length = len(code)
+
+    while index < length:
+        char = code[index]
+
+        if char in ('"', "'"):
+            quote = char
+            result.append(char)
+            index += 1
+
+            while index < length:
+                char = code[index]
+                result.append(char)
+                index += 1
+
+                if char == '\\' and index < length:
+                    result.append(code[index])
+                    index += 1
+                elif char == quote:
+                    break
+        elif code.startswith('/*', index):
+            result.append(' ')
+            index += 2
+
+            while index < length and not code.startswith('*/', index):
+                if code[index] == '\n':
+                    result.append('\n')
+                else:
+                    result.append(' ')
+                index += 1
+
+            if index < length:
+                index += 2
+        elif code.startswith('//', index):
+            result.append(' ')
+            index += 2
+
+            while index < length and code[index] != '\n':
+                result.append(' ')
+                index += 1
+        else:
+            result.append(char)
+            index += 1
+
+    return ''.join(result)
 
 
 def _compact_c(code):
@@ -70,27 +118,93 @@ def _normalize_c_signature(return_type, name, parameters):
     return f'{return_type} {name}({parameters})'
 
 
-def _parse_c_functions(code, terminator):
-    """Map function names to normalized signatures in a C file."""
-    pattern = re.compile(
-        r'^([A-Za-z_][\w \t\*]*?)\s*\b([A-Za-z_]\w*)\s*\(([^)]*)\)\s*'
+def _c_function_pattern(terminator):
+    return re.compile(
+        r'^[ \t]*([A-Za-z_][\w \t\*]*?)\s*\b([A-Za-z_]\w*)\s*\(([^)]*)\)\s*'
         + re.escape(terminator),
         re.MULTILINE)
+
+
+def _parse_c_functions(code, terminator):
+    """Map function names to normalized signatures in a C file."""
     return {
         match.group(2): _normalize_c_signature(match.group(1),
                                                match.group(2),
                                                match.group(3))
-        for match in pattern.finditer(_strip_c_comments(code))
+        for match in _c_function_pattern(terminator).finditer(
+            _strip_c_comments(code))
     }
 
 
-def _parse_c_structs(code):
-    """Map struct names to {member: (type, bit field length or None)}."""
-    structs = {}
+def _find_matching_brace(code, open_index):
+    depth = 0
+    index = open_index
 
-    for match in re.finditer(r'\bstruct\s+([A-Za-z_]\w*)\s*\{(.*?)\};',
-                             _strip_c_comments(code),
+    while index < len(code):
+        char = code[index]
+
+        if char in ('"', "'"):
+            quote = char
+            index += 1
+
+            while index < len(code):
+                char = code[index]
+                index += 1
+
+                if char == '\\' and index < len(code):
+                    index += 1
+                elif char == quote:
+                    break
+            continue
+
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+
+            if depth == 0:
+                return index
+
+        index += 1
+
+    raise AssertionError('Unbalanced braces in C code')
+
+
+def _parse_c_function_bodies(code):
+    """Map defined function names to (signature, compact body)."""
+    stripped = _strip_c_comments(code)
+    functions = {}
+
+    for match in _c_function_pattern('{').finditer(stripped):
+        body_start = match.end()
+        body_end = _find_matching_brace(stripped, body_start - 1)
+        functions[match.group(2)] = (
+            _normalize_c_signature(match.group(1),
+                                   match.group(2),
+                                   match.group(3)),
+            _compact_c(stripped[body_start:body_end]))
+
+    return functions
+
+
+def _find_c_struct_names(code):
+    return set(re.findall(r'\bstruct\s+([A-Za-z_]\w*)\s*\{',
+                          _strip_c_comments(code)))
+
+
+def _parse_c_structs(code, struct_names=None):
+    """Map selected struct names to {member: (type, bit field length)}."""
+    structs = {}
+    stripped = _strip_c_comments(code)
+
+    for match in re.finditer(r'\bstruct\s+([A-Za-z_]\w*)\s*\{(.*?)\}\s*;',
+                             stripped,
                              re.DOTALL):
+        name = match.group(1)
+
+        if struct_names is not None and name not in struct_names:
+            continue
+
         members = {}
 
         for field in match.group(2).split(';'):
@@ -106,15 +220,170 @@ def _parse_c_structs(code):
             if member is None:
                 raise AssertionError(f'Could not parse C struct member: {field!r}')
 
-            if member.group(3) is not None:
-                bit_length = int(member.group(3))
-            else:
-                bit_length = None
+            bit_length = (int(member.group(3))
+                          if member.group(3) is not None
+                          else None)
             members[member.group(2)] = (member.group(1), bit_length)
 
-        structs[match.group(1)] = members
+        structs[name] = members
 
     return structs
+
+
+def _parse_c_defines(code):
+    stripped = re.sub(r'\\\r?\n', ' ', _strip_c_comments(code))
+    defines = {}
+
+    for line in stripped.splitlines():
+        match = re.match(
+            r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(?:[ \t]+(.*?))?[ \t]*$',
+            line)
+
+        if match is None:
+            continue
+
+        name = match.group(1)
+        value = (match.group(2) or '').strip()
+
+        if name in defines:
+            raise AssertionError(f'Duplicate C define: {name}')
+
+        defines[name] = value
+
+    return defines
+
+
+def _c_preprocessor_directives(code):
+    stripped = re.sub(r'\\\r?\n', ' ', _strip_c_comments(code))
+    directives = []
+
+    for line in stripped.splitlines():
+        line = line.strip()
+
+        if not line.startswith('#'):
+            continue
+
+        line = re.sub(r'^#[ \t]*', '#', line)
+        line = re.sub(r'[ \t]+', ' ', line)
+        directives.append(line)
+
+    return directives
+
+
+def _parse_makefile(code):
+    active_lines = []
+
+    for raw_line in code.splitlines():
+        line = raw_line.split('#', 1)[0].rstrip()
+
+        if line.strip():
+            active_lines.append(line)
+
+    logical_lines = []
+    pending = ''
+
+    for line in active_lines:
+        if line.endswith('\\'):
+            pending += line[:-1] + ' '
+        else:
+            logical_lines.append(pending + line)
+            pending = ''
+
+    if pending:
+        logical_lines.append(pending)
+
+    variables = {}
+    recipes = {}
+    current_target = None
+
+    for raw_line in logical_lines:
+        if raw_line[:1].isspace():
+            if current_target is not None:
+                recipes.setdefault(current_target, []).append(raw_line.strip())
+            continue
+
+        line = raw_line.strip()
+
+        if not line:
+            continue
+
+        match = re.match(r'^([A-Za-z_][\w.]*)\s*(\?=|:=|\+=|=)\s*(.*)$',
+                         line)
+
+        if match is not None:
+            variables[match.group(1)] = re.sub(
+                r'\s+', ' ', match.group(3)).strip()
+            continue
+
+        if line.endswith(':'):
+            current_target = line[:-1].strip()
+            recipes.setdefault(current_target, [])
+        else:
+            current_target = None
+
+    return variables, recipes
+
+
+_KNOWN_FUNCTION_SUFFIXES = (
+    '_is_in_phys_range',
+    '_is_in_range',
+    '_encode',
+    '_decode',
+    '_pack',
+    '_unpack',
+    '_init',
+)
+
+_KNOWN_MACRO_SUFFIXES = (
+    '_FRAME_ID',
+    '_LENGTH',
+    '_IS_EXTENDED',
+    '_CYCLE_TIME_MS',
+    '_NAME',
+    '_CHOICE',
+)
+
+
+def _known_function_families(functions):
+    families = {suffix: {} for suffix in _KNOWN_FUNCTION_SUFFIXES}
+
+    for name, signature in functions.items():
+        for suffix in _KNOWN_FUNCTION_SUFFIXES:
+            if name.endswith(suffix):
+                families[suffix][name] = signature
+                break
+
+    return families
+
+
+def _expected_choice_names(signal):
+    if not signal.choices:
+        return {}
+
+    items = {
+        value: camel_to_snake_case(str(name)).upper()
+        for value, name in signal.choices.items()
+    }
+    names = list(items.values())
+    duplicated = {
+        name for name in set(names) if names.count(name) > 1
+    }
+    unique = {
+        value: name
+        for value, name in items.items()
+        if names.count(name) == 1
+    }
+
+    for value, name in items.items():
+        if name in duplicated:
+            name += re.sub(r'[^a-zA-Z0-9]', '_', f'_{value}')
+
+            while name in unique.values():
+                name += '_'
+
+            unique[value] = name
+
+    return unique
 
 
 def _signal_c_types(signal, use_float, exact_integers):
@@ -163,32 +432,41 @@ class CanToolsCommandLineTest(unittest.TestCase):
                                   node_name=None,
                                   use_round=False,
                                   exact_integers=True):
-        """Assert the generated C API, structs and macros against a database.
-
-        Only the generated structure is compared, independent of formatting,
-        ordering or unrelated generated code.
-
-        """
+        """Assert the generated C API, structs, macros and bodies."""
         upper_database_name = database_name.upper()
         expected_functions = {}
+        expected_families = {
+            suffix: {} for suffix in _KNOWN_FUNCTION_SUFFIXES
+        }
         expected_structs = {}
         expected_macros = {}
+        all_message_struct_names = set()
+        source_bodies = _parse_c_function_bodies(source)
 
         def add_function(return_type, name, parameters):
-            expected_functions[name] = _normalize_c_signature(return_type,
-                                                              name,
-                                                              parameters)
+            signature = _normalize_c_signature(return_type, name, parameters)
+            expected_functions[name] = signature
+
+            for suffix in _KNOWN_FUNCTION_SUFFIXES:
+                if name.endswith(suffix):
+                    expected_families[suffix][name] = signature
+                    break
+
+        def function_body(name):
+            self.assertIn(name, source_bodies)
+            return source_bodies[name][1]
 
         for message in database.messages:
             message_name = camel_to_snake_case(message.name)
             upper_message_name = message_name.upper()
+            struct_name = f'{database_name}_{message_name}_t'
+            all_message_struct_names.add(struct_name)
             is_sender = node_name is None or node_name in message.senders
             is_receiver = node_name is None or node_name in message.receivers
 
             if not (is_sender or is_receiver):
                 continue
 
-            struct_name = f'{database_name}_{message_name}_t'
             macro_prefix = f'{upper_database_name}_{upper_message_name}'
             expected_macros[f'{macro_prefix}_FRAME_ID'] = (
                 f'(0x{message.frame_id:02x}u)')
@@ -202,15 +480,30 @@ class CanToolsCommandLineTest(unittest.TestCase):
                     f'({message.cycle_time}u)')
 
             members = {}
+            received_members = set()
+            signal_members = {}
 
             for signal in message.signals:
                 signal_name = camel_to_snake_case(signal.name)
+                signal_members[signal_name] = signal
                 expected_macros[f'{macro_prefix}_{signal_name.upper()}_NAME'] = (
                     f'"{signal.name}"')
+
+                for value, choice_name in _expected_choice_names(signal).items():
+                    choice_value = (f'({value})'
+                                    if signal.is_signed
+                                    else f'({value}u)')
+                    expected_macros[
+                        f'{macro_prefix}_{signal_name.upper()}_'
+                        f'{choice_name}_CHOICE'] = choice_value
 
                 raw_type, physical_type = _signal_c_types(signal,
                                                           use_float,
                                                           exact_integers)
+                exact_integer = (exact_integers
+                                 and not signal.is_float
+                                 and signal.scale == 1
+                                 and signal.offset == 0)
                 bit_length = (signal.length
                               if bit_fields and not signal.is_float
                               else None)
@@ -218,7 +511,11 @@ class CanToolsCommandLineTest(unittest.TestCase):
 
                 receives_signal = (
                     node_name is None
-                    or node_name in (signal.receivers or message.message_receivers))
+                    or node_name in (signal.receivers
+                                     or message.message_receivers))
+
+                if receives_signal:
+                    received_members.add(signal_name)
 
                 if not (is_sender or receives_signal):
                     continue
@@ -227,21 +524,45 @@ class CanToolsCommandLineTest(unittest.TestCase):
 
                 if floating_point_numbers:
                     if is_sender:
+                        encode_name = f'{name}_encode'
                         add_function(raw_type,
-                                     f'{name}_encode',
+                                     encode_name,
                                      f'{physical_type} value')
+                        body = function_body(encode_name)
+                        self.assertRegex(body, r'\breturn\b')
+                        should_round = (use_round
+                                        and not signal.is_float
+                                        and not exact_integer)
+
+                        if should_round:
+                            round_function = ('roundf'
+                                              if physical_type == 'float'
+                                              else 'round')
+                            self.assertRegex(
+                                body,
+                                rf'\b{round_function}\s*\(')
+                        else:
+                            self.assertNotRegex(body, r'\broundf?\s*\(')
 
                     if receives_signal:
+                        decode_name = f'{name}_decode'
                         add_function(physical_type,
-                                     f'{name}_decode',
+                                     decode_name,
                                      f'{raw_type} value')
+                        self.assertRegex(function_body(decode_name),
+                                         r'\breturn\b')
 
+                range_name = f'{name}_is_in_range'
                 add_function('bool',
-                             f'{name}_is_in_range',
+                             range_name,
                              f'{raw_type} value')
+                self.assertRegex(function_body(range_name), r'\breturn\b')
+
+                phys_range_name = f'{name}_is_in_phys_range'
                 add_function('bool',
-                             f'{name}_is_in_phys_range',
+                             phys_range_name,
                              f'{physical_type} value')
+                self.assertRegex(function_body(phys_range_name), r'\breturn\b')
 
             if not members:
                 members = {'dummy': ('uint8_t', None)}
@@ -250,74 +571,150 @@ class CanToolsCommandLineTest(unittest.TestCase):
             message_prefix = f'{database_name}_{message_name}'
 
             if is_sender:
+                pack_name = f'{message_prefix}_pack'
                 add_function('int',
-                             f'{message_prefix}_pack',
+                             pack_name,
                              'uint8_t *dst_p, '
                              f'const struct {struct_name} *src_p, '
                              'size_t size')
+                body = function_body(pack_name)
+
+                if message.length > 0:
+                    self.assertRegex(
+                        body,
+                        rf'\bif\s*\(\s*size\s*<\s*{message.length}u\s*\)')
+                    self.assertRegex(
+                        body,
+                        rf'\bmemset\s*\(\s*&\s*dst_p\s*\[\s*0\s*\]\s*,'
+                        rf'\s*0\s*,\s*{message.length}\s*\)')
+                    self.assertRegex(
+                        body,
+                        rf'\breturn\s*\(\s*{message.length}\s*\)\s*;')
+                else:
+                    self.assertRegex(body, r'\breturn\s*\(\s*0\s*\)\s*;')
+
+                for signal_name in signal_members:
+                    self.assertRegex(
+                        body,
+                        rf'\bsrc_p\s*->\s*{re.escape(signal_name)}\b')
 
             if is_receiver:
+                unpack_name = f'{message_prefix}_unpack'
                 add_function('int',
-                             f'{message_prefix}_unpack',
+                             unpack_name,
                              f'struct {struct_name} *dst_p, '
                              'const uint8_t *src_p, size_t size')
+                body = function_body(unpack_name)
 
+                if message.length > 0:
+                    self.assertRegex(
+                        body,
+                        rf'\bif\s*\(\s*size\s*<\s*{message.length}u\s*\)')
+                self.assertRegex(body, r'\breturn\s*\(\s*0\s*\)\s*;')
+
+                for signal_name in signal_members:
+                    field = rf'\bdst_p\s*->\s*{re.escape(signal_name)}\b'
+
+                    if signal_name in received_members:
+                        self.assertRegex(body, field)
+                    else:
+                        self.assertNotRegex(body, field)
+
+            init_name = f'{message_prefix}_init'
             add_function('int',
-                         f'{message_prefix}_init',
+                         init_name,
                          f'struct {struct_name} *msg_p')
+            body = function_body(init_name)
+            self.assertRegex(
+                body,
+                r'\bif\s*\(\s*msg_p\s*==\s*NULL\s*\)\s*return\s*-1\s*;')
+            self.assertRegex(
+                body,
+                rf'\bmemset\s*\(\s*msg_p\s*,\s*0\s*,\s*sizeof\s*\(\s*'
+                rf'struct\s+{re.escape(struct_name)}\s*\)\s*\)')
+            self.assertRegex(body, r'\breturn\s+0\s*;')
 
-        compact_header = _compact_c(header)
-        compact_source = _compact_c(source)
+            for signal_name, signal in signal_members.items():
+                if signal.raw_initial:
+                    self.assertRegex(
+                        body,
+                        rf'\bmsg_p\s*->\s*{re.escape(signal_name)}\s*=\s*'
+                        rf'{re.escape(str(signal.raw_initial))}\s*;')
+
         include_guard = f'{upper_database_name}_H'
+        header_directives = _c_preprocessor_directives(header)
+        source_directives = _c_preprocessor_directives(source)
 
         for include in ('#include <stdint.h>',
                         '#include <stdbool.h>',
                         '#include <stddef.h>'):
-            self.assertIn(include, compact_header)
+            self.assertIn(include, header_directives)
 
-        self.assertIn(f'#ifndef {include_guard}', compact_header)
-        self.assertIn(f'#define {include_guard}', compact_header)
-        self.assertIn(f'#include "{database_name}.h"', compact_source)
+        self.assertGreaterEqual(len(header_directives), 2)
+        self.assertEqual(header_directives[0], f'#ifndef {include_guard}')
+        self.assertEqual(header_directives[1], f'#define {include_guard}')
+        self.assertEqual(header_directives[-1], '#endif')
+        self.assertEqual(
+            header_directives.count(f'#ifndef {include_guard}'), 1)
+        conditional_stack = []
+
+        for directive in header_directives:
+            if directive.startswith(('#if ', '#ifdef ', '#ifndef ')):
+                conditional_stack.append(directive)
+            elif directive == '#endif':
+                self.assertTrue(conditional_stack,
+                                f'Unmatched #endif in {database_name}.h')
+                conditional_stack.pop()
+
+        self.assertEqual(conditional_stack, [])
+
+        self.assertIn('#include <string.h>', source_directives)
+        self.assertIn(f'#include "{database_name}.h"', source_directives)
+
+        if use_round:
+            self.assertIn('#include <math.h>', source_directives)
+        else:
+            self.assertNotIn('#include <math.h>', source_directives)
+            self.assertNotRegex(_compact_c(source), r'\broundf?\s*\(')
+
+        defines = _parse_c_defines(header)
+        self.assertIn(include_guard, defines)
+        self.assertEqual(defines[include_guard], '')
+        self.assertEqual(defines.get('EINVAL'), '22')
 
         for macro_name, value in expected_macros.items():
-            self.assertIn(f'#define {macro_name} {value}', compact_header)
+            self.assertIn(macro_name, defines)
+            self.assertEqual(defines[macro_name], value)
 
-        expected_frame_ids = {
-            name for name in expected_macros if name.endswith('_FRAME_ID')
+        actual_known_macros = {
+            name for name in defines
+            if name.endswith(_KNOWN_MACRO_SUFFIXES)
         }
-        actual_frame_ids = set(re.findall(
-            r'#define\s+(\w+_FRAME_ID)\b',
-            _strip_c_comments(header)))
-        self.assertEqual(actual_frame_ids, expected_frame_ids)
+        self.assertEqual(actual_known_macros, set(expected_macros))
 
-        actual_structs = _parse_c_structs(header)
+        actual_struct_names = _find_c_struct_names(header)
+        message_struct_names = actual_struct_names & all_message_struct_names
+        self.assertEqual(message_struct_names, set(expected_structs))
+        actual_structs = _parse_c_structs(header, set(expected_structs))
 
         for struct_name, expected_members in expected_structs.items():
             self.assertIn(struct_name, actual_structs)
-            actual_members = actual_structs[struct_name]
-            self.assertEqual(
-                {name: actual_members.get(name) for name in expected_members},
-                expected_members)
+            self.assertEqual(actual_structs[struct_name], expected_members)
 
         header_functions = _parse_c_functions(header, ';')
-        self.assertEqual(
-            {name: header_functions.get(name) for name in expected_functions},
-            expected_functions)
-
-        source_functions = _parse_c_functions(source, '{')
+        header_families = _known_function_families(header_functions)
         public_source_functions = {
             name: signature
-            for name, signature in source_functions.items()
+            for name, (signature, _body) in source_bodies.items()
             if not signature.startswith('static ')
         }
-        self.assertEqual(
-            {name: public_source_functions.get(name)
-             for name in expected_functions},
-            expected_functions)
+        source_families = _known_function_families(public_source_functions)
 
-        if use_round:
-            self.assertIn('#include <math.h>', compact_source)
-            self.assertIn('round(', compact_source)
+        for suffix in _KNOWN_FUNCTION_SUFFIXES:
+            self.assertEqual(header_families[suffix],
+                             expected_families[suffix])
+            self.assertEqual(source_families[suffix],
+                             expected_families[suffix])
 
     def assert_c_source_matches_database(self,
                                          database_path,
@@ -334,6 +731,126 @@ class CanToolsCommandLineTest(unittest.TestCase):
                                        source,
                                        basename,
                                        **options)
+
+    def test_c_source_parser_helpers(self):
+        code = """\
+/*
+ * comment with // and "quote"
+ */
+struct demo_t {
+    uint8_t field1;
+    uint16_t field2 : 3;
+} ;
+struct ignored_t {
+    not a valid member declaration
+};
+
+static int helper(
+    int value)
+{
+    const char *text = "/* not a comment */ // also not";
+    if (value) {
+        return value;
+    }
+    return 0;
+}
+
+int indented_proto (
+    const uint8_t * value,
+    size_t size
+) ;
+
+int indented_proto(
+    const uint8_t *value,
+    size_t size)
+{
+    // round( in a line comment
+    return 1;
+}
+"""
+        stripped = _strip_c_comments(code)
+        self.assertIn('"/* not a comment */ // also not"', stripped)
+        self.assertIn('indented_proto', stripped)
+        self.assertNotIn('round(', stripped)
+        self.assertEqual(_compact_c('int a/* comment */b;'), 'int a b;')
+        self.assertEqual(_compact_c('int a; // trailing comment'),
+                         'int a;')
+        self.assertEqual(_compact_c('#define S "a // b /* c */"'),
+                         '#define S "a // b /* c */"')
+        self.assertEqual(
+            _parse_c_functions(code, ';'),
+            {
+                'indented_proto': (
+                    'int indented_proto(const uint8_t*value, size_t size)')
+            })
+        bodies = _parse_c_function_bodies(code)
+        self.assertIn('helper', bodies)
+        self.assertIn('indented_proto', bodies)
+        self.assertEqual(
+            bodies['indented_proto'][0],
+            'int indented_proto(const uint8_t*value, size_t size)')
+        self.assertNotIn('round(', bodies['indented_proto'][1])
+        self.assertEqual(
+            _parse_c_structs(code, {'demo_t'}),
+            {
+                'demo_t': {
+                    'field1': ('uint8_t', None),
+                    'field2': ('uint16_t', 3),
+                }
+            })
+        self.assertEqual(_find_c_struct_names(code), {'demo_t', 'ignored_t'})
+        define_code = """\
+#define EMPTY
+#define GUARD_H
+#define FOO (1u) /* comment */
+#define TEXT "a // b /* c */"
+#define NEXT \\
+    (2u)
+"""
+        self.assertEqual(
+            _parse_c_defines(define_code),
+            {
+                'EMPTY': '',
+                'GUARD_H': '',
+                'FOO': '(1u)',
+                'TEXT': '"a // b /* c */"',
+                'NEXT': '(2u)',
+            })
+        directives = _c_preprocessor_directives("""\
+/* header */
+#ifndef GUARD_H
+#define GUARD_H
+#    define EINVAL 22
+#ifdef __cplusplus
+#endif
+#endif
+""")
+        self.assertEqual(
+            directives,
+            [
+                '#ifndef GUARD_H',
+                '#define GUARD_H',
+                '#define EINVAL 22',
+                '#ifdef __cplusplus',
+                '#endif',
+                '#endif',
+            ])
+        makefile = """\
+# C_SOURCES = commented.c
+CC = clang
+C_SOURCES = \\
+\tone.c \\
+\ttwo.c # trailing comment
+CFLAGS = -g -fsanitize=address,fuzzer
+all:
+\t$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)
+"""
+        variables, recipes = _parse_makefile(makefile)
+        self.assertEqual(variables['CC'], 'clang')
+        self.assertEqual(variables['C_SOURCES'], 'one.c two.c')
+        self.assertEqual(variables['CFLAGS'], '-g -fsanitize=address,fuzzer')
+        self.assertEqual(recipes['all'],
+                         ['$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)'])
 
     def test_decode(self):
         argv = ['cantools', 'decode', 'tests/files/dbc/socialledge.dbc']
@@ -1917,36 +2434,99 @@ BATTERY_VT(
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 
-                if database == 'motohawk':
-                    header_functions = _parse_c_functions(
-                        (tmpdir / database_h).read_text(encoding='utf-8'),
-                        ';')
+                if database in ('motohawk', 'motohawk_use_round'):
+                    header_text = (tmpdir / database_h).read_text(
+                        encoding='utf-8')
+                    source_text = (tmpdir / database_c).read_text(
+                        encoding='utf-8')
+                    defines = _parse_c_defines(header_text)
+                    upper_basename = basename.upper()
+                    self.assertEqual(
+                        {
+                            name: value
+                            for name, value in defines.items()
+                            if name.endswith('_CHOICE')
+                        },
+                        {
+                            f'{upper_basename}_EXAMPLE_MESSAGE_ENABLE_'
+                            'DISABLED_CHOICE': '(0u)',
+                            f'{upper_basename}_EXAMPLE_MESSAGE_ENABLE_'
+                            'ENABLED_CHOICE': '(1u)',
+                        })
+                    header_functions = _parse_c_functions(header_text, ';')
                     self.assertIn(
                         _normalize_c_signature(
                             'uint8_t',
-                            'motohawk_example_message_enable_encode',
+                            f'{basename}_example_message_enable_encode',
                             'uint8_t value'),
                         header_functions.values())
-                    source_functions = _parse_c_functions(
-                        (tmpdir / database_c).read_text(encoding='utf-8'),
-                        '{')
-                    self.assertIn(
+                    source_bodies = _parse_c_function_bodies(source_text)
+                    self.assertEqual(
+                        source_bodies[
+                            f'{basename}_example_message_pack'][0],
                         _normalize_c_signature(
                             'int',
-                            'motohawk_example_message_pack',
+                            f'{basename}_example_message_pack',
                             'uint8_t *dst_p, '
-                            'const struct motohawk_example_message_t *src_p, '
-                            'size_t size'),
-                        source_functions.values())
+                            f'const struct {basename}_example_message_t '
+                            '*src_p, size_t size'))
+                    average_body = source_bodies[
+                        f'{basename}_example_message_average_radius_encode'
+                    ][1]
+                    temperature_body = source_bodies[
+                        f'{basename}_example_message_temperature_encode'][1]
+
+                    self.assertRegex(
+                        source_bodies['cantools_unsigned_from_double'][1],
+                        r'\breturn\s*\(\s*uint64_t\s*\)\s*value\s*;')
+                    self.assertRegex(
+                        source_bodies['cantools_signed_from_double'][1],
+                        r'\breturn\s*\(\s*int64_t\s*\)\s*value\s*;')
+
+                    if use_round:
+                        self.assertRegex(
+                            average_body,
+                            r'cantools_unsigned_from_double\s*\(\s*'
+                            r'round\s*\(\s*value\s*/\s*0\.1\s*\)\s*,\s*'
+                            r'63ull\s*\)')
+                        self.assertRegex(
+                            temperature_body,
+                            r'cantools_signed_from_double\s*\(\s*'
+                            r'round\s*\(\s*\(\s*value\s*-\s*250\.0\s*\)\s*'
+                            r'/\s*0\.01\s*\)\s*,\s*-2048ll\s*,\s*2047ll\s*\)')
+                    else:
+                        self.assertRegex(
+                            average_body,
+                            r'cantools_unsigned_from_double\s*\(\s*'
+                            r'value\s*/\s*0\.1\s*,\s*63ull\s*\)')
+                        self.assertRegex(
+                            temperature_body,
+                            r'cantools_signed_from_double\s*\(\s*'
+                            r'\(\s*value\s*-\s*250\.0\s*\)\s*/\s*0\.01\s*,'
+                            r'\s*-2048ll\s*,\s*2047ll\s*\)')
+                        self.assertNotRegex(
+                            average_body, r'\broundf?\s*\(')
+                        self.assertNotRegex(
+                            temperature_body, r'\broundf?\s*\(')
                 elif database == 'choices':
-                    header = _compact_c((tmpdir / database_h).read_text(
-                        encoding='utf-8'))
-                    self.assertIn(
-                        '#define CHOICES_FOO_FOO_A_NEGATIVE_VALUE_CHOICE (-5)',
-                        header)
-                    self.assertIn(
-                        '#define CHOICES_FOO_FOO_WITH_SPACE_CHOICE (0)',
-                        header)
+                    defines = _parse_c_defines(
+                        (tmpdir / database_h).read_text(encoding='utf-8'))
+                    self.assertEqual(
+                        {
+                            name: value
+                            for name, value in defines.items()
+                            if name.endswith('_CHOICE')
+                        },
+                        {
+                            'CHOICES_FOO_FOO_A_NEGATIVE_VALUE_CHOICE': '(-5)',
+                            'CHOICES_FOO_FOO_WITH_SPACE_CHOICE': '(0)',
+                            'CHOICES_FOO_FOO________CHOICE': '(1)',
+                            'CHOICES_FOO_FOO_UNUSED_2__CHOICE': '(2)',
+                            'CHOICES_FOO_FOO_UNUSED_3_CHOICE': '(3)',
+                            'CHOICES_FOO_FOO_UNUSED_2_CHOICE': '(4)',
+                            'CHOICES_FOO_FOO_RESERVED_5_CHOICE': '(5)',
+                            'CHOICES_FOO_FOO_RESERVED_6_CHOICE': '(6)',
+                        })
 
     def test_generate_c_source_exact_integers(self):
         # Include both sides of the former 24- and 53-bit cutoffs.
@@ -2148,15 +2728,6 @@ BATTERY_VT(
                     database,
                     floating_point_numbers=False)
 
-                header = _compact_c((tmpdir / f'{database}.h').read_text(
-                    encoding='utf-8'))
-                source = _compact_c((tmpdir / f'{database}.c').read_text(
-                    encoding='utf-8'))
-                self.assertNotIn('_encode(', header)
-                self.assertNotIn('_decode(', header)
-                self.assertNotIn('_encode(', source)
-                self.assertNotIn('_decode(', source)
-
     def test_generate_c_source_sender_node_no_signal_encode_decode(self):
         databases = [
             'motohawk',
@@ -2220,28 +2791,23 @@ BATTERY_VT(
 
     def test_generate_c_source_working_directory(self):
         database = 'motohawk'
-        database_path = f'tests/files/dbc/{database}.dbc'
+        database_path = Path(f'tests/files/dbc/{database}.dbc').resolve()
         argv = [
             'cantools',
             'generate_c_source',
-            database_path
+            str(database_path)
         ]
-        database_h = Path(database + '.h')
-        database_c = Path(database + '.c')
 
-        try:
-            with patch('sys.argv', argv):
-                cantools._main()
+        with tempfile.TemporaryDirectory() as _tmpdir:
+            tmpdir = Path(_tmpdir)
 
-            self.assert_c_source_matches_database(database_path,
-                                                  Path('.'),
-                                                  database)
-        finally:
-            if os.path.exists(database_h):
-                os.remove(database_h)
+            with contextlib.chdir(tmpdir):
+                with patch('sys.argv', argv):
+                    cantools._main()
 
-            if os.path.exists(database_c):
-                os.remove(database_c)
+                self.assert_c_source_matches_database(database_path,
+                                                      Path('.'),
+                                                      database)
 
     def test_generate_c_source_bit_fields(self):
         databases = [
@@ -2331,23 +2897,122 @@ BATTERY_VT(
 
             fuzzer_source = (tmpdir / fuzzer_c).read_text(encoding='utf-8')
             fuzzer_makefile = (tmpdir / fuzzer_mk).read_text(encoding='utf-8')
-            compact_fuzzer = _compact_c(fuzzer_source)
-            fuzzer_functions = _parse_c_functions(fuzzer_source, '{')
+            fuzzer_functions = _parse_c_function_bodies(fuzzer_source)
             database = cantools.database.load_file(database_path)
 
             self.assertIn('LLVMFuzzerTestOneInput', fuzzer_functions)
+            entry_signature, entry_body = fuzzer_functions[
+                'LLVMFuzzerTestOneInput']
+            self.assertEqual(
+                entry_signature,
+                _normalize_c_signature(
+                    'int',
+                    'LLVMFuzzerTestOneInput',
+                    'const uint8_t *data_p, size_t size'))
+            self.assertRegex(entry_body,
+                             r'\breturn\s*\(\s*0\s*\)\s*;')
 
             for message in database.messages:
-                test_name = (
-                    'test_multiplex_2_'
-                    f'{camel_to_snake_case(message.name)}')
+                message_name = camel_to_snake_case(message.name)
+                test_name = f'test_multiplex_2_{message_name}'
+                prefix = f'multiplex_2_{message_name}'
                 self.assertIn(test_name, fuzzer_functions)
-                self.assertIn(f'{test_name}(data_p, size);', compact_fuzzer)
+                test_signature, body = fuzzer_functions[test_name]
+                self.assertEqual(
+                    test_signature,
+                    _normalize_c_signature(
+                        'static void',
+                        test_name,
+                        'const uint8_t *packed_p, size_t size'))
+                self.assertRegex(
+                    entry_body,
+                    rf'\b{test_name}\s*\(\s*data_p\s*,\s*size\s*\)\s*;')
+                self.assertRegex(
+                    body,
+                    rf'\bstruct\s+{prefix}_t\s+unpacked\s*;')
+                self.assertRegex(
+                    body,
+                    rf'\bstruct\s+{prefix}_t\s+unpacked2\s*;')
+                self.assertRegex(
+                    body,
+                    rf'\b{prefix}_unpack\s*\(\s*&unpacked\s*,\s*'
+                    r'packed_p\s*,\s*size\s*\)')
+                self.assertRegex(
+                    body,
+                    rf'\b{prefix}_pack\s*\(\s*&packed\s*\[\s*0\s*\]\s*,\s*'
+                    r'&unpacked\s*,\s*sizeof\s*\(\s*packed\s*\)\s*\)')
+                self.assertRegex(
+                    body,
+                    rf'\b{prefix}_unpack\s*\(\s*&unpacked2\s*,\s*'
+                    r'&packed\s*\[\s*0\s*\]\s*,\s*res\s*\)')
+                self.assertRegex(
+                    body,
+                    rf'\b{prefix}_pack\s*\(\s*&packed2\s*\[\s*0\s*\]\s*,\s*'
+                    r'&unpacked\s*,\s*sizeof\s*\(\s*packed2\s*\)\s*\)')
+                self.assertRegex(
+                    body,
+                    r'\bassert_first_pack\s*\(\s*res\s*\)')
+                self.assertRegex(
+                    body,
+                    r'\bassert_second_unpack\s*\(\s*res2\s*\)')
+                self.assertRegex(
+                    body,
+                    r'\bassert_second_unpack_data\s*\(\s*&unpacked\s*,\s*'
+                    r'&unpacked2\s*,\s*sizeof\s*\(\s*unpacked\s*\)\s*\)')
+                self.assertRegex(
+                    body,
+                    r'\bassert_second_pack\s*\(\s*res\s*,\s*res2\s*\)')
+                self.assertRegex(
+                    body,
+                    r'\bassert_second_pack_data\s*\(\s*&packed\s*\[\s*0\s*\]'
+                    r'\s*,\s*&packed2\s*\[\s*0\s*\]\s*,\s*res\s*\)')
 
-            self.assertRegex(fuzzer_makefile,
-                             r'\bmultiplex_2\.c\b')
-            self.assertRegex(fuzzer_makefile,
-                             r'\bmultiplex_2_fuzzer\.c\b')
+            makefile_variables, makefile_recipes = _parse_makefile(
+                fuzzer_makefile)
+            self.assertEqual(makefile_variables.get('CC'), 'clang')
+            self.assertEqual(
+                makefile_variables.get('C_SOURCES'),
+                'multiplex_2.c multiplex_2_fuzzer.c')
+            cflags = makefile_variables.get('CFLAGS', '').split()
+            self.assertIn('-g', cflags)
+            self.assertIn('-fsanitize=address,fuzzer', cflags)
+            self.assertIn('-fsanitize=signed-integer-overflow', cflags)
+            self.assertIn('-fno-sanitize-recover=all', cflags)
+            self.assertIn(
+                '$(CC) $(CFLAGS) $(C_SOURCES) -o $(EXE)',
+                makefile_recipes.get('all', []))
+            self.assertEqual(
+                set(fuzzer_functions),
+                {
+                    'assert_first_pack',
+                    'assert_second_unpack',
+                    'assert_second_unpack_data',
+                    'assert_second_pack',
+                    'assert_second_pack_data',
+                    'LLVMFuzzerTestOneInput',
+                    *(
+                        f'test_multiplex_2_'
+                        f'{camel_to_snake_case(message.name)}'
+                        for message in database.messages
+                    ),
+                })
+            self.assertRegex(
+                fuzzer_functions['assert_first_pack'][1],
+                r'\bif\s*\(\s*res\s*<\s*0\s*\).*__builtin_trap')
+            self.assertRegex(
+                fuzzer_functions['assert_second_unpack'][1],
+                r'\bif\s*\(\s*res\s*<\s*0\s*\).*__builtin_trap')
+            self.assertRegex(
+                fuzzer_functions['assert_second_unpack_data'][1],
+                r'\bif\s*\(\s*memcmp\s*\(\s*unpacked_p\s*,\s*unpacked2_p'
+                r'\s*,\s*size\s*\)\s*!=\s*0\s*\).*__builtin_trap')
+            self.assertRegex(
+                fuzzer_functions['assert_second_pack'][1],
+                r'\bif\s*\(\s*res\s*!=\s*res2\s*\).*__builtin_trap')
+            self.assertRegex(
+                fuzzer_functions['assert_second_pack_data'][1],
+                r'\bif\s*\(\s*memcmp\s*\(\s*packed_p\s*,\s*packed2_p'
+                r'\s*,\s*size\s*\)\s*!=\s*0\s*\).*__builtin_trap')
 
     def test_generate_c_source_sym(self):
         databases = [

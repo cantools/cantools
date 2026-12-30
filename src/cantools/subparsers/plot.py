@@ -67,6 +67,12 @@ from .. import database, errors
 from ..database.namedsignalvalue import NamedSignalValue
 from ..logreader import CAN_ERR_FLAG, _parse_candump_date
 
+# X-axis coordinates: naive datetime for absolute timestamps, float seconds for
+# relative timestamps, or integer line numbers (compatible with float) for
+# --line-numbers.
+Coordinate = datetime.datetime | float
+PlotValue = float | str
+
 PYPLOT_BASE_COLORS = "bgrcmykwC"
 
 
@@ -542,18 +548,25 @@ class Signals:
 
     # ------- initialization -------
 
-    def __init__(self, signals, case_sensitive, break_time, global_subplot_args, auto_color_ylabels, dbase):
+    def __init__(
+        self,
+        signals: list[str],
+        case_sensitive: bool,
+        break_time: float,
+        global_subplot_args: argparse.Namespace,
+        auto_color_ylabels: bool,
+        dbase: database.can.Database,
+    ) -> None:
         self.dbase = dbase
         self.args = signals
         self.global_subplot_args = global_subplot_args
-        self.signals = []
-        self.values = {}
+        self.signals: list[Signal] = []
+        self.values: dict[str, Graph] = {}
         self.re_flags = 0 if case_sensitive else re.IGNORECASE
         self.break_time = break_time
-        self.break_time_uninit = True
         self.subplot = self.FIRST_SUBPLOT
         self.subplot_axis = self.FIRST_AXIS
-        self.subplot_args = {}
+        self.subplot_args: dict[tuple[int, int], argparse.Namespace] = {}
         self.subplot_argparser = argparse.ArgumentParser()
         self.subplot_argparser.add_argument('signals', nargs='*')
         add_subplot_options(self.subplot_argparser)
@@ -561,12 +574,12 @@ class Signals:
         i0 = 0
         while True:
             try:
-                i1 = signals.index(self.SEP_SUBPLOT, i0)
+                i1: int | None = signals.index(self.SEP_SUBPLOT, i0)
             except ValueError:
                 i1 = None
 
             try:
-                i12 = signals.index(self.SEP_AXES, i0)
+                i12: int | None = signals.index(self.SEP_AXES, i0)
             except ValueError:
                 i12 = None
             if i1 is None or (i12 is not None and i12 < i1):
@@ -598,15 +611,21 @@ class Signals:
 
         self.compile_reo()
 
-    def init_break_time(self, datatype):
-        if self.break_time <= 0:
-            self.break_time = None
-        elif datatype == datetime.datetime:
-            self.half_break_time = datetime.timedelta(seconds=self.break_time/2)
-            self.break_time = datetime.timedelta(seconds=self.break_time)
+    def gap_marker(self, previous: Coordinate, current: Coordinate) -> Coordinate | None:
+        """Return a coordinate for inserting a ``None`` line break when the gap
+        between ``previous`` and ``current`` exceeds ``break_time``.
+        """
+        if isinstance(previous, datetime.datetime):
+            assert isinstance(current, datetime.datetime)
+            if (current - previous).total_seconds() > self.break_time:
+                return previous + datetime.timedelta(seconds=self.break_time / 2)
         else:
-            self.half_break_time = self.break_time / 2
-        self.break_time_uninit = False
+            assert not isinstance(current, datetime.datetime)
+            # Relative seconds come from timedeltas. Discard floating-point
+            # subtraction noise at the exact gap threshold.
+            if round(current - previous, 6) > self.break_time:
+                return previous + self.break_time / 2
+        return None
 
     def add_signal(self, signal):
         if self.SEP_FMT in signal:
@@ -640,21 +659,18 @@ class Signals:
 
     # ------- while reading data -------
 
-    def add_value(self, signal, x, y):
+    def add_value(self, signal: str, x: Coordinate, y: PlotValue) -> None:
         if not self.is_displayed_signal(signal):
             return
 
-        if signal not in self.values:
+        graph = self.values.get(signal)
+        if graph is None:
             graph = Graph()
             self.values[signal] = graph
-        else:
-            graph = self.values[signal]
-            last_x = graph.x[-1]
-            if self.break_time_uninit:
-                self.init_break_time(type(x))
-            if self.break_time and last_x + self.break_time < x:
-                x_break = last_x + self.half_break_time
-                graph.x.append(x_break)
+        elif self.break_time > 0:
+            marker = self.gap_marker(graph.x[-1], x)
+            if marker is not None:
+                graph.x.append(marker)
                 graph.y.append(None)
         graph.x.append(x)
         graph.y.append(y)

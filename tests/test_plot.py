@@ -6,6 +6,7 @@ import os
 import re
 import unittest
 from io import StringIO
+from typing import Any
 from unittest import mock
 
 import cantools
@@ -132,6 +133,36 @@ class CanToolsPlotTest(unittest.TestCase):
 
 
     # ------- test different timestamp formats -------
+
+    def assert_fl_points(
+        self,
+        data: str,
+        xs: list[Any],
+        ys: list[float | None],
+        *options: str,
+    ) -> list[Any]:
+        argv = ['cantools', 'plot', *options, self.DBC_FILE, '*FL']
+        with (
+            mock.patch('sys.stdin', StringIO(data)),
+            mock.patch('sys.stdout', StringIO()) as stdout,
+            mock.patch('sys.argv', argv),
+            PyplotMock() as plt,
+        ):
+            cantools._main()
+        self.assertEqual(stdout.getvalue(), '')
+        self.assertIn(mock.call.subplot().plot(xs, ys, '', label='BREMSE_33.whlspeed_FL [m/s]'),
+                      plt.mock_calls)
+        return list(plt.mock_calls)
+
+    def test_relative_time_bounds_and_gaps(self) -> None:
+        data = """\
+(001.000001) vcan0 00000343#B504CB04AE04BC04
+(001.000003) vcan0 00000343#650457045E047404
+(001.000008) vcan0 00000343#B504CB04AE04BC04
+"""
+        self.assert_fl_points(data, [1.000001, 1.000003, 1.000004, 1.000008],
+                              [18.828125, 17.578125, None, 18.828125],
+                              '--start', '1.000001', '--stop', '1.000008', '--break-time', '0.000002')
 
     def test_plot_tA(self):
         argv = ['cantools', 'plot', self.DBC_FILE]

@@ -251,6 +251,25 @@ IO_DEBUG(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_decode_remote_frames(self):
+        """Remote frames are printed like in the input, as they have no data to decode."""
+        lines = [
+            '  vcan0  1F0   [8]  remote request\n',
+            ' (015.052211)  vcan0  1F0   [0]  remote request\n',
+            '(1579857014.345944) vcan0 1F0#R8\n',
+        ]
+
+        for line in lines:
+            for options in [[], ['--single-line'], ['--no-strict']]:
+                with self.subTest(line=line, options=options):
+                    argv = ['cantools', 'decode', *options, 'tests/files/dbc/motohawk.dbc']
+                    stdout = StringIO()
+
+                    with patch('sys.stdin', StringIO(line)), patch('sys.stdout', stdout), patch('sys.argv', argv):
+                        cantools._main()
+
+                    self.assertEqual(stdout.getvalue(), line)
+
     def test_decode_bus_databases_same_frame_id(self):
         def make_database(name):
             return cantools.database.Database(messages=[

@@ -77,7 +77,8 @@ def _do_decode(args: argparse.Namespace) -> None:
     allow_excess = args.no_strict
     parser = logreader.Parser(sys.stdin)
     for line, frame in parser.iterlines(keep_unknowns=True):
-        if frame is not None:
+        # Remote frames carry no signal values to decode.
+        if frame is not None and not frame.is_remote_frame:
             dbase = bus_databases.get(frame.channel, default_dbase)
 
             if dbase is not None:

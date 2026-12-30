@@ -424,6 +424,9 @@ class Tester:
     `can_bus` a CAN bus object, normally created using the python-can
     package.
 
+    Container messages are not supported. They are left out of
+    :attr:`messages` and ignored when they are received.
+
     The `on_message` callback is called for every successfully decoded
     received message. It is called with one argument, an
     :class:`~cantools.tester.DecodedMessage` instance.
@@ -477,7 +480,8 @@ class Tester:
             raise Error(f"expected bus name in {bus_names}, but got '{bus_name}'")
 
         for message in database.messages:
-            if message.bus_name == bus_name:
+            # A container message carries other messages instead of signals.
+            if message.bus_name == bus_name and not message.is_container:
                 self._messages[message.name] = Message(message,
                                                        can_bus,
                                                        self._input_list,

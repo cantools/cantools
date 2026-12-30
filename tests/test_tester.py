@@ -517,6 +517,37 @@ class UndecodableFrameTest(unittest.TestCase):
                          {'Signal1': 0, 'Signal2': 1})
 
 
+class ContainerMessageTest(unittest.TestCase):
+
+    def test_container_message_is_left_out(self):
+        """The other messages of a database with a container message can be
+        sent and received.
+
+        """
+
+        contained = Message(frame_id=0, name='Contained', length=1, header_id=1,
+                            signals=[Signal('Signal1', 0, 8)])
+        database = Database([
+            Message(frame_id=1, name='Container', length=64, is_fd=True, cycle_time=10,
+                    signals=[], contained_messages=[contained]),
+            Message(frame_id=2, name='Plain', length=1, signals=[Signal('Signal2', 0, 8)])
+        ])
+        can_bus = CanBus()
+        tester = cantools.tester.Tester(None, database, can_bus)
+        tester.start()
+
+        self.assertEqual(list(tester.messages), ['Plain'])
+        tester.send('Plain', {'Signal2': 5})
+        self.assertEqual(can_bus.wait_for_send().data, b'\x05')
+
+        can_bus.input_message(can.Message(arbitration_id=1, is_extended_id=False, is_fd=True,
+                                          data=b'\x00\x00\x01\x01\x07'))
+        can_bus.input_message(can.Message(arbitration_id=2, is_extended_id=False,
+                                          data=b'\x06'))
+        self.assertEqual(tester.expect('Plain', timeout=2), {'Signal2': 6})
+        tester.stop()
+
+
 class SharedFrameIdTest(unittest.TestCase):
 
     def test_mixed_addressing(self):

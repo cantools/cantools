@@ -721,5 +721,39 @@ BO_ 100 Msg: 8 Node
             self.assertEqual(decoded[signal], 9, name)
 
 
+    @parameterized.expand([
+        (f'{initial}_{scaling}', initial, scaling)
+        for initial in (0, 1, 2, 7)
+        for scaling in (False, True)
+    ])
+    def test_initial_value_of_multiplexer(self, name, initial, scaling):
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ (2,10) [0|1000] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+
+BA_DEF_ SG_ "GenSigStartValue" INT 0 255;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_ "GenSigStartValue" SG_ 100 Mux {initial};
+'''
+        database = cantools.database.load_string(dbc, database_format='dbc')
+        self.assertEqual(database.messages[0].get_signal_by_name('Mux').raw_initial, initial)
+        message = cantools.tester.Message(
+            database.messages[0], CanBus(), [], Queue(), False, scaling, False)
+
+        # there are no signals for the multiplexer ids 0 and 7
+        self.assertEqual(message._can_message.data[0], initial if initial in (1, 2) else 1, name)
+
+    def test_nested_multiplexers(self):
+        # the initial value of the multiplexer S11 is 2, but only 3 and 5 are used
+        database = cantools.database.load_file('tests/files/dbc/multiplex_2.dbc')
+        tester = cantools.tester.Tester('', database, CanBus(), 'foo')
+        self.assertEqual(tester.messages['ExtendedTypes']['S11'], 3)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -296,12 +296,18 @@ class Message(UserDict):
 
         # Choose a valid set of mux settings
         mplex_settings = {}
+        mplex_ids = {}
         for m0 in reversed(self._mplex_map.values()):
             for m1 in m0:
                 mplex_settings.update(m1)
+                for name, mplex_id in m1:
+                    mplex_ids.setdefault(name, set()).add(mplex_id)
 
         for signal in self.database.signals:
             initial = signal.initial if self.scaling else signal.raw_initial
+            if signal.name in mplex_ids and signal.raw_initial not in mplex_ids[signal.name]:
+                # The message cannot be encoded with this multiplexer id.
+                initial = None
             if initial is not None:
                 # Use the declared initial value in the encoder's units.
                 initial_sig_values[signal.name] = initial

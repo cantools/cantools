@@ -63,6 +63,21 @@ def test_pcan_status_records() -> None:
     assert parser.parse_line('5) 1346.834 1 Warng FFFFFFFF - 4 00 00 00 04 BUSLIGHT') is None
 
 
+@pytest.mark.parametrize('row', [
+    '1) {time} 0343 1 AA',
+    '1 {time}.000 DT 1 0343 Rx - 1 AA',
+])
+def test_pcan_timestamp_overflow(row: str) -> None:
+    invalid = row.format(time='9' * 24)
+    valid = row.format(time='1000')
+    parser = cantools.logreader.Parser()
+    for bad in (invalid, row.format(time='9' * 500)):
+        assert parser.parse_line(bad) is None
+        assert parser.pattern is None
+    frames = list(cantools.logreader.Parser(io.StringIO(f'{invalid}\n{valid}\n{invalid}\n{valid}')))
+    assert [frame.timestamp for frame in frames] == [datetime.timedelta(seconds=1)] * 2
+
+
 @freeze_time(tz_offset=0)
 class TestLogreaderFormats(unittest.TestCase):
     def test_invalid_candump_timestamps(self):

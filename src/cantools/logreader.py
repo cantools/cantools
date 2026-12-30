@@ -317,12 +317,14 @@ class PCANTracePatternV10(BasePattern):
             # For CAN FD, the count can be a length code, not a byte count.
             # Either way, fewer bytes than the declared value is too short.
             return None
-        millis = float(match_object.group('timestamp'))
-        # timestamp = datetime.datetime.strptime(match_object.group('timestamp'), "%Y-%m-%d %H:%M:%S.%f")
-        timestamp = datetime.timedelta(milliseconds=millis)
-        timestamp_format = TimestampFormat.RELATIVE
-
-        return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame, data=data, is_remote_frame=is_remote_frame, timestamp=timestamp, timestamp_format=timestamp_format)
+        try:
+            timestamp = datetime.timedelta(milliseconds=float(match_object.group('timestamp')))
+        except (ValueError, OverflowError):
+            # Out-of-range offsets exceed timedelta limits; treat as malformed.
+            return None
+        return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame,
+                         data=data, is_remote_frame=is_remote_frame, timestamp=timestamp,
+                         timestamp_format=TimestampFormat.RELATIVE)
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcanx'

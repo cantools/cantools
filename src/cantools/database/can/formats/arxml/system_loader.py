@@ -83,6 +83,38 @@ def _element_text(elem: ElementTree.Element) -> str:
     return elem.text
 
 
+class _NsTagCache(dict[str, str]):
+    """Cache mapping unprefixed XML tag names to namespace-qualified tags."""
+
+    def __init__(self, ns_prefix: str) -> None:
+        super().__init__()
+        self._ns_prefix = ns_prefix
+
+    def __missing__(self, tag_name: str) -> str:
+        tag = f'{self._ns_prefix}{tag_name}'
+        self[tag_name] = tag
+        return tag
+
+
+class _TagInfoCache(dict[str, tuple[str, str, bool]]):
+    """Cache mapping ARXML path steps to ``(tag, ref_tag, is_nodeset)``."""
+
+    def __init__(self, ns_prefix: str) -> None:
+        super().__init__()
+        self._ns_prefix = ns_prefix
+
+    def __missing__(self, raw_tag: str) -> tuple[str, str, bool]:
+        is_nodeset = '*' in raw_tag[:2]
+        clean = raw_tag.lstrip('*&')
+        info = (
+            f'{self._ns_prefix}{clean}',
+            f'{self._ns_prefix}{clean}-REF',
+            is_nodeset,
+        )
+        self[raw_tag] = info
+        return info
+
+
 class SystemLoader:
     def __init__(self,
                  root: ElementTree.Element,
@@ -154,6 +186,21 @@ class SystemLoader:
         if self.autosar_version_major not in {4, 3}:
             raise NotImplementedError('This class only supports AUTOSAR '
                                       'versions 3 and 4')
+
+        ns_prefix = f'{{{xml_namespace}}}'
+        self._tag_cache = _TagInfoCache(ns_prefix)
+        self._ns_tags = _NsTagCache(ns_prefix)
+        self._general_purpose_pdu_tags = frozenset(
+            self._ns_tags[tag]
+            for tag in (
+                'N-PDU',
+                'GENERAL-PURPOSE-PDU',
+                'GENERAL-PURPOSE-I-PDU',
+                'USER-DEFINED-I-PDU',
+                'USER-DEFINED-PDU',
+                'DCM-I-PDU',
+            )
+        )
 
         self._create_arxml_reference_dicts()
 
@@ -984,18 +1031,9 @@ class SystemLoader:
                 if cycle_time is not None:
                     break
         autosar_specifics._pdu_paths.extend(data.child_paths)
-        autosar_specifics._is_nm = \
-            (pdu.tag == f'{{{self.xml_namespace}}}NM-PDU')
-        autosar_specifics._is_general_purpose = pdu.tag in {
-            f'{{{self.xml_namespace}}}N-PDU',
-            f'{{{self.xml_namespace}}}GENERAL-PURPOSE-PDU',
-            f'{{{self.xml_namespace}}}GENERAL-PURPOSE-I-PDU',
-            f'{{{self.xml_namespace}}}USER-DEFINED-I-PDU',
-            f'{{{self.xml_namespace}}}USER-DEFINED-PDU',
-            f'{{{self.xml_namespace}}}DCM-I-PDU',
-        }
-        is_secured = \
-            (pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU')
+        autosar_specifics._is_nm = (pdu.tag == self._ns_tags['NM-PDU'])
+        autosar_specifics._is_general_purpose = pdu.tag in self._general_purpose_pdu_tags
+        is_secured = (pdu.tag == self._ns_tags['SECURED-I-PDU'])
 
         self._load_e2e_data_id_from_signal_group(pdu, autosar_specifics)
         if is_secured:
@@ -1145,9 +1183,9 @@ class SystemLoader:
         next_selector_idx: int,
         receivers: _SignalReceivers,
     ) -> _PduInfo:
-        is_secured = pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU'
-        is_container = pdu.tag == f'{{{self.xml_namespace}}}CONTAINER-I-PDU'
-        is_multiplexed = pdu.tag == f'{{{self.xml_namespace}}}MULTIPLEXED-I-PDU'
+        is_secured = pdu.tag == self._ns_tags['SECURED-I-PDU']
+        is_container = pdu.tag == self._ns_tags['CONTAINER-I-PDU']
+        is_multiplexed = pdu.tag == self._ns_tags['MULTIPLEXED-I-PDU']
 
         if is_container:
             max_length = self._require_int(pdu, 'LENGTH')
@@ -1226,9 +1264,7 @@ class SystemLoader:
                 # create the autosar specifics of the contained_message
                 contained_autosar_specifics = AutosarMessageSpecifics()
                 contained_autosar_specifics._pdu_paths = child.child_paths
-                is_secured = \
-                    (contained_pdu.tag ==
-                     f'{{{self.xml_namespace}}}SECURED-I-PDU')
+                is_secured = (contained_pdu.tag == self._ns_tags['SECURED-I-PDU'])
 
                 # load the data ID of the PDU via its associated
                 # signal group (if it is specified this way)
@@ -1662,7 +1698,7 @@ class SystemLoader:
         system_signal = self._get_child(i_signal, '&SYSTEM-SIGNAL')
 
         if system_signal is not None \
-           and system_signal.tag != f'{{{self.xml_namespace}}}SYSTEM-SIGNAL':
+           and system_signal.tag != self._ns_tags['SYSTEM-SIGNAL']:
             return None
 
         # Default values.
@@ -1833,8 +1869,9 @@ class SystemLoader:
     ) -> str | None:
         is_ar4 = self.autosar_version_newer(4)
         const_value_path = 'ns:VALUE-SPEC/*' if is_ar4 else 'ns:VALUE/*'
+        const_ref_tag = self._ns_tags['CONSTANT-REFERENCE']
         visited: set[ElementTree.Element] = set()
-        while value_spec is not None and value_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
+        while value_spec is not None and value_spec.tag == const_ref_tag:
             if value_spec in visited:
                 raise ParseError(f'Circular CONSTANT-REFERENCE in {context}.')
             visited.add(value_spec)
@@ -1845,7 +1882,7 @@ class SystemLoader:
 
         if value_spec is None:
             return None
-        if is_ar4 and value_spec.tag != f'{{{self.xml_namespace}}}NUMERICAL-VALUE-SPECIFICATION':
+        if is_ar4 and value_spec.tag != self._ns_tags['NUMERICAL-VALUE-SPECIFICATION']:
             return None
         return self._get_text(value_spec, 'VALUE')
 
@@ -2102,9 +2139,9 @@ class SystemLoader:
         if not self.autosar_version_newer(4) and system_signal is not None:
             data_type = self._get_child(system_signal, '&DATA-TYPE')
             if data_type is not None:
-                if data_type.tag == f'{{{self.xml_namespace}}}REAL-TYPE':
+                if data_type.tag == self._ns_tags['REAL-TYPE']:
                     return False, True
-                if data_type.tag == f'{{{self.xml_namespace}}}INTEGER-TYPE':
+                if data_type.tag == self._ns_tags['INTEGER-TYPE']:
                     lower = self._get_text(data_type, 'LOWER-LIMIT')
                     if lower and lower.strip():
                         return parse_number_string(lower, allow_float=True) < 0, False
@@ -2143,7 +2180,7 @@ class SystemLoader:
             test_path = '/'.join(base_path_atoms[0:i])
             test_node = self._arxml_path_to_node.get(test_path)
             if test_node is not None \
-               and test_node.tag  != f'{{{self.xml_namespace}}}AR-PACKAGE':
+               and test_node.tag != self._ns_tags['AR-PACKAGE']:
                 # the referenced XML node does not represent a
                 # package
                 continue
@@ -2201,9 +2238,11 @@ class SystemLoader:
         # have a path -> XML node dictionary!
         result = self._arxml_path_to_node.get(arxml_path)
 
-        if result is not None \
-           and dest_tag_name is not None \
-           and result.tag != f'{{{self.xml_namespace}}}{dest_tag_name}':
+        if (
+            result is not None
+            and dest_tag_name is not None
+            and result.tag != self._ns_tags[dest_tag_name]
+        ):
             # the reference could be resolved but it lead to a node of
             # unexpected kind
             return None
@@ -2324,6 +2363,30 @@ class SystemLoader:
         self._arxml_path_to_node = {}
         add_sub_references(self._root, '')
 
+    def _resolve_ref_child(
+        self,
+        base_elem: ElementTree.Element,
+        child_elem: ElementTree.Element,
+        raw_tag: str,
+    ) -> ElementTree.Element:
+        """Follow a ``*-REF`` child element to its target node, raising
+        ``ParseError`` if the reference is dangling or has an unexpected DEST.
+        """
+        resolved = self._follow_arxml_reference(
+            base_elem=base_elem,
+            arxml_path=child_elem.text,
+            dest_tag_name=child_elem.attrib.get('DEST'),
+            refbase_name=child_elem.attrib.get('BASE'),
+        )
+        if resolved is None:
+            raise ParseError(
+                f'Encountered dangling reference '
+                f'{raw_tag.lstrip("*&")}-REF of type '
+                f'"{child_elem.attrib.get("DEST")}": '
+                f'{child_elem.text}'
+            )
+        return resolved
+
     def _get_arxml_children(
         self,
         base_elems: _BaseElements,
@@ -2366,56 +2429,45 @@ class SystemLoader:
         # also allow it to be a string. In this case we take it that a
         # direct child node needs to be found.
         if isinstance(children_location, str):
-            children_location = [ children_location ]
+            children_location = [children_location]
 
         # make sure that the base elements are iterable. for
         # convenience we also allow it to be an individiual node.
         if isinstance(base_elems, ElementTree.Element):
             base_elems = [base_elems]
 
-        for child_tag_name in children_location:
+        tag_cache = self._tag_cache
 
-            if len(base_elems) == 0:
+        for raw_tag in children_location:
+
+            if not base_elems:
                 return [] # the base elements left are the empty set...
 
-            # handle the set and reference specifiers of the current
-            # sub-location
-            is_nodeset = '*' in child_tag_name[:2]
-            child_tag_name = child_tag_name.lstrip('*&')
+            child_tag, ref_tag, is_nodeset = tag_cache[raw_tag]
 
             # traverse the specified path one level deeper
             result: list[ElementTree.Element] = []
 
             for base_elem in base_elems:
-                local_result: list[ElementTree.Element] = []
+                found_count = 0
 
                 for child_elem in base_elem:
-                    ctt = f'{{{self.xml_namespace}}}{child_tag_name}'
-                    cttr = f'{{{self.xml_namespace}}}{child_tag_name}-REF'
+                    actual_tag = child_elem.tag
+                    if actual_tag == child_tag:
+                        matched = child_elem
+                    elif actual_tag == ref_tag:
+                        matched = self._resolve_ref_child(base_elem, child_elem, raw_tag)
+                    else:
+                        continue
 
-                    if child_elem.tag == ctt:
-                        local_result.append(child_elem)
-                    elif child_elem.tag == cttr:
-                        tmp = self._follow_arxml_reference(
-                            base_elem=base_elem,
-                            arxml_path=child_elem.text,
-                            dest_tag_name=child_elem.attrib.get('DEST'),
-                            refbase_name=child_elem.attrib.get('BASE'))
-
-                        if tmp is None:
-                            raise ParseError(f'Encountered dangling reference '
-                                             f'{child_tag_name}-REF of type '
-                                             f'"{child_elem.attrib.get("DEST")}": '
-                                             f'{child_elem.text}')
-
-                        local_result.append(tmp)
-
-                if not is_nodeset and len(local_result) > 1:
-                    raise ParseError(f'Encountered a a non-unique child node '
-                                     f'of type {child_tag_name} which ought to '
-                                     f'be unique')
-
-                result.extend(local_result)
+                    found_count += 1
+                    if not is_nodeset and found_count > 1:
+                        raise ParseError(
+                            f'Encountered a a non-unique child node '
+                            f'of type {raw_tag.lstrip("*&")} which ought to '
+                            f'be unique'
+                        )
+                    result.append(matched)
 
             base_elems = result
 

@@ -3,6 +3,7 @@ import time
 import unittest
 from pathlib import Path
 from queue import Empty, Queue
+from unittest.mock import patch
 
 import can
 from parameterized import parameterized
@@ -719,6 +720,79 @@ BO_ 100 Msg: 8 Node
                 bytes(message._can_message.data), scaling=scaling)
             self.assertEqual(decoded.keys(), {'Mux', signal}, name)
             self.assertEqual(decoded[signal], 9, name)
+
+
+    @parameterized.expand([
+        (f'{initial}_{scaling}', initial, scaling)
+        for initial in (0, 1, 2, 7)
+        for scaling in (False, True)
+    ])
+    def test_initial_value_of_multiplexer(self, name, initial, scaling):
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ (2,10) [0|1000] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+
+BA_DEF_ SG_ "GenSigStartValue" INT 0 255;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_ "GenSigStartValue" SG_ 100 Mux {initial};
+'''
+        database = cantools.database.load_string(dbc, database_format='dbc')
+        self.assertEqual(database.messages[0].get_signal_by_name('Mux').raw_initial, initial)
+        message = cantools.tester.Message(
+            database.messages[0], CanBus(), [], Queue(), False, scaling, False)
+
+        # there are no signals for the multiplexer ids 0 and 7
+        self.assertEqual(message._can_message.data[0], initial if initial in (1, 2) else 1, name)
+
+    @staticmethod
+    def _load_multiplexed_message(initial, signals):
+        signal_a = ' SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node\n' if signals else ''
+        signal_b = ' SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node\n' if signals else ''
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ (1,0) [2|255] "" Node
+{signal_a}{signal_b}
+BA_DEF_ SG_ "GenSigStartValue" INT 0 255;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_ "GenSigStartValue" SG_ 100 Mux {initial};
+VAL_ 100 Mux 4 "Empty" 5 "Other" ;
+'''
+        database = cantools.database.load_string(dbc, database_format='dbc')
+        return database.messages[0]
+
+    @parameterized.expand([
+        # the id 4 only exists as a choice, without any signals
+        ('valid', 4, True, 4, False),
+        # the id 1 is valid, but below the minimum
+        ('invalid', 7, True, 2, True),
+        ('valid_without_signals', 4, False, 4, False),
+        ('invalid_without_signals', 7, False, 4, True),
+    ])
+    def test_initial_value_of_multiplexer_with_empty_branch(
+            self, name, initial, signals, expected, is_warning_expected):
+        database_message = self._load_multiplexed_message(initial, signals)
+
+        for scaling in (False, True):
+            with patch.object(cantools.tester.LOGGER, 'warning') as warning:
+                message = cantools.tester.Message(
+                    database_message, CanBus(), [], Queue(), False, scaling, False)
+
+            self.assertEqual(message._can_message.data[0], expected, name)
+            self.assertEqual(warning.called, is_warning_expected, name)
+
+    def test_nested_multiplexers(self):
+        # the initial value of the multiplexer S11 is 2, but only 3 and 5 are used
+        database = cantools.database.load_file('tests/files/dbc/multiplex_2.dbc')
+        tester = cantools.tester.Tester('', database, CanBus(), 'foo')
+        self.assertEqual(tester.messages['ExtendedTypes']['S11'], 3)
 
 
 if __name__ == '__main__':

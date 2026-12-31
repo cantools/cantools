@@ -3833,6 +3833,47 @@ Var="Wheel\"R" signed 8,8
 
         self.assertEqual(db.get_message_by_name('Msg').length, 8)
 
+    def test_sym_comments_in_header_and_message_blocks(self):
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            'Title="Comments" // header title\n'
+            '// before the first section\n'
+            '{ENUMS}\n'
+            '{SIGNALS}\n'
+            'Sig=a unsigned 8\n'
+            'Sig=b unsigned 8\n'
+            '{SENDRECEIVE}\n'
+            '[Plain] // message name\n'
+            'ID=100h\n'
+            'Type=Standard // frame type\n'
+            'Len=1// length\n'
+            'CycleTime=100 // milliseconds\n'
+            '//Sig=b 0\n'
+            'Sig=a 0 // signal reference\n'
+            '[Multiplexed]\n'
+            'ID=101h // message comment\n'
+            'Len=2\n'
+            'Mux=selector 0,8 1 // multiplexer comment\n'
+            '// Mux=ignored 0,8 7\n'
+            'Sig=a 8\n'
+            '// ID=102h Len=8 between branches\n'
+            '[Multiplexed]\n'
+            'Len=3\n'
+            'Mux=selector 0,8 2\n'
+            'Sig=b 16\n',
+            database_format='sym')
+
+        plain, multiplexed = db.messages
+        self.assertEqual((plain.name, plain.comment, plain.length, plain.cycle_time),
+                         ('Plain', None, 1, 100))
+        self.assertEqual([(sig.name, sig.comment, sig.multiplexer_ids) for sig in plain.signals],
+                         [('a', None, None)])
+        self.assertEqual((multiplexed.name, multiplexed.comment, multiplexed.length),
+                         ('Multiplexed', 'message comment', 3))
+        self.assertEqual(
+            [(sig.name, sig.comment, sig.multiplexer_ids) for sig in multiplexed.signals],
+            [('selector', 'multiplexer comment', None), ('a', None, [1]), ('b', None, [2])])
+
     def test_add_bad_sym_string(self):
         db = cantools.database.Database()
 

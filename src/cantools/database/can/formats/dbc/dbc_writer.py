@@ -1,6 +1,7 @@
 # Serialize a CAN database to DBC format.
 
 import re
+import sys
 import typing
 from collections import OrderedDict
 from copy import deepcopy
@@ -622,16 +623,27 @@ def _dump_value_tables(database: InternalDatabase) -> list[str]:
     return [*val_table, '']
 
 
+# The largest finite values of 16 and 32 bits floating point signals.
+MAX_FLOAT16 = 65504.0
+MAX_FLOAT32 = float.fromhex('0x1.fffffep+127')
+
+
 def _dump_signal_range(signal: Signal) -> tuple[float, float]:
     """DBC has no one-sided range, so take a missing bound from the raw
-    value range instead of writing 0, which can give min > max.
+    value range instead of writing 0, which can give min > max. An
+    infinite bound becomes the largest finite number.
 
     """
 
     minimum, maximum = signal.minimum, signal.maximum
 
-    if (minimum is None) != (maximum is None) and not signal.conversion.is_float:
-        if signal.is_signed:
+    if (minimum is None) != (maximum is None):
+        raw_range: tuple[float, float]
+
+        if signal.conversion.is_float:
+            raw_limit = {16: MAX_FLOAT16, 32: MAX_FLOAT32}.get(signal.length, sys.float_info.max)
+            raw_range = (-raw_limit, raw_limit)
+        elif signal.is_signed:
             raw_range = (-(1 << (signal.length - 1)), (1 << (signal.length - 1)) - 1)
         else:
             raw_range = (0, (1 << signal.length) - 1)
@@ -643,7 +655,11 @@ def _dump_signal_range(signal: Signal) -> tuple[float, float]:
         else:
             maximum = scaled_range[1]
 
-    return (0 if minimum is None else minimum), (0 if maximum is None else maximum)
+    minimum = 0 if minimum is None else minimum
+    maximum = 0 if maximum is None else maximum
+
+    # DBC has no way to write infinity.
+    return max(minimum, -sys.float_info.max), min(maximum, sys.float_info.max)
 
 
 def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) -> list[str]:

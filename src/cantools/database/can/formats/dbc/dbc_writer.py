@@ -19,7 +19,7 @@ from ....utils import (
 )
 from ...message import Message
 from ...signal import Signal
-from .dbc_attribute import DbcAttribute, DbcAttributeType
+from .dbc_attribute import DbcAttribute, DbcAttributeType, escape_string
 from .dbc_attribute_definition import (
     DbcAttributeDefinition,
     DbcAttributeDefinitionType,
@@ -592,7 +592,7 @@ def make_names_unique(database: InternalDatabase, shorten_long_names: bool) -> I
 
 
 def _dump_version(database: InternalDatabase) -> str:
-    return '' if database.version is None else _escape_display_text(database.version)
+    return '' if database.version is None else escape_string(database.version)
 
 
 def _dump_nodes(database: InternalDatabase) -> list[str]:
@@ -604,17 +604,13 @@ def _dump_nodes(database: InternalDatabase) -> list[str]:
     return node_names
 
 
-def _escape_display_text(text: str) -> str:
-    return text.replace('"', '\\"')
-
-
 def _dump_value_tables(database: InternalDatabase) -> list[str]:
     val_table: list[str] = []
 
     if database.dbc is not None:
         for name, choices in database.dbc.value_tables.items():
             choices_list = [
-                f'{number} "{_escape_display_text(str(text))}"'
+                f'{number} "{escape_string(str(text))}"'
                 for number, text in sorted(choices.items(), reverse=True)
             ]
             val_table.append('VAL_TABLE_ {} {} ;'.format(name, ' '.join(choices_list)))
@@ -697,7 +693,7 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
                 offset=signal.offset,
                 minimum=minimum,
                 maximum=maximum,
-                unit='' if signal.unit is None else _escape_display_text(signal.unit)))
+                unit='' if signal.unit is None else escape_string(signal.unit)))
 
         message_lines.append('\r\n'.join(msg))
 
@@ -729,22 +725,18 @@ def _dump_comments(database: InternalDatabase, sort_signals: type_sort_signals) 
             next(iter(global_comment.values()), None))
 
     if global_comment is not None:
-        escaped_comment = global_comment.replace('"', '\\"')
+        escaped_comment = escape_string(global_comment)
         comment_lines.append(f'CM_ "{escaped_comment}";')
 
     for node in database.nodes:
         if node.comment is not None:
             comment_lines.append(
-                'CM_ BU_ {name} "{comment}";'.format(
-                    name=node.name,
-                    comment=node.comment.replace('"', '\\"')))
+                f'CM_ BU_ {node.name} "{escape_string(node.comment)}";')
 
     for message in database.messages:
         if message.comment is not None:
             comment_lines.append(
-                'CM_ BO_ {frame_id} "{comment}";'.format(
-                    frame_id=get_dbc_frame_id(message),
-                    comment=message.comment.replace('"', '\\"')))
+                f'CM_ BO_ {get_dbc_frame_id(message)} "{escape_string(message.comment)}";')
 
         if callable(sort_signals):
             signals = sort_signals(message.signals)
@@ -753,16 +745,13 @@ def _dump_comments(database: InternalDatabase, sort_signals: type_sort_signals) 
         for signal in signals:
             if signal.comment is not None:
                 comment_lines.append(
-                    'CM_ SG_ {frame_id} {name} "{comment}";'.format(
-                        frame_id=get_dbc_frame_id(message),
-                        name=signal.name,
-                        comment=signal.comment.replace('"', '\\"')))
+                    f'CM_ SG_ {get_dbc_frame_id(message)} {signal.name} "{escape_string(signal.comment)}";')
 
     if database.dbc is not None:
         # Dump environment variable comments (CM_ EV_ <name> "comment";)
         for envvar in database.dbc.environment_variables.values():
             if envvar.comment is not None:
-                escaped_comment = envvar.comment.replace('"', '\\"')
+                escaped_comment = escape_string(envvar.comment)
                 comment_lines.append(f'CM_ EV_ {envvar.name} "{escaped_comment}";')
 
     return comment_lines
@@ -911,7 +900,7 @@ def _dump_attribute_definitions(database: InternalDatabase) -> list[str]:
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
+            choices = ','.join([f'"{escape_string(str(choice))}"'
                                 for choice in definition.choices])
             attribute_definition_lines.append(
                 f'BA_DEF_ {get_kind(definition)} "{definition.name}" {definition.type_name}  {choices};')
@@ -935,7 +924,7 @@ def _dump_relation_attribute_definitions(database: InternalDatabase) -> list[str
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
+            choices = ','.join([f'"{escape_string(str(choice))}"'
                                 for choice in definition.choices])
             relation_attribute_definition_lines.append(
                 f'BA_DEF_REL_ {definition.kind}  "{definition.name}" {definition.type_name}  {choices};')
@@ -961,7 +950,7 @@ def _dump_attribute_definition_defaults(database: InternalDatabase) -> list[str]
         if definition.default_value is not None:
             value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
-                value = _escape_display_text(str(value))
+                value = escape_string(str(value))
                 fmt = 'BA_DEF_DEF_  "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_  "{name}" {value};'
@@ -984,7 +973,7 @@ def _dump_relation_attribute_definition_defaults(database: InternalDatabase) -> 
         if definition.default_value is not None:
             value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
-                value = _escape_display_text(str(value))
+                value = escape_string(str(value))
                 fmt = 'BA_DEF_DEF_REL_ "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_REL_ "{name}" {value};'
@@ -1313,7 +1302,7 @@ def _dump_choices(database: InternalDatabase, sort_signals: type_sort_signals, s
 
 
 def _dump_choice_pairs(choices: Choices) -> str:
-    return ' '.join(f'{value} "{_escape_display_text(str(text))}"'
+    return ' '.join(f'{value} "{escape_string(str(text))}"'
                     for value, text in choices.items())
 
 
@@ -1422,7 +1411,7 @@ def _dump_environment_variables(database: InternalDatabase) -> list[str]:
 
     for envvar in database.dbc.environment_variables.values():
         # escape unit quotes
-        unit = envvar.unit.replace('"', '\\"')
+        unit = escape_string(envvar.unit)
         envvar_lines.append(
             f'EV_ {envvar.name}: {envvar.env_type} [{envvar.minimum}|{envvar.maximum}] "{unit}" {envvar.initial_value} {envvar.env_id} {envvar.access_type} {",".join(envvar.access_nodes)};'
         )

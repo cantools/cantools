@@ -185,7 +185,27 @@ class TestNamedSignalConversion(unittest.TestCase):
         )
 
     def test_choice_to_number_with_invalid_choice(self):
-        choice = NamedSignalValue(2, "Invalid")
+        for choice in (
+            "Invalid",
+            NamedSignalValue(2, "Invalid"),
+            NamedSignalValue(2, "High"),
+            NamedSignalValue(0, "High"),
+            NamedSignalValue(1, "Invalid"),
+        ):
+            with self.subTest(choice=choice), self.assertRaises(KeyError):
+                self.conversion.choice_to_number(choice)
 
-        with self.assertRaises(KeyError):
-            self.conversion.choice_to_number(choice)
+    def test_choice_to_number_with_the_same_name(self):
+        # The choices are plain strings or named signal values.
+        for choices in (
+            {0: "Reserved", 1: "Reserved"},
+            {i: NamedSignalValue(i, "Reserved") for i in range(2)},
+        ):
+            conversion = NamedSignalConversion(
+                scale=1, offset=0, choices=OrderedDict(choices), is_float=False
+            )
+
+            for value in (0, 1):
+                with self.subTest(choices=choices, value=value):
+                    choice = NamedSignalValue(value, "Reserved")
+                    self.assertEqual(conversion.choice_to_number(choice), value)

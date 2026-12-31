@@ -5126,6 +5126,42 @@ BA_ "GenMsgSendType" BO_ 1 "";
                                 check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_dbc_multiplexer_ids_sorted(self):
+        dbc = ('VERSION ""\n'
+               '\n'
+               'BU_: ECU\n'
+               '\n'
+               'BO_ 100 M: 8 ECU\n'
+               ' SG_ Mux M : 0|8@1+ (1,0) [0|255] "" ECU\n'
+               ' SG_ Sig m24 : 8|8@1+ (1,0) [0|255] "" ECU\n'
+               '\n'
+               'SG_MUL_VAL_ 100 Sig Mux 8-8, 16-16;\n')
+
+        message = dbc_loader.load_string(dbc).messages[0]
+        signal = message.get_signal_by_name('Sig')
+
+        self.assertEqual(signal.multiplexer_ids, [8, 16, 24])
+
+    def test_encode_invalid_multiplexer_choice_error_message(self):
+        dbc = ('VERSION ""\n'
+               '\n'
+               'BU_: ECU\n'
+               '\n'
+               'BO_ 100 M: 8 ECU\n'
+               ' SG_ Mux M : 0|8@1+ (1,0) [0|255] "" ECU\n'
+               ' SG_ Sig m1 : 8|8@1+ (1,0) [0|255] "" ECU\n'
+               '\n'
+               'VAL_ 100 Mux 1 "One" 2 "Two" ;\n')
+
+        message = dbc_loader.load_string(dbc).messages[0]
+
+        with self.assertRaises(EncodeError) as cm:
+            message.encode({'Mux': 'Bogus', 'Sig': 5})
+
+        self.assertEqual(
+            str(cm.exception),
+            'Invalid value specified for signal "Mux": "Bogus"')
+
     def test_get_node_by_name(self):
         db = cantools.database.load_file('tests/files/kcd/the_homer.kcd')
 

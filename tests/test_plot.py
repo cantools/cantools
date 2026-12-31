@@ -688,9 +688,8 @@ Foo(
             mock.call.subplot().set_xlabel(self.XLABEL_l % self.parse_start_time(xs[0])),
             mock.call.show(),
         ]
-        # The remote frame has no payload and is reported like in 'cantools decode';
-        # the error frame is skipped.
-        expected_output = "Failed to parse data of frame id 835 (0x343): Wrong data size: 0 instead of 8 bytes\n"
+        # The remote frame and the error frame are skipped.
+        expected_output = ""
 
         stdout = StringIO()
         with mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.stdout', stdout), mock.patch('sys.argv', argv), PyplotMock() as plt:
@@ -776,7 +775,7 @@ Foo(
 """, reference)
 
     def test_plot_l_raw_dlc(self):
-        # The remote frame has no payload and is reported like in 'cantools decode'.
+        # The remote frame is skipped.
         # A raw DLC only belongs to eight data bytes of a Classical CAN frame.
         self.assert_same_plot("""\
 (1609395080.446193) vcan0 00000343#B504CB04AE04BC04_C
@@ -788,7 +787,6 @@ Foo(
 (1609395080.446193) vcan0 00000343#B504CB04AE04BC04
 (1609395081.447989) vcan0 00000343#650457045E047404 R
 """, """\
-Failed to parse data of frame id 835 (0x343): Wrong data size: 0 instead of 8 bytes
 Failed to parse line: '(1609395081.146193) vcan0 00000343#B504_C'
 Failed to parse line: '(1609395081.246193) vcan0 00000343##1B504CB04AE04BC04_C'
 """)
@@ -817,6 +815,12 @@ vcan0 00000343 [4] 65 04 57 04
             calls[0] = mock.call.subplot().plot([1, 2], [18.828125, 17.578125], '',
                                                 label='BREMSE_33.whlspeed_FL [m/s]')
         self.assertEqual([call for call in plt.mock_calls if call[0].endswith('.plot')], calls)
+    def test_plot_remote_frame_is_not_an_error(self) -> None:
+        self.assert_same_plot("""\
+vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04
+vcan0 00000343 [8] remote request
+vcan0 00000344 [0] remote request
+""", 'vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04')
 
     def test_plot_mismatched_length_is_invalid_syntax(self) -> None:
         valid = 'vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04\n'
@@ -858,7 +862,7 @@ vcan0 00000343 [4] 65 04 57 04
 2 1200.000 DT 1 00000343 Rx - 0
 3 1500.000 DT 1 00000343 Rx - 8 65 04 57 04 5E 04 74 04
 """, '(001.500000) vcan0 00000343#650457045E047404',
-                              'Failed to parse data of frame id 835 (0x343): Wrong data size: 0 instead of 8 bytes\n' * 2)
+                              'Failed to parse data of frame id 835 (0x343): Wrong data size: 0 instead of 8 bytes\n')
 
     def test_plot_pcan_trace(self) -> None:
         reference = """\

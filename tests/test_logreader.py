@@ -23,6 +23,20 @@ def test_non_data_records_do_not_select_format() -> None:
     assert parser.parse('can0 123 [1] AB') is not None
 
 
+def test_lowercase_hex() -> None:
+    # Hex digits are case-insensitive; the compact candump layout already
+    # accepted lowercase payload bytes, but ids and the other layouts did not.
+    rows = [
+        'can0 14c [2] 82 9a',
+        '(1700000000.000000) can0 14c#829a',
+        ' 1) 1841 00a1 2 00 0f',
+    ]
+    for row in rows:
+        frame = cantools.logreader.Parser(tz=datetime.UTC).parse(row)
+        assert frame is not None, row
+        assert frame.data in (b'\x82\x9a', b'\x00\x0f')
+
+
 def test_pcan_comments_cannot_select_candump() -> None:
     parser = cantools.logreader.Parser()
     for line in [';$FILEVERSION=2.1', '  ; 123 [1] AB', '1 1000.000 DT 1 0343 Rx - 1 01',

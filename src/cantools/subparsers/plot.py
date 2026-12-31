@@ -414,6 +414,9 @@ def _do_decode(args: argparse.Namespace) -> None:
             continue
         if axis.after_stop(timestamp):
             break
+        if frame.is_remote_frame:
+            # Remote frames carry no signal values to plot.
+            continue
         plotter.add_msg(timestamp, frame.frame_id, frame.data, frame.is_extended_frame)
 
     plotter.plot(axis.get_label())

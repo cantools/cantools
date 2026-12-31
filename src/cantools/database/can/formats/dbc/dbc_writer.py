@@ -592,7 +592,7 @@ def make_names_unique(database: InternalDatabase, shorten_long_names: bool) -> I
 
 
 def _dump_version(database: InternalDatabase) -> str:
-    return '' if database.version is None else _escape_display_text(database.version)
+    return '' if database.version is None else escape_string(database.version)
 
 
 def _dump_nodes(database: InternalDatabase) -> list[str]:
@@ -604,17 +604,13 @@ def _dump_nodes(database: InternalDatabase) -> list[str]:
     return node_names
 
 
-def _escape_display_text(text: str) -> str:
-    return escape_string(text)
-
-
 def _dump_value_tables(database: InternalDatabase) -> list[str]:
     val_table: list[str] = []
 
     if database.dbc is not None:
         for name, choices in database.dbc.value_tables.items():
             choices_list = [
-                f'{number} "{_escape_display_text(str(text))}"'
+                f'{number} "{escape_string(str(text))}"'
                 for number, text in sorted(choices.items(), reverse=True)
             ]
             val_table.append('VAL_TABLE_ {} {} ;'.format(name, ' '.join(choices_list)))
@@ -697,7 +693,7 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
                 offset=signal.offset,
                 minimum=minimum,
                 maximum=maximum,
-                unit='' if signal.unit is None else _escape_display_text(signal.unit)))
+                unit='' if signal.unit is None else escape_string(signal.unit)))
 
         message_lines.append('\r\n'.join(msg))
 
@@ -904,7 +900,7 @@ def _dump_attribute_definitions(database: InternalDatabase) -> list[str]:
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
+            choices = ','.join([f'"{escape_string(str(choice))}"'
                                 for choice in definition.choices])
             attribute_definition_lines.append(
                 f'BA_DEF_ {get_kind(definition)} "{definition.name}" {definition.type_name}  {choices};')
@@ -928,7 +924,7 @@ def _dump_relation_attribute_definitions(database: InternalDatabase) -> list[str
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{_escape_display_text(str(choice))}"'
+            choices = ','.join([f'"{escape_string(str(choice))}"'
                                 for choice in definition.choices])
             relation_attribute_definition_lines.append(
                 f'BA_DEF_REL_ {definition.kind}  "{definition.name}" {definition.type_name}  {choices};')
@@ -954,7 +950,7 @@ def _dump_attribute_definition_defaults(database: InternalDatabase) -> list[str]
         if definition.default_value is not None:
             value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
-                value = _escape_display_text(str(value))
+                value = escape_string(str(value))
                 fmt = 'BA_DEF_DEF_  "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_  "{name}" {value};'
@@ -977,7 +973,7 @@ def _dump_relation_attribute_definition_defaults(database: InternalDatabase) -> 
         if definition.default_value is not None:
             value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
-                value = _escape_display_text(str(value))
+                value = escape_string(str(value))
                 fmt = 'BA_DEF_DEF_REL_ "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_REL_ "{name}" {value};'
@@ -1306,7 +1302,7 @@ def _dump_choices(database: InternalDatabase, sort_signals: type_sort_signals, s
 
 
 def _dump_choice_pairs(choices: Choices) -> str:
-    return ' '.join(f'{value} "{_escape_display_text(str(text))}"'
+    return ' '.join(f'{value} "{escape_string(str(text))}"'
                     for value, text in choices.items())
 
 

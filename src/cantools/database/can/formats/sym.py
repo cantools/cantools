@@ -74,6 +74,7 @@ class SymParser60(Parser):
         'UniqueVariables',
         'FloatDecimalPlaces',
         'BRS',
+        'IDMask',
         'Enum',
         'Sig',
         'ID',
@@ -84,7 +85,8 @@ class SymParser60(Parser):
         'MinInterval',
         'Color',
         'Var',
-        'Type'
+        'Type',
+        'J1939Mask'
     }
 
     def tokenize(self, string):
@@ -106,6 +108,7 @@ class SymParser60(Parser):
             'MIN':         '/min:',
             'MAX':         '/max:',
             'SPN':         '/spn:',
+            'SLOT':        '/slot:',
             'D':           '/d:',
             'LN':          '/ln:',
             'E':           '/e:',
@@ -133,6 +136,7 @@ class SymParser60(Parser):
             ('MIN',                r'/min:'),
             ('MAX',                r'/max:'),
             ('SPN',                r'/spn:'),
+            ('SLOT',               r'/slot:'),
             ('D',                  r'/d:'),
             ('LN',                 r'/ln:'),
             ('E',                  r'/e:'),
@@ -192,6 +196,7 @@ class SymParser60(Parser):
         unique_variables = Sequence('UniqueVariables' , '=', word)
         float_decimal_places = Sequence('FloatDecimalPlaces' , '=', 'NUMBER')
         bit_rate_switch = Sequence('BRS' , '=', word)
+        id_mask = Sequence('IDMask' , '=', hex_number)
 
         enum_value = Sequence('NUMBER', '=', 'STRING')
         delim = Sequence(',', Optional('COMMENT'))
@@ -205,6 +210,7 @@ class SymParser60(Parser):
         sig_min = Sequence('/min:', 'NUMBER')
         sig_max = Sequence('/max:', 'NUMBER')
         sig_spn = Sequence('/spn:', 'NUMBER')
+        sig_slot = Sequence('/slot:', 'NUMBER')
         sig_default = Sequence('/d:', choice('NUMBER', hex_number, 'WORD'))
         sig_long_name = Sequence('/ln:', 'STRING')
         sig_enum = Sequence('/e:', word)
@@ -223,7 +229,8 @@ class SymParser60(Parser):
                                             sig_long_name,
                                             sig_enum,
                                             sig_places,
-                                            sig_spn)),
+                                            sig_spn,
+                                            sig_slot)),
                           Optional('COMMENT'))
 
         variable = Sequence('Var', '=', Any(), word,
@@ -238,7 +245,8 @@ class SymParser60(Parser):
                                               sig_long_name,
                                               sig_enum,
                                               sig_places,
-                                              sig_spn)),
+                                              sig_spn,
+                                              sig_slot)),
                             Optional('COMMENT'))
 
         symbol = Sequence('[', Any(), ']',
@@ -258,6 +266,7 @@ class SymParser60(Parser):
                               variable,
                               Sequence('Sig', '=', Any(), 'NUMBER'),
                               Sequence('Type', '=', Any()),
+                              Sequence('J1939Mask', '=', DelimitedList(word)),
                               # Bare comments are grouped under '/' in the dict.
                               'COMMENT')))
 
@@ -279,6 +288,7 @@ class SymParser60(Parser):
                                              float_decimal_places,
                                              title,
                                              bit_rate_switch,
+                                             id_mask,
                                              'COMMENT')),
                            ZeroOrMore(section))
 

@@ -2602,28 +2602,31 @@ BO_ 100 Msg: 2 Node
 
     def test_kcd_unknown_node_ref(self):
         # A Producer/Consumer NodeRef whose id is not declared by any
-        # Node element must not silently become a None sender/receiver
-        # (which later breaks dumping); it is a parse error instead.
-        for ref in ('<Producer><NodeRef id="99"/></Producer>',
-                    ('<Signal name="Signal1" offset="0" length="8">'
-                     '  <Consumer><NodeRef id="99"/></Consumer>'
-                     '</Signal>')):
-            with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
-                cantools.database.load_string(
-                    '<NetworkDefinition '
-                    'xmlns="http://kayak.2codeornot2code.org/1.0">'
-                    '  <Node id="1" name="Node1"/>'
-                    '  <Bus name="Bus1">'
-                    '    <Message id="1" name="Message1" length="8">'
-                    f'      {ref}'
-                    '    </Message>'
-                    '  </Bus>'
-                    '</NetworkDefinition>',
-                    database_format='kcd')
+        # Node element must not become a None sender/receiver, which
+        # later breaks dumping. The reference is left out instead.
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = cantools.database.load_string(
+                '<NetworkDefinition '
+                'xmlns="http://kayak.2codeornot2code.org/1.0">'
+                '  <Node id="1" name="Node1"/>'
+                '  <Bus name="Bus1">'
+                '    <Message id="1" name="Message1" length="8">'
+                '      <Producer><NodeRef id="99"/><NodeRef id="1"/></Producer>'
+                '      <Signal name="Signal1" offset="0" length="8">'
+                '        <Consumer><NodeRef id="98"/></Consumer>'
+                '      </Signal>'
+                '    </Message>'
+                '  </Bus>'
+                '</NetworkDefinition>',
+                database_format='kcd')
 
-            self.assertEqual(
-                str(cm.exception),
-                'KCD: "NodeRef references unknown node id \'99\'."')
+        self.assertEqual(db.messages[0].senders, ['Node1'])
+        self.assertEqual(db.messages[0].signals[0].receivers, [])
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            ["Ignoring the reference to the unknown node id '99'.",
+             "Ignoring the reference to the unknown node id '98'."])
+        self.assertNotIn('99', db.as_kcd_string())
 
         # Whitespace around a declared id still resolves to that node.
         db = cantools.database.load_string(

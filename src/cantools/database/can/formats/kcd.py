@@ -47,13 +47,26 @@ def _start_bit(offset, byte_order):
         return offset
 
 
-def _get_node_name_by_id(nodes, node_id):
-    for node in nodes:
-        if _xml_token(node['id']) == _xml_token(node_id):
-            return node['name']
+def _load_node_refs(element, nodes):
+    """Return the names of the nodes which given element refers to.
 
-    raise ParseError(
-        f"NodeRef references unknown node id '{_xml_token(node_id)}'.")
+    """
+
+    names = []
+
+    for node_ref in element.iterfind('ns:NodeRef', NAMESPACES):
+        node_id = _xml_token(_attribute(node_ref, 'id'))
+
+        for node in nodes:
+            if _xml_token(node['id']) == node_id:
+                names.append(node['name'])
+                break
+        else:
+            # Some files refer to nodes which they do not declare.
+            LOGGER.warning("Ignoring the reference to the unknown node id '%s'.",
+                           node_id)
+
+    return names
 
 
 def _where(element):
@@ -166,9 +179,7 @@ def _load_signal_element(signal, nodes):
     consumer = signal.find('ns:Consumer', NAMESPACES)
 
     if consumer is not None:
-        for receiver in consumer.iterfind('ns:NodeRef', NAMESPACES):
-            receivers.append(_get_node_name_by_id(nodes,
-                                                  _attribute(receiver, 'id')))
+        receivers = _load_node_refs(consumer, nodes)
 
     conversion = BaseConversion.factory(
         scale=slope,
@@ -260,9 +271,7 @@ def _load_message_element(message, bus_name, nodes, strict, sort_signals):
     producer = message.find('ns:Producer', NAMESPACES)
 
     if producer is not None:
-        for sender in producer.iterfind('ns:NodeRef', NAMESPACES):
-            senders.append(_get_node_name_by_id(nodes,
-                                                _attribute(sender, 'id')))
+        senders = _load_node_refs(producer, nodes)
 
     # Find all signals in this message.
     signals = []

@@ -4,6 +4,7 @@ import enum
 import io
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Literal, TextIO, overload
 
 TimestampType = datetime.datetime | datetime.timedelta | None
@@ -13,6 +14,9 @@ TZ_LOCAL: Literal['local'] = 'local'
 
 # SocketCAN marks an error frame by this bit of the CAN id (linux/can.h)
 CAN_ERR_FLAG = 0x20000000
+# ANSI color sequences emitted by `candump -c`, stripped only during matching
+# so callers like `decode` still receive the original colored line.
+_ANSI_COLOR = re.compile(r'\x1b\[[0-9;]*m')
 
 
 def _parse_candump_date(timestamp: str) -> datetime.datetime:
@@ -40,7 +44,7 @@ class DataFrame:
                  data: bytes,
                  is_remote_frame: bool,
                  timestamp: TimestampType,
-                 timestamp_format: TimestampFormat):
+                 timestamp_format: TimestampFormat) -> None:
         """Constructor for DataFrame
 
         :param channel: A string representation of the channel, eg. 'can0'
@@ -62,11 +66,39 @@ class DataFrame:
         return f'{type(self).__name__}({attrs})'
 
 
+@dataclass(frozen=True)
+class IgnoredRecord:
+    """A recognized non-data log record (comment, status row, or error frame).
+
+    Distinguished from ``None`` (malformed input) so callers such as ``plot``
+    can skip valid non-data lines without reporting syntax errors, while
+    optionally keeping a timestamp as a time-range reference.
+    """
+
+    timestamp: TimestampType = None
+
+
+ParseResult = DataFrame | IgnoredRecord | None
+_IGNORED = IgnoredRecord()
+
+
 class BasePattern:
 
     pattern: re.Pattern[str]
 
     def match(self, line: str) -> DataFrame | None:
+        """Parse ``line`` and return a ``DataFrame``, or ``None`` for non-data
+        or unparseable lines.
+        """
+        result = self.parse_line(line)
+        return result if isinstance(result, DataFrame) else None
+
+    def parse_line(self, line: str) -> ParseResult:
+        """Parse ``line`` into a ``DataFrame``, an ``IgnoredRecord`` for
+        recognized non-data records, or ``None`` if it does not match.
+        """
+        if '\x1b' in line:
+            line = _ANSI_COLOR.sub('', line)
         mo = self.pattern.match(line)
         if mo:
             return self.unpack(mo)
@@ -74,23 +106,16 @@ class BasePattern:
         return None
 
     @abc.abstractmethod
-    def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
+    def unpack(self, match_object: re.Match[str]) -> ParseResult:
         raise NotImplementedError()
 
 
 class CandumpBasePattern(BasePattern):
 
-    def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
+    def unpack(self, match_object: re.Match[str]) -> ParseResult:
         group_index = match_object.re.groupindex
         frame_id_str = match_object.group('can_id')
         frame_id = int(frame_id_str, 16)
-        if (('error_frame' in group_index and match_object.group('error_frame'))
-                or frame_id & CAN_ERR_FLAG):
-            # Error frames carry no payload. Skip them, mirroring how
-            # PCANTracePatternV11 skips 'Error' rows. `candump -l` prints no
-            # ERRORFRAME marker, there the flag in the id is the only sign.
-            return None
-
         channel = match_object.group('channel')
         is_extended_frame = len(frame_id_str) > 3
         data = match_object.group('can_data')
@@ -110,7 +135,10 @@ class CandumpBasePattern(BasePattern):
             raw_dlc = match_object.group('brace_dlc')
             if raw_dlc is not None:
                 declared_length = str(min(int(raw_dlc, 16), 8))
-        if (not is_remote_frame and declared_length is not None
+        # `candump -l` omits the ERRORFRAME marker and only sets the flag.
+        is_error = bool(frame_id & CAN_ERR_FLAG or
+                        ('error_frame' in group_index and match_object.group('error_frame')))
+        if (not is_remote_frame and not is_error and declared_length is not None
                 and len(data) != int(declared_length)):
             # The bracketed number is the payload byte count. A row
             # whose data does not match it is truncated or corrupt;
@@ -127,11 +155,30 @@ class CandumpBasePattern(BasePattern):
             # unparseable rows, just like a truncated payload.
             return None
 
-        return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame, data=data, is_remote_frame=is_remote_frame, timestamp=timestamp, timestamp_format=timestamp_format)
+        if is_error:
+            # Error frames carry no signal payload; keep the validated timestamp
+            # so callers can still use leading error frames as a date reference.
+            return IgnoredRecord(timestamp)
+
+        return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame,
+                         data=data, is_remote_frame=is_remote_frame, timestamp=timestamp,
+                         timestamp_format=timestamp_format)
 
     @abc.abstractmethod
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
         raise NotImplementedError()
+
+
+# Shared body for long-format candump rows across all timestamp prefixes.
+# Only known trailing columns (ASCII dump, ERRORFRAME, `::` decode text) are
+# allowed so stray garbage or truncated bytes are rejected; possessive
+# quantifiers avoid backtracking on malformed lines.
+_CANDUMP_FRAME = (
+    r'(?P<channel>\S+)\s+(?:[RT]X [B-] [E-]\s+)?(?P<can_id>[0-9A-F]+)\s+'
+    r'(?:\[(?P<length>\d{1,4})\]|\{(?P<brace_dlc>[0-9A-F])\})\s*+'
+    r'(?P<can_data>remote request|(?:[0-9A-F]{2} *+)*+)'
+    r"\s*+(?:'.*'\s*+)?(?P<error_frame>ERRORFRAME\s*+)?(?:::.*)?$"
+)
 
 
 class CandumpDefaultPattern(CandumpBasePattern):
@@ -145,9 +192,7 @@ class CandumpDefaultPattern(CandumpBasePattern):
     # vcan0  RX - -  1F0   [8]  00 00 00 00 00 00 1B C1
     #candump vcan0 (with error frames enabled)
     # vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
-    #(Ignore anything after the end of the data to work with candump's ASCII decoding)
-    pattern = re.compile(
-        r'^\s*?(?P<channel>\S+)\s+(?:[RT]X [B-] [E-]\s+)?(?P<can_id>[0-9A-F]+)\s+(?:\[(?P<length>\d{1,4})\]|\{(?P<brace_dlc>[0-9A-F])\})\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+    pattern = re.compile(r'^\s*' + _CANDUMP_FRAME)
 
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
         timestamp = None
@@ -162,9 +207,7 @@ class CandumpTimestampedPattern(CandumpBasePattern):
     # (000.000000)  vcan0  0C8   [8]  31 30 30 2E 35 20 46 4D   '100.5 FM'
     #candump vcan0 -tz (with error frames enabled)
     # (000.000000)  vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
-    #(Ignore anything after the end of the data to work with candump's ASCII decoding)
-    pattern = re.compile(
-        r'^\s*?\((?P<timestamp>[\d.]+)\)\s+(?P<channel>\S+)\s+(?:[RT]X [B-] [E-]\s+)?(?P<can_id>[0-9A-F]+)\s+(?:\[(?P<length>\d{1,4})\]|\{(?P<brace_dlc>[0-9A-F])\})\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+    pattern = re.compile(r'^\s*\((?P<timestamp>[\d.]+)\)\s+' + _CANDUMP_FRAME)
 
     def __init__(self, tz: TimezoneType) -> None:
         if tz == TZ_LOCAL:
@@ -192,7 +235,12 @@ class CandumpTimestampedPattern(CandumpBasePattern):
         return timestamp, timestamp_format
 
 
-class CandumpDefaultLogPattern(CandumpBasePattern):
+class CandumpDefaultLogPattern(CandumpTimestampedPattern):
+    """Compact ``candump -l``/``-L`` format.
+
+    Inherits ``CandumpTimestampedPattern`` so numeric timestamps use the same
+    absolute-vs-relative classification as long candump rows.
+    """
     # (1579857014.345944) can2 486#82967A6B006B07F8
     # (1613656104.501098) can2 14C##16A0FFE00606E022400000000000000A0FFFF00FFFF25000600000000000000FE
     # (1579857014.346087) can2 486#R8
@@ -201,7 +249,7 @@ class CandumpDefaultLogPattern(CandumpBasePattern):
     pattern = re.compile(
         r'^\s*?\((?P<timestamp>[\d.]+?)\)\s+?(?P<channel>\S+)\s+?(?P<can_id>[0-9A-F]+?)#(?P<fd_flags>#[0-9A-F])?(?P<can_data>R[0-8]?|([0-9A-Fa-f]{2})*)(?P<raw_dlc>_[9A-Fa-f])?(\s+[RT])?$')
 
-    def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
+    def unpack(self, match_object: re.Match[str]) -> ParseResult:
         if match_object.group('raw_dlc'):
             # candump -L marks a Classical CAN raw DLC of 9 to 15 with a
             # "_<hex>" suffix; the payload is still eight bytes (or an
@@ -215,28 +263,6 @@ class CandumpDefaultLogPattern(CandumpBasePattern):
 
         return super().unpack(match_object)
 
-    def __init__(self, tz: TimezoneType) -> None:
-        if tz == TZ_LOCAL:
-            tz = None
-            self.convert_to_timezone_aware_object = True
-        else:
-            self.convert_to_timezone_aware_object = False
-        self.tz = tz
-
-    def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
-        timestamp_text = match_object.group('timestamp')
-        seconds = float(timestamp_text)
-        # candump pads epoch seconds to ten digits. With -tz it pads
-        # elapsed seconds to three digits, growing the field as needed.
-        if len(timestamp_text.partition('.')[0]) < 10:
-            return datetime.timedelta(seconds=seconds), TimestampFormat.RELATIVE
-
-        timestamp = datetime.datetime.fromtimestamp(seconds, self.tz)
-        if self.convert_to_timezone_aware_object:
-            timestamp = timestamp.astimezone()
-        timestamp_format = TimestampFormat.ABSOLUTE
-        return timestamp, timestamp_format
-
 
 class CandumpAbsoluteLogPattern(CandumpBasePattern):
     #candump vcan0 -tA
@@ -245,9 +271,8 @@ class CandumpAbsoluteLogPattern(CandumpBasePattern):
     # (2020-12-19 12:04:45.485261)  vcan0  0C8   [8]  31 30 30 2E 35 20 46 4D   '100.5 FM'
     #candump vcan0 -tA (with error frames enabled)
     # (2020-12-19 12:04:45.485261)  vcan0  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME
-    #(Ignore anything after the end of the data to work with candump's ASCII decoding)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+)\)\s+(?P<channel>\S+)\s+(?:[RT]X [B-] [E-]\s+)?(?P<can_id>[0-9A-F]+)\s+(?:\[(?P<length>\d{1,4})\]|\{(?P<brace_dlc>[0-9A-F])\})\s*(?P<can_data>remote request|(?:[0-9A-F]{2} *)*)\s*(?P<error_frame>ERRORFRAME)?.*?$')
+        r'^\s*\((?P<timestamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\)\s+' + _CANDUMP_FRAME)
 
     def parse_timestamp(self, match_object: re.Match[str]) -> tuple[TimestampType, TimestampFormat]:
         timestamp = _parse_candump_date(match_object.group('timestamp'))
@@ -266,6 +291,18 @@ class PCANTracePatternV10(BasePattern):
     pattern = re.compile(
         r'^\s*?\d+\)\s*?(?P<timestamp>\d+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
 
+    # Non-data records have different columns from frames, including free text.
+    _non_data = re.compile(
+        r'^\s*\d+\)\s*\d+\s+(?:FFFFFFFF\b|[0-9A-F]+\s+\d+\s+ERROR\b)')
+
+    def parse_line(self, line: str) -> ParseResult:
+        """Ignore PCAN header comments and non-data bus records instead of
+        reporting them as unparseable lines.
+        """
+        if line.lstrip().startswith(';') or self._non_data.match(line):
+            return _IGNORED
+        return super().parse_line(line)
+
     def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
         channel = self.parse_channel(match_object)
         frame_id = int(match_object.group('can_id'), 16)
@@ -275,12 +312,14 @@ class PCANTracePatternV10(BasePattern):
             # For CAN FD, the count can be a length code, not a byte count.
             # Either way, fewer bytes than the declared value is too short.
             return None
-        millis = float(match_object.group('timestamp'))
-        # timestamp = datetime.datetime.strptime(match_object.group('timestamp'), "%Y-%m-%d %H:%M:%S.%f")
-        timestamp = datetime.timedelta(milliseconds=millis)
-        timestamp_format = TimestampFormat.RELATIVE
-
-        return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame, data=data, is_remote_frame=is_remote_frame, timestamp=timestamp, timestamp_format=timestamp_format)
+        try:
+            timestamp = datetime.timedelta(milliseconds=float(match_object.group('timestamp')))
+        except (ValueError, OverflowError):
+            # Out-of-range offsets exceed timedelta limits; treat as malformed.
+            return None
+        return DataFrame(channel=channel, frame_id=frame_id, is_extended_frame=is_extended_frame,
+                         data=data, is_remote_frame=is_remote_frame, timestamp=timestamp,
+                         timestamp_format=TimestampFormat.RELATIVE)
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcanx'
@@ -308,12 +347,9 @@ class PCANTracePatternV11(PCANTracePatternV10):
     """
     pattern = re.compile(
         r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
+    # PCAN really spells Warning as 'Warng'.
+    _non_data = re.compile(r'^\s*\d+\)\s*\d+\.\d+\s+(?:Error|Warng)\b')
 
-    def unpack(self, match_object: re.Match[str]) -> DataFrame | None:
-        if match_object.group('type') in ('Error', 'Warng'):  # yes, they really spell Warning without the 'in'
-            return None
-
-        return super().unpack(match_object)
 
 class PCANTracePatternV12(PCANTracePatternV11):
     """
@@ -325,6 +361,7 @@ class PCANTracePatternV12(PCANTracePatternV11):
     """
     pattern = re.compile(
         r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
+    _non_data = re.compile(r'^\s*\d+\)\s*\d+\.\d+\s+\d+\s+(?:Error|Warng)\b')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcan' + match_object.group('channel')
@@ -351,6 +388,8 @@ class PCANTracePatternV20(PCANTracePatternV13):
     """
     pattern = re.compile(
         r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>\w+)\s+(?P<dlc>[0-9]{1,4})(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
+    # PCAN v2.x non-data types: Error, Status, Event, Error Counter.
+    _non_data = re.compile(r'^\s*\d+\s+\d+\.\d+\s+(?:ER|ST|EV|EC)\b')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcanx'
@@ -405,20 +444,56 @@ class Parser:
         self.stream = stream
         self.pattern: BasePattern | None = None
         self.tz = tz
+        self._patterns = (
+            CandumpDefaultPattern(),
+            CandumpTimestampedPattern(tz),
+            CandumpAbsoluteLogPattern(),
+            CandumpDefaultLogPattern(tz),
+            PCANTracePatternV21(),
+            PCANTracePatternV20(),
+            PCANTracePatternV13(),
+            PCANTracePatternV12(),
+            PCANTracePatternV11(),
+            PCANTracePatternV10(),
+        )
+
+    def _detect(self, line: str) -> tuple[BasePattern | None, ParseResult]:
+        """Try all patterns and return ``(selected_pattern, result)``.
+
+        Returns both so the first frame is not parsed twice. Non-data records
+        (comments, headers, leading error frames) return ``(None, result)`` so
+        they do not prematurely lock in a log format.
+        """
+        # PCAN comments are free text and can resemble candump frames.
+        if line.lstrip().startswith(';'):
+            return None, _IGNORED
+        for p in self._patterns:
+            result = p.parse_line(line)
+            if isinstance(result, DataFrame):
+                return p, result
+            if isinstance(result, IgnoredRecord):
+                return None, result
+
+        return None, None
 
     def detect_pattern(self, line: str) -> BasePattern | None:
-        for p in [CandumpDefaultPattern(), CandumpTimestampedPattern(self.tz), CandumpDefaultLogPattern(self.tz), CandumpAbsoluteLogPattern(), PCANTracePatternV21(), PCANTracePatternV20(), PCANTracePatternV13(), PCANTracePatternV12(), PCANTracePatternV11(), PCANTracePatternV10()]:
-            if p.match(line) is not None:
-                return p
+        return self._detect(line)[0]
 
-        return None
+    def parse_line(self, line: str) -> ParseResult:
+        """Return a frame, an IgnoredRecord for a recognized non-data
+        record, or None for an unparseable line. Only frames select a format.
+        """
+        if self.pattern is None:
+            self.pattern, result = self._detect(line)
+            return result
+        return self.pattern.parse_line(line)
 
     def parse(self, line: str) -> DataFrame | None:
-        if self.pattern is None:
-            self.pattern = self.detect_pattern(line)
-        if self.pattern is None:
-            return None
-        return self.pattern.match(line)
+        """Return a parsed ``DataFrame``, or ``None`` for non-data and
+        unparseable lines.
+        """
+        result = self.parse_line(line)
+        return result if isinstance(result, DataFrame) else None
 
     @overload
     def iterlines(self) -> Iterator[tuple[str, DataFrame]]:

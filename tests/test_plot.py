@@ -6,6 +6,7 @@ import os
 import re
 import unittest
 from io import StringIO
+from typing import Any
 from unittest import mock
 
 import cantools
@@ -132,6 +133,136 @@ class CanToolsPlotTest(unittest.TestCase):
 
 
     # ------- test different timestamp formats -------
+
+    def assert_fl_points(
+        self,
+        data: str,
+        xs: list[Any],
+        ys: list[float | None],
+        *options: str,
+    ) -> list[Any]:
+        argv = ['cantools', 'plot', *options, self.DBC_FILE, '*FL']
+        with (
+            mock.patch('sys.stdin', StringIO(data)),
+            mock.patch('sys.stdout', StringIO()) as stdout,
+            mock.patch('sys.argv', argv),
+            PyplotMock() as plt,
+        ):
+            cantools._main()
+        self.assertEqual(stdout.getvalue(), '')
+        self.assertIn(mock.call.subplot().plot(xs, ys, '', label='BREMSE_33.whlspeed_FL [m/s]'),
+                      plt.mock_calls)
+        return list(plt.mock_calls)
+
+    def test_relative_time_bounds_and_gaps(self) -> None:
+        data = """\
+(001.000001) vcan0 00000343#B504CB04AE04BC04
+(001.000003) vcan0 00000343#650457045E047404
+(001.000008) vcan0 00000343#B504CB04AE04BC04
+"""
+        self.assert_fl_points(data, [1.000001, 1.000003, 1.000004, 1.000008],
+                              [18.828125, 17.578125, None, 18.828125],
+                              '--start', '1.000001', '--stop', '1.000008', '--break-time', '0.000002')
+
+    def test_first_frame_selects_format_even_with_line_numbers(self) -> None:
+        row = 'vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04\n'
+        rows = [row, '(001.000000) ' + row, '(2025-01-01 12:30:00) ' + row,
+                '(001.000000) vcan0 343#B504CB04AE04BC04\n',
+                '1 1000.000 DT 1 0343 Rx - 8 B5 04 CB 04 AE 04 BC 04\n']
+        for first in rows:
+            with self.subTest(first=first):
+                data = 'invalid\n' + first + ''.join(r for r in rows if r != first) + first
+                self.assert_fl_points(data, [2, 7], [18.828125] * 2,
+                                      '--line-numbers', '--ignore-invalid-syntax')
+
+    def test_other_formats_report_invalid_syntax(self) -> None:
+        compact = '(001.000000) can0 343#B504CB04AE04BC04\n'
+        long = '(002.000000) can0 343 [8] 65 04 57 04 5E 04 74 04'
+        self.assert_same_plot(compact + long, compact, f"Failed to parse line: '{long}'\n")
+
+    def test_multiline_container_does_not_shift_bounds(self) -> None:
+        database = 'tests/files/arxml/system-4.2.arxml'
+        raw = """\
+can0 066 [13] 0A 0B 0C 09 7B 00 C8 01 04 56 0E 49 40
+can0 064 [6] 01 02 03 04 05 06
+"""
+        with (
+            mock.patch('sys.argv', ['cantools', 'decode', database]),
+            mock.patch('sys.stdin', StringIO(raw)),
+            mock.patch('sys.stdout', StringIO()) as decoded,
+        ):
+            cantools._main()
+        self.assertIn('    message1(', decoded.getvalue())
+        argv = ['cantools', 'plot', '--line-numbers', '--start', '2', '--stop', '2',
+                '--no-units', database, 'Message3.message3_CRC']
+        with (
+            mock.patch('sys.argv', argv),
+            mock.patch('sys.stdin', StringIO(decoded.getvalue())),
+            mock.patch('sys.stdout', StringIO()) as stdout,
+            PyplotMock() as plt,
+        ):
+            cantools._main()
+        self.assertEqual(stdout.getvalue(), '')
+        self.assertIn(mock.call.subplot().plot([2], [1], '', label='Message3.message3_CRC'),
+                      plt.mock_calls)
+
+    def test_decode_continuations_require_frame(self) -> None:
+        row = '(001.000000) can0 343#B504CB04AE04BC04'
+        block = 'Name-with spaces(\n    signal.name: on\n)\n'
+        self.assert_same_plot(row + ' ::\n' + block + 'Foo(\n    name: value\n)\n', row,
+                              "Failed to parse line: 'Foo('\n"
+                              "Failed to parse line: '    name: value'\n"
+                              "Failed to parse line: ')'\n")
+
+    def test_leading_error_reference_across_midnight(self) -> None:
+        data = """\
+(2025-01-01 23:59:58) vcan0 20000080 [0] ERRORFRAME
+(2025-01-02 00:00:01) vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04
+(2025-01-02 00:00:02) vcan0 00000343 [8] 65 04 57 04 5E 04 74 04
+"""
+        times = [datetime.datetime.fromisoformat(f'2025-01-02 00:00:0{s}') for s in (1, 2)]
+        calls = self.assert_fl_points(data, times, [18.828125, 17.578125], '--start', '23:59:59')
+        self.assertIn(mock.call.subplot().set_xlabel(self.XLABEL_tA % '01.01.2025'), calls)
+        calls = self.assert_fl_points(data, times, [18.828125, 17.578125])
+        self.assertIn(mock.call.subplot().set_xlabel(self.XLABEL_tA % '02.01.2025'), calls)
+
+    def test_plot_timestamp_padding(self) -> None:
+        epoch = self.parse_absolute_seconds('0000691200.000000')
+        for timestamp, x, label in [
+            ('0000691200.000000', epoch, self.XLABEL_ta % self.parse_start_time(epoch)),
+            ('691200.000000', 691200.0, self.XLABEL_tz),
+        ]:
+            argv = ['cantools', 'plot', self.DBC_FILE, '*FL']
+            line = f'({timestamp}) vcan0 00000343#B504CB04AE04BC04\n'
+            with (
+                self.subTest(timestamp=timestamp),
+                mock.patch('sys.stdin', StringIO(line)),
+                mock.patch('sys.argv', argv),
+                PyplotMock() as plt,
+            ):
+                cantools._main()
+                self.assertIn(mock.call.subplot().plot([x], [18.828125], '',
+                              label='BREMSE_33.whlspeed_FL [m/s]'), plt.mock_calls)
+                self.assertIn(mock.call.subplot().set_xlabel(label), plt.mock_calls)
+
+    def test_plot_mixed_timestamps(self) -> None:
+        argv = ['cantools', 'plot', self.DBC_FILE, '*FL']
+        lines = ['(000.000000) vcan0 00000343#B504CB04AE04BC04\n',
+                 '(1609395080.446193) vcan0 00000343#650457045E047404\n']
+        for data in (''.join(lines), ''.join(reversed(lines))):
+            with (
+                mock.patch('sys.stdin', StringIO(data)),
+                mock.patch('sys.argv', argv),
+                PyplotMock(),
+                self.assertRaisesRegex(SystemExit, 'Mixed absolute and relative timestamps at line 2.*--line-numbers'),
+            ):
+                cantools._main()
+
+        argv.insert(2, '--line-numbers')
+        with mock.patch('sys.stdin', StringIO(''.join(lines))), mock.patch('sys.argv', argv), PyplotMock() as plt:
+            cantools._main()
+            self.assertIn(mock.call.subplot().plot([1, 2], [18.828125, 17.578125], '',
+                          label='BREMSE_33.whlspeed_FL [m/s]'), plt.mock_calls)
 
     def test_plot_tA(self):
         argv = ['cantools', 'plot', self.DBC_FILE]
@@ -660,6 +791,99 @@ Failed to parse line: '(1609395081.146193) vcan0 00000343#B504_C'
 Failed to parse line: '(1609395081.246193) vcan0 00000343##1B504CB04AE04BC04_C'
 """)
 
+    def test_plot_mismatched_length_is_invalid_syntax(self) -> None:
+        valid = 'vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04\n'
+        truncated = 'vcan0 00000343 [8] B5 04 CB 04 AE 04 BC'
+        self.assert_same_plot(valid + truncated, valid, f"Failed to parse line: '{truncated}'\n")
+
+    def test_candump_trailing_text(self) -> None:
+        row = 'vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04'
+        bad = [row + ' garbage', row + ' C']
+        self.assert_same_plot('\n'.join([row, *bad]), row,
+                              ''.join(f"Failed to parse line: '{line}'\n" for line in bad))
+        ascii_row = 'vcan0 00000343 [8] 41 20 3A 3A 42 43 44 45'
+        self.assert_same_plot(ascii_row + "   'A ::BCDE' :: BREMSE_33(...)", ascii_row)
+
+    def test_pcan_decode_pipeline_and_bounds(self) -> None:
+        data = """\
+;$FILEVERSION=2.1
+1 1000.000 DT 1 0343 Rx - 8 B5 04 CB 04 AE 04 BC 04
+2 1200.000 ER 1 - Rx - 5 04 00 02 00 00
+3 1334.224 DT 1 0343 Rx - 8 65 04 57 04 5E 04 74 04
+4 2000.000 DT 1 0343 Rx - 8 B5 04 CB 04 AE 04 BC 04
+"""
+        for options in ([], ['--single-line']):
+            with (
+                self.subTest(options=options),
+                mock.patch('sys.argv', ['cantools', 'decode', *options, self.DBC_FILE]),
+                mock.patch('sys.stdin', StringIO(data)),
+                mock.patch('sys.stdout', StringIO()) as stdout,
+            ):
+                cantools._main()
+                decoded = stdout.getvalue()
+                self.assertIn('BREMSE_33(', decoded)
+                self.assert_fl_points(decoded, [1.334224], [17.578125], '--start', '1.334224', '--stop', '1.334224')
+                self.assert_fl_points(decoded, [4], [17.578125], '--line-numbers', '--start', '3', '--stop', '4')
+
+    def test_pcan_remote_and_empty(self) -> None:
+        self.assert_same_plot("""\
+1 1000.000 RR 1 00000343 Rx - 8
+2 1200.000 DT 1 00000343 Rx - 0
+3 1500.000 DT 1 00000343 Rx - 8 65 04 57 04 5E 04 74 04
+""", '(001.500000) vcan0 00000343#650457045E047404',
+                              'Failed to parse data of frame id 835 (0x343): Wrong data size: 0 instead of 8 bytes\n' * 2)
+
+    def test_plot_pcan_trace(self) -> None:
+        reference = """\
+ (001.000000)  vcan0  00000343   [8]  B5 04 CB 04 AE 04 BC 04
+ (002.001500)  vcan0  00000343   [8]  65 04 57 04 5E 04 74 04
+"""
+        self.assert_same_plot("""\
+;$FILEVERSION=1.1
+;$STARTTIME=43423.4375
+;   Message Number
+;---+--   ----+----  --+--  ----+---  +  -+ -- -- -- -- -- -- --
+     1)      1000.0  Rx     00000343  8  B5 04 CB 04 AE 04 BC 04
+     2)      1500.0  Error      0008  4  00 19 08 08
+     3)      1600.0  Warng  FFFFFFFF  4  00 00 00 04 BUSLIGHT
+     4)      2001.5  Rx     00000343  8  65 04 57 04 5E 04 74 04
+""", reference)
+        # PCAN v2.1 with status/error/event/error-counter records
+        self.assert_same_plot("""\
+;$FILEVERSION=2.1
+;$STARTTIME=43423.4375
+     1      1000.000 DT 1 00000343 Rx - 8 B5 04 CB 04 AE 04 BC 04
+     2      1200.000 ER 1 - Rx - 5 04 00 02 00 00
+     3      1300.000 EV 1 User-defined event for bus 1
+     4      1400.000 ST 1 - Rx - 4 00 00 00 08
+     5      1500.000 EC 1 - Rx - 2 02 02
+     6      2001.500 DT 1 00000343 Rx - 8 65 04 57 04 5E 04 74 04
+""", reference)
+        # PCAN trace piped through `cantools decode` (single-line and multi-line)
+        self.assert_same_plot("""\
+;$FILEVERSION=1.1
+     1)      1000.0  Rx     00000343  8  B5 04 CB 04 AE 04 BC 04 :: BREMSE_33(whlspeed_FL: 18.828125 m/s)
+     2)      1500.0  Error      0008  4  00 19 08 08
+     3)      2001.5  Rx     00000343  8  65 04 57 04 5E 04 74 04 ::
+BREMSE_33(
+    whlspeed_FL: 17.578125 m/s
+)
+""", reference)
+
+    def test_plot_leading_error_frame_and_decode_spacing(self) -> None:
+        reference = """\
+(1609395080.446193) vcan0 00000343#B504CB04AE04BC04
+(1609395081.447989) vcan0 00000343#650457045E047404
+"""
+        self.assert_same_plot("""\
+(1609300000.000000) vcan0 20000080#0000000000000000
+(1609395080.446193) vcan0 00000343#B504CB04AE04BC04  :: BREMSE_33(whlspeed_FL: 18.828125 m/s)
+(1609395081.447989) vcan0 00000343#650457045E047404   ::
+BREMSE_33(
+    whlspeed_FL: 17.578125 m/s
+)
+""", reference)
+
 
     # ------- test signal command line argument(s) -------
 
@@ -1124,7 +1348,7 @@ invalid syntax
  (2020-12-29 11:33:25.288070)  vcan0  00000343   [8]  EE 05 D9 05 D9 05 F5 05
  (2020-12-29 11:33:25.288811)  vcan0  1000024A   [8]  25 05 34 05 2C 05 49 05
  (2020-12-29 11:33:26.290617)  vcan0  00000343   [8]  8B 06 AE 06 B5 06 8B 06
- (2020-12-29 11:33:26.291364)  vcan0  0000024A   [8]  32 05 47 05 55 05 40
+ (2020-12-29 11:33:26.291364)  vcan0  0000024A   [7]  32 05 47 05 55 05 40
  (2020-12-29 11:33:27.292325)  vcan0  00000343   [8]  37 07 45 07 37 07 3E 07
 invalid syntax
  (2020-12-29 11:33:27.293045)  vcan0  0000024A   [8]  85 05 7E 05 7E 05 94 05
@@ -2303,7 +2527,7 @@ after 6
             for i in range(len(expected_subplot_calls)):
                 self.assertListEqual(subplots[i].mock_calls, expected_subplot_calls[i], msg=f"calls don't match for subplot {i}")
 
-    def test_standard_and_extended_frame_with_same_id(self):
+    def test_standard_and_extended_frame_with_same_id(self) -> None:
         database = cantools.database.Database(messages=[
             cantools.database.Message(0x123, 'Standard', 1, [
                 cantools.database.Signal('Value', 0, 8, unit='V'),
@@ -2313,23 +2537,25 @@ after 6
             ], is_extended_frame=True),
         ])
         argv = ['cantools', 'plot', 'fixture.dbc']
-        input_data = """\
- can0  123   [1]  01
- can0  00000123   [1]  02
-"""
-
-        subplots = [SubplotMock()]
-        plt = PyplotMock()
-        plt.subplot.side_effect = subplots
-
-        with mock.patch('cantools.database.load_file', return_value=database), mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.argv', argv), plt:
-            cantools._main()
-
-        self.assertListEqual(subplots[0].mock_calls, [
-            mock.call.plot([2], [2], '', label='Extended.Value [V]'),
-            mock.call.plot([1], [1], '', label='Standard.Value [V]'),
-            mock.call.set_xlabel(self.XLABEL_LINE_NUMBER),
-        ])
+        for input_data, label in [
+            (' can0  123   [1]  01\n can0  00000123   [1]  02\n', self.XLABEL_LINE_NUMBER),
+            ('1 1000.000 DT 1 0123 Rx - 1 01\n2 2000.000 DT 1 00000123 Rx - 1 02\n', self.XLABEL_tz),
+        ]:
+            subplot = SubplotMock()
+            with (
+                self.subTest(label=label),
+                mock.patch('cantools.database.load_file', return_value=database),
+                mock.patch('sys.stdin', StringIO(input_data)),
+                mock.patch('sys.argv', argv),
+                PyplotMock() as plt,
+            ):
+                plt.subplot.side_effect = [subplot]
+                cantools._main()
+            self.assertListEqual(subplot.mock_calls, [
+                mock.call.plot([2], [2], '', label='Extended.Value [V]'),
+                mock.call.plot([1], [1], '', label='Standard.Value [V]'),
+                mock.call.set_xlabel(label),
+            ])
 
     def test_signal_without_unit(self):
         database = cantools.database.Database(messages=[

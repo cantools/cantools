@@ -6,6 +6,8 @@ import os
 import pickle
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import timeit
 import unittest.mock
@@ -5088,6 +5090,41 @@ BA_ "GenMsgSendType" BO_ 1 "";
             "at line 1, column 9: \"CM_ BO_ >>!<<\"Foo.\";\"\", KCD: \"syntax "
             "error: line 1, column 0\", SYM: \"Only SYM version 6.0 is "
             "supported.\", CDD: \"syntax error: line 1, column 0\"")
+
+    def test_dbc_invalid_multiplexed_signal_marker(self):
+        dbc = ('VERSION ""\n'
+               '\n'
+               'BU_: ECU\n'
+               '\n'
+               'BO_ 100 M: 8 ECU\n'
+               ' SG_ Mux M : 0|8@1+ (1,0) [0|255] "" ECU\n'
+               ' SG_ Sig x0 : 8|8@1+ (1,0) [0|255] "" ECU\n')
+
+        with self.assertRaises(ParseError) as cm:
+            dbc_loader.load_string(dbc)
+
+        self.assertEqual(
+            str(cm.exception),
+            'multiplexed signals must specify a m<ID> as their multiplexer marker')
+
+        # The marker check must also apply when Python runs with optimizations
+        # enabled, where assert statements are stripped.
+        script = (
+            'from cantools.database.can.formats.dbc import dbc_loader\n'
+            'from cantools.database.errors import ParseError\n'
+            f'dbc = {dbc!r}\n'
+            'try:\n'
+            '    dbc_loader.load_string(dbc)\n'
+            'except ParseError:\n'
+            '    pass\n'
+            'else:\n'
+            '    raise SystemExit("ParseError not raised")\n'
+        )
+        result = subprocess.run([sys.executable, '-O', '-c', script],
+                                capture_output=True,
+                                text=True,
+                                check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_get_node_by_name(self):
         db = cantools.database.load_file('tests/files/kcd/the_homer.kcd')

@@ -480,7 +480,8 @@ class Tester:
             raise Error(f"expected bus name in {bus_names}, but got '{bus_name}'")
 
         for message in database.messages:
-            # A container message carries other messages instead of signals.
+            # Only messages of the chosen bus are used. A container message is left
+            # out, as it carries other messages instead of signals.
             if message.bus_name == bus_name and not message.is_container:
                 self._messages[message.name] = Message(message,
                                                        can_bus,

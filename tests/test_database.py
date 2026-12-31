@@ -25,6 +25,10 @@ import cantools.autosar
 import cantools.database
 from cantools.database import Message, Signal
 from cantools.database.can.formats import arxml, dbc, kcd, sym
+from cantools.database.can.formats.arxml.message_specifics import (
+    AutosarMessageSpecifics,
+)
+from cantools.database.can.formats.arxml.system_loader import SystemLoader
 from cantools.database.can.formats.dbc import dbc_loader
 from cantools.database.can.formats.dbc.dbc_writer import LongNamesConverter
 from cantools.database.conversion import BaseConversion
@@ -6070,6 +6074,8 @@ SG_MUL_VAL_ 100 B Inner 3-3;
 
         # Signal outside the message.
         datas = [
+            Data(start=-1, length=1, byte_order='big_endian'),
+            Data(start=-1, length=1, byte_order='little_endian'),
             Data(start=56, length=2, byte_order='big_endian'),
             Data(start=63, length=2, byte_order='little_endian'),
             Data(start=64, length=1, byte_order='big_endian'),
@@ -6189,6 +6195,18 @@ SG_MUL_VAL_ 100 B Inner 3-3;
         self.assertEqual(
             str(cm.exception),
             'The signals Child0 and Other are overlapping in message M.')
+
+    def test_strict_mixed_endian_cross_byte_boundaries(self):
+        # Big-endian signal occupies bits 1, 0, 15, 14, leaving bits 2..13.
+        big = Signal('Big', 1, 4, byte_order='big_endian')
+        little = Signal('Little', 2, 12, byte_order='little_endian')
+        message = Message(1, 'M', 2, [big, little], strict=True)
+        self.assertEqual(message.encode({'Big': 15, 'Little': 0}), b'\x03\xc0')
+        self.assertEqual(message.encode({'Big': 0, 'Little': 4095}), b'\xfc\x3f')
+
+        for start in (1, 2):
+            with self.subTest(start=start), self.assertRaisesRegex(Error, 'overlapping'):
+                Message(1, 'M', 2, [big, Signal('Little', start, 13)], strict=True)
 
     def test_strict_multiplexer(self):
         # Signals not overlapping.
@@ -8303,7 +8321,7 @@ BO_ 287 Message01: 1 Vector__XXX
         # test multiple child node matches
         children1 = loader._get_arxml_children(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         childen1_short_names = \
-            [x.find("ns:SHORT-NAME", loader._xml_namespaces).text for x in children1]
+            [loader._get_text(x, "SHORT-NAME") for x in children1]
 
         self.assertEqual(childen1_short_names,
                          [
@@ -8332,7 +8350,7 @@ BO_ 287 Message01: 1 Vector__XXX
         with self.assertRaises(ParseError) as cm:
             loader._get_arxml_children(loader._root, ["AR-PACKAGES", "AR-PACKAGE"])
         self.assertEqual(str(cm.exception),
-                         "Encountered a a non-unique child node of type AR-PACKAGE which ought to be unique")
+                         "Encountered a non-unique child node of type AR-PACKAGE which ought to be unique")
 
         # test the reference cache
         foo = loader._follow_arxml_reference(loader._root, "/CanFrame/Message1", "CAN-FRAME")
@@ -11630,6 +11648,223 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
 
         self.assertEqual(db.version, '1.0')
         self.assertEqual([message.name for message in db.messages], ['M'])
+
+    def test_arxml_pdu_message_index_dedup_and_order(self):
+        """Ensure _build_pdu_message_index deduplicates PDU paths per message
+        and keeps top-level messages before contained messages.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        loader = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None)
+
+        top_spec = AutosarMessageSpecifics()
+        top_spec._pdu_paths = ['/P/Shared', '/P/Shared']
+        top_msg = cantools.database.can.Message(
+            frame_id=0x10, name='Top', length=8, signals=[], autosar_specifics=top_spec
+        )
+
+        contained_spec = AutosarMessageSpecifics()
+        contained_spec._pdu_paths = ['/P/Shared', '/P/OnlyChild', '/P/OnlyChild']
+        contained_msg = cantools.database.can.Message(
+            frame_id=1, header_id=0x20, name='Child', length=8, signals=[],
+            autosar_specifics=contained_spec,
+        )
+        container_spec = AutosarMessageSpecifics()
+        container_spec._pdu_paths = ['/P/Container']
+        container_msg = cantools.database.can.Message(
+            frame_id=0x11, name='Container', length=16, signals=[],
+            contained_messages=[contained_msg], autosar_specifics=container_spec,
+        )
+
+        loader._build_pdu_message_index([container_msg, top_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/Shared'], [top_msg, contained_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/OnlyChild'], [contained_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/Container'], [container_msg])
+
+    def test_arxml_late_short_name_package(self):
+        base_xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+
+        # Move SHORT-NAME after ELEMENTS in first AR-PACKAGE with whitespace text -> must raise.
+        root = ElementTree.fromstring(base_xml)
+        pkg = root.find('.//{*}AR-PACKAGE')
+        sn = pkg.find('{*}SHORT-NAME')
+        orig_name = sn.text
+        pkg.remove(sn)
+        sn.text = '   '
+        pkg.append(sn)
+        with self.assertRaises(ParseError):
+            cantools.database.can.formats.arxml.load_string(
+                ElementTree.tostring(root, encoding='unicode')
+            )
+
+        # Valid late SHORT-NAME must still load cleanly.
+        sn.text = orig_name
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        self.assertIsNotNone(db.get_message_by_name('MY_MESSAGE_XIX_MY_CLUSTER'))
+
+    def test_arxml_lazy_unnamed_node_relative_reference(self):
+        """Ensure unnamed XML elements are omitted from _node_to_arxml_path
+        until a relative reference triggers lazy population.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/schema/r4.0}'
+        const_ref = root.find(f'.//{ns}CONSTANT-REFERENCE')
+        self.assertIsNotNone(const_ref)
+
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        self.assertNotIn(const_ref, loader._node_to_arxml_path)
+
+        resolved = loader._get_absolute_arxml_path(const_ref, 'BooleanFalse')
+        self.assertIn(const_ref, loader._node_to_arxml_path)
+        self.assertEqual(resolved, '/Constants/BooleanFalse')
+
+        db = loader.load()
+        self.assertGreater(len(db.messages), 0)
+
+    def test_arxml_absolute_references_keep_sparse_index(self):
+        root = ElementTree.parse('tests/files/arxml/compu_method_no_category.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        db = loader.load()
+        self.assertEqual(db.messages[0].autosar.pdu_paths, ['/PDU/MY_MESSAGE_XIX_MY_CLUSTER'])
+        pdu_ref = root.find('.//{*}PDU-REF')
+        self.assertIsNotNone(pdu_ref)
+        self.assertNotIn(pdu_ref, loader._node_to_arxml_path)
+
+    def test_arxml_literal_init_value_lookup(self):
+        root = ElementTree.parse('tests/files/arxml/compu_method_no_category.arxml').getroot()
+        signal = root.find('.//{*}I-SIGNAL')
+        init = signal.find('{*}INIT-VALUE')
+        # Only literal wrappers count, and empty ones have no value specification.
+        signal.insert(0, ElementTree.Element(init.tag + '-REF'))
+        signal.insert(1, ElementTree.Element(init.tag))
+        init.find('.//{*}VALUE').text = '1'
+        db = SystemLoader(root, strict=True, sort_signals=None).load()
+        self.assertEqual(db.messages[0].signals[0].raw_initial, 1)
+
+    def test_arxml_shared_compu_method_choices_isolated(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/schema/r4.0}'
+        cm_with_vt = next(
+            cm.find(f'{ns}SHORT-NAME').text
+            for cm in root.findall(f'.//{ns}COMPU-METHOD')
+            if cm.find(f'.//{ns}VT') is not None
+        )
+        cm_refs = root.findall(f'.//{ns}COMPU-METHOD-REF')
+        target_cm = next(ref.text for ref in cm_refs if ref.text.endswith(f'/{cm_with_vt}'))
+
+        for ref in cm_refs:
+            ref.text = target_cm
+
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        sigs_with_choices = [s for m in db.messages for s in m.signals if s.choices]
+        self.assertGreaterEqual(len(sigs_with_choices), 2)
+        first_key = next(iter(sigs_with_choices[0].choices))
+        sigs_with_choices[0].choices[first_key].comments['EN'] = 'mutated'
+        self.assertNotEqual(
+            sigs_with_choices[1].choices[first_key].comments.get('EN'),
+            'mutated',
+        )
+
+    def test_arxml3_shared_base_type_without_encoding_not_cached(self):
+        """Ensure AUTOSAR 3 signals sharing a SW-BASE-TYPE without
+        BASE-TYPE-ENCODING still fall back to their own DATA-TYPE signedness.
+        """
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/3.2.3}'
+
+        data_types_elems = next(
+            pkg.find(f'{ns}ELEMENTS')
+            for pkg in root.findall(f'.//{ns}AR-PACKAGE')
+            if pkg.find(f'{ns}SHORT-NAME').text == 'DataTypes'
+        )
+        shared_bt = ElementTree.SubElement(data_types_elems, f'{ns}SW-BASE-TYPE')
+        ElementTree.SubElement(shared_bt, f'{ns}SHORT-NAME').text = 'SharedBase'
+
+        for dt_name, lower in (('Movement', '0'), ('Position', '-4')):
+            dt = next(
+                el for el in data_types_elems.findall(f'{ns}INTEGER-TYPE')
+                if el.find(f'{ns}SHORT-NAME').text == dt_name
+            )
+            props = dt.find(f'{ns}SW-DATA-DEF-PROPS')
+            bt_ref = ElementTree.SubElement(
+                props, f'{ns}BASE-TYPE-REF', {'DEST': 'SW-BASE-TYPE'}
+            )
+            bt_ref.text = '/DataTypes/SharedBase'
+            dt.find(f'{ns}LOWER-LIMIT').text = lower
+
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        sigs = {s.name: s for m in db.messages for s in m.signals}
+        self.assertFalse(sigs['Movement'].is_signed)
+        self.assertTrue(sigs['Position'].is_signed)
+
+    def test_arxml_loader_reuse_after_mutating_choices(self):
+        """Ensure reusing a SystemLoader after mutating choices from an earlier
+        load() does not leak mutations into subsequent load() results.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        loader = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None)
+
+        db1 = loader.load()
+        sig1 = next(s for m in db1.messages for s in m.signals if s.choices)
+        first_key = next(iter(sig1.choices))
+        sig1.choices[first_key].comments['EN'] = 'mutated'
+
+        db2 = loader.load()
+        sig2 = next(s for m in db2.messages for s in m.signals if s.name == sig1.name)
+        self.assertNotEqual(sig2.choices[first_key].comments.get('EN'), 'mutated')
+
+    def test_arxml_loader_reloads_signal_metadata(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+
+        def load_signals():
+            return {s.name: s for m in loader.load().messages for s in m.signals}
+
+        first = load_signals()
+        self.assertEqual(first['signal1'].unit, 'm')
+        self.assertTrue(first['signal2'].is_signed)
+        root.find(".//{*}UNIT[{*}SHORT-NAME='meters']/{*}DISPLAY-NAME").text = 'cm'
+        root.find(".//{*}SW-BASE-TYPE[{*}SHORT-NAME='S16']/{*}BASE-TYPE-ENCODING").text = 'NONE'
+        second = load_signals()
+        self.assertEqual(second['signal1'].unit, 'cm')
+        self.assertFalse(second['signal2'].is_signed)
+
+    def test_arxml_loader_releases_messages_on_success_and_failure(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        with (
+            unittest.mock.patch.object(loader, '_load_e2e_properties', side_effect=ParseError('E2E')),
+            self.assertRaisesRegex(ParseError, 'E2E'),
+        ):
+            loader.load()
+        self.assertFalse(loader._pdu_path_to_messages)
+        self.assertTrue(loader.load().messages)
+        self.assertFalse(loader._pdu_path_to_messages)
+
+    def test_arxml_value_spec_with_xml_comment(self):
+        """Ensure XML comments before value specifications are skipped when
+        the ElementTree was parsed with insert_comments=True.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        self.assertIn('<INIT-VALUE>', xml)
+        xml_with_comment = xml.replace('<INIT-VALUE>', '<INIT-VALUE><!-- init comment -->', 1)
+
+        parser = ElementTree.XMLParser(
+            target=ElementTree.TreeBuilder(insert_comments=True)
+        )
+        root_with_comment = ElementTree.fromstring(xml_with_comment, parser=parser)
+        db_with_comment = SystemLoader(root_with_comment, strict=True, sort_signals=None).load()
+        db_plain = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None).load()
+
+        initials_with_comment = {
+            s.name: s.raw_initial for m in db_with_comment.messages for s in m.signals
+        }
+        initials_plain = {
+            s.name: s.raw_initial for m in db_plain.messages for s in m.signals
+        }
+        self.assertEqual(initials_with_comment, initials_plain)
 
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.

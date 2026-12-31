@@ -83,6 +83,50 @@ def _element_text(elem: ElementTree.Element) -> str:
     return elem.text
 
 
+def _first_value_specification(
+    elem: ElementTree.Element, wrapper_tag: str | None = None,
+) -> ElementTree.Element | None:
+    """Match the first value element, skipping empty wrappers, comments and PIs."""
+    wrappers = (elem,) if wrapper_tag is None else elem.findall(wrapper_tag)
+    for wrapper in wrappers:
+        for child in wrapper:
+            if isinstance(child.tag, str):
+                return child
+    return None
+
+
+class _NsTagCache(dict[str, str]):
+    """Cache mapping unprefixed XML tag names to namespace-qualified tags."""
+
+    def __init__(self, ns_prefix: str) -> None:
+        super().__init__()
+        self._ns_prefix = ns_prefix
+
+    def __missing__(self, tag_name: str) -> str:
+        tag = f'{self._ns_prefix}{tag_name}'
+        self[tag_name] = tag
+        return tag
+
+
+class _TagInfoCache(dict[str, tuple[str, str, bool]]):
+    """Cache mapping ARXML path steps to ``(tag, ref_tag, is_nodeset)``."""
+
+    def __init__(self, ns_prefix: str) -> None:
+        super().__init__()
+        self._ns_prefix = ns_prefix
+
+    def __missing__(self, raw_tag: str) -> tuple[str, str, bool]:
+        is_nodeset = '*' in raw_tag[:2]
+        clean = raw_tag.lstrip('*&')
+        info = (
+            f'{self._ns_prefix}{clean}',
+            f'{self._ns_prefix}{clean}-REF',
+            is_nodeset,
+        )
+        self[raw_tag] = info
+        return info
+
+
 class SystemLoader:
     def __init__(self,
                  root: ElementTree.Element,
@@ -100,7 +144,6 @@ class SystemLoader:
 
         xml_namespace = m.group(1)
         self.xml_namespace = xml_namespace
-        self._xml_namespaces = { 'ns': xml_namespace }
 
         m = re.match(r'^http://autosar\.org/schema/r(4\.[0-9.]*)$',
                      xml_namespace)
@@ -155,6 +198,30 @@ class SystemLoader:
             raise NotImplementedError('This class only supports AUTOSAR '
                                       'versions 3 and 4')
 
+        # Per-loader caches to avoid repeating namespace tag formatting,
+        # reparsing shared signal metadata, and rescanning messages per PDU.
+        ns_prefix = f'{{{xml_namespace}}}'
+        self._tag_cache = _TagInfoCache(ns_prefix)
+        self._ns_tags = _NsTagCache(ns_prefix)
+        self._sub_packages_tag = 'AR-PACKAGES' if self.autosar_version_newer(4) else 'SUB-PACKAGES'
+        self._general_purpose_pdu_tags = frozenset(
+            self._ns_tags[tag]
+            for tag in (
+                'N-PDU',
+                'GENERAL-PURPOSE-PDU',
+                'GENERAL-PURPOSE-I-PDU',
+                'USER-DEFINED-I-PDU',
+                'USER-DEFINED-PDU',
+                'DCM-I-PDU',
+            )
+        )
+        self._compu_method_cache: dict[
+            ElementTree.Element, tuple[float | None, float | None, float, float, Choices | None]
+        ] = {}
+        self._base_type_cache: dict[ElementTree.Element, tuple[bool, bool]] = {}
+        self._unit_cache: dict[ElementTree.Element, str | None] = {}
+        self._pdu_path_to_messages: dict[str, tuple[Message, ...]] = {}
+
         self._create_arxml_reference_dicts()
 
     def autosar_version_newer(
@@ -200,33 +267,38 @@ class SystemLoader:
         # actually used by the ARXML
         return True
 
+    def _get_sub_packages(self, package: ElementTree.Element) -> ElementTree.Element | None:
+        return package.find(self._ns_tags[self._sub_packages_tag])
+
     def load(self) -> InternalDatabase:
-        if self.autosar_version_newer(4):
-            root_packages = self._root.find("./ns:AR-PACKAGES",
-                                            self._xml_namespaces)
-        else:
-            # AUTOSAR3 puts the top level packages beneath the
-            # TOP-LEVEL-PACKAGES XML tag.
-            root_packages = self._root.find("./ns:TOP-LEVEL-PACKAGES",
-                                            self._xml_namespaces)
+        root_tag = 'AR-PACKAGES' if self.autosar_version_newer(4) else 'TOP-LEVEL-PACKAGES'
+        root_packages = self._root.find(self._ns_tags[root_tag])
 
         if root_packages is not None:
-            buses = self._load_buses(root_packages)
-            nodes = self._load_nodes(root_packages)
-            messages = self._load_messages(root_packages)
+            try:
+                buses = self._load_buses(root_packages)
+                nodes = self._load_nodes(root_packages)
+                messages = self._load_messages(root_packages)
+                self._build_pdu_message_index(messages)
 
-            # the senders and receivers can only be loaded once all
-            # messages are known...
-            self._load_senders_and_receivers(root_packages, messages)
+                # the senders and receivers can only be loaded once all
+                # messages are known...
+                self._load_senders_and_receivers(root_packages)
 
-            # although there must only be one system globally, it can be
-            # located within any package and the parameters which it
-            # specifies affect a bunch of messages at once. we thus have
-            # to load it separately...
-            comment = self._load_system(root_packages, messages)
+                # although there must only be one system globally, it can be
+                # located within any package and the parameters which it
+                # specifies affect a bunch of messages at once. we thus have
+                # to load it separately...
+                comment = self._load_system(root_packages, messages)
 
-            # the data IDs (for end-to-end protection)
-            self._load_e2e_properties(root_packages, messages)
+                # the data IDs (for end-to-end protection)
+                self._load_e2e_properties(root_packages)
+            finally:
+                # Do not retain messages or parsed signal metadata between loads.
+                self._compu_method_cache.clear()
+                self._base_type_cache.clear()
+                self._unit_cache.clear()
+                self._pdu_path_to_messages.clear()
         else:
             buses = []
             nodes = []
@@ -320,81 +392,89 @@ class SystemLoader:
                                      fd_baudrate=fd_baudrate))
 
             # handle all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                                self._xml_namespaces)
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
                 buses.extend(self._load_buses(sub_package_list))
 
         return buses
 
-    # deal with the senders of messages and the receivers of signals
     def _load_senders_and_receivers(
         self,
         package_list: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
+        """Populate message senders and signal/message receivers across all
+        packages using the prebuilt PDU-to-message index.
+        """
         for package in self._get_arxml_children(package_list, '*AR-PACKAGE'):
             for ecu_instance in self._get_arxml_children(package,
                                                          [
                                                              'ELEMENTS',
                                                              '*ECU-INSTANCE'
                                                          ]):
-                self._load_senders_receivers_of_ecu(ecu_instance, messages)
+                self._load_senders_receivers_of_ecu(ecu_instance)
 
-            self._load_senders_receivers_of_nm_pdus(package, messages)
+            self._load_senders_receivers_of_nm_pdus(package)
 
             # handle sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = self._get_child(package, 'AR-PACKAGES')
-            else: # AUTOSAR 3
-                sub_package_list = self._get_child(package, 'SUB-PACKAGES')
-
+            sub_package_list = self._get_child(package, self._sub_packages_tag)
             if sub_package_list is not None:
-                self._load_senders_and_receivers(sub_package_list, messages)
+                self._load_senders_and_receivers(sub_package_list)
 
-    # given a list of Message objects and an reference to a PDU by its absolute ARXML path,
-    # return the subset of messages of the list which feature the specified PDU.
+    def _build_pdu_message_index(self, msg_list: list[Message]) -> None:
+        """Index messages by their ARXML PDU paths for O(1) lookup during
+        sender/receiver, NM, and E2E resolution.
+
+        Top-level messages are indexed before contained messages to preserve
+        lookup order, duplicate PDU paths on a single message are deduplicated,
+        and entries are stored as tuples so lookups cannot mutate the index.
+        """
+        index: dict[str, list[Message]] = {}
+        for msg in msg_list:
+            if msg.autosar is not None:
+                for pdu_path in set(msg.autosar.pdu_paths):
+                    index.setdefault(pdu_path, []).append(msg)
+
+        for msg in msg_list:
+            if msg.contained_messages is None:
+                continue
+            for contained in msg.contained_messages:
+                if contained.autosar is not None:
+                    for pdu_path in set(contained.autosar.pdu_paths):
+                        index.setdefault(pdu_path, []).append(contained)
+
+        self._pdu_path_to_messages = {
+            pdu_path: tuple(msgs) for pdu_path, msgs in index.items()
+        }
+
     def __get_messages_of_pdu(
         self,
-        msg_list: list[Message],
         pdu_path: str | None,
-    ) -> list[Message]:
+    ) -> tuple[Message, ...]:
+        """Return all indexed messages featuring ``pdu_path``.
+
+        Requires ``_build_pdu_message_index()`` to have run first. Returns an
+        empty tuple (and logs at INFO level) when the PDU is unreferenced.
+        """
         if pdu_path is None:
-            return []
+            return ()
 
-        pdu_messages = [
-            x for x in msg_list
-            if x.autosar is not None and pdu_path in x.autosar.pdu_paths
-        ]
+        pdu_messages = self._pdu_path_to_messages.get(pdu_path)
 
-        # add all messages featured by container frames
-        for message in msg_list:
-            if message.contained_messages is None:
-                continue
-
-            pdu_messages.extend(
-                [
-                    x for x in message.contained_messages
-                    if x.autosar is not None and pdu_path in x.autosar.pdu_paths
-                ])
-
-        if len(pdu_messages) < 1:
+        if not pdu_messages:
             # hm: the data set seems to be inconsistent
             LOGGER.info(f'PDU "{pdu_path}" seems not to be '
                         f'featured by any message')
+            return ()
 
         return pdu_messages
 
     def _load_senders_receivers_of_ecu(
         self,
         ecu_instance: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
+        """Attach an ECU as sender or receiver on all messages whose PDUs
+        appear in its associated (or nested) PDU groups.
+        """
         # get the name of the ECU. Note that in cantools, ECUs
         # are called 'nodes' for all intents and purposes...
         ecu_name = self._require_text(ecu_instance, 'SHORT-NAME').strip()
@@ -462,8 +542,7 @@ class SystemLoader:
 
             for pdu in self._get_arxml_children(pdu_group, pdu_spec):
                 pdu_path = self._node_to_arxml_path.get(pdu)
-                pdu_messages = \
-                    self.__get_messages_of_pdu(messages, pdu_path)
+                pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                 if comm_dir == 'IN':
                     for pdu_message in pdu_messages:
@@ -479,12 +558,10 @@ class SystemLoader:
     def _load_senders_receivers_of_nm_pdus(
         self,
         package: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
-        ####
-        # senders and receivers of network management messages
-        ####
-
+        """Attach ECUs as senders or receivers of AUTOSAR 4 network management
+        PDUs declared in ``NM-CONFIG`` elements of ``package``.
+        """
         if not self.autosar_version_newer(4):
             # only AUTOSAR4 seems to support specifying senders and
             # receivers of network management PDUs...
@@ -535,8 +612,7 @@ class SystemLoader:
                                                            '*&RX-NM-PDU'
                                                        ]):
                     pdu_path = self._node_to_arxml_path.get(rx_pdu)
-                    pdu_messages = self.__get_messages_of_pdu(messages,
-                                                              pdu_path)
+                    pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                     for pdu_message in pdu_messages:
                         pdu_message.message_receivers.add(ecu_name)
@@ -551,8 +627,7 @@ class SystemLoader:
                                                            '*&TX-NM-PDU'
                                                        ]):
                     pdu_path = self._node_to_arxml_path.get(tx_pdu)
-                    pdu_messages = self.__get_messages_of_pdu(messages,
-                                                              pdu_path)
+                    pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                     for pdu_message in pdu_messages:
                         if ecu_name not in pdu_message.senders:
@@ -580,14 +655,7 @@ class SystemLoader:
 
             if system is None:
                 # handle sub-packages
-                if self.autosar_version_newer(4):
-                    sub_package_list = package.find('./ns:AR-PACKAGES',
-                                                    self._xml_namespaces)
-
-                else:
-                    sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                    self._xml_namespaces)
-
+                sub_package_list = self._get_sub_packages(package)
                 if sub_package_list is not None:
                     comment = self._load_system(sub_package_list, messages)
                     if comment is not None:
@@ -642,14 +710,7 @@ class SystemLoader:
                                   autosar_specifics=autosar_specifics))
 
             # handle all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                                self._xml_namespaces)
-
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
                 nodes.extend(self._load_nodes(sub_package_list))
 
@@ -659,7 +720,6 @@ class SystemLoader:
     def _load_e2e_properties(
         self,
         package_list: ElementTree.Element,
-        messages: list[Message],
     ) -> None:
         """Internalize AUTOSAR end-to-end protection properties required for
         implementing end-to-end protection (CRCs) of messages.
@@ -708,8 +768,7 @@ class SystemLoader:
                                 ])
                 for pdu in pdus:
                     pdu_path = self._node_to_arxml_path.get(pdu)
-                    pdu_messages = \
-                        self.__get_messages_of_pdu(messages, pdu_path)
+                    pdu_messages = self.__get_messages_of_pdu(pdu_path)
 
                     for message in pdu_messages:
                         if message.is_container or message.autosar is None:
@@ -730,16 +789,9 @@ class SystemLoader:
                         message.autosar.e2e = pdu_e2e
 
             # load all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                            self._xml_namespaces)
-
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
-                self._load_e2e_properties(sub_package_list, messages)
+                self._load_e2e_properties(sub_package_list)
 
     def _load_messages(
         self, package_list: ElementTree.Element
@@ -750,24 +802,14 @@ class SystemLoader:
         @return The list of all messages contained in the given list of
                 packages and their sub-packages
         """
-
         messages: list[Message] = []
 
-        # load all messages of all packages in an list of XML package elements
-        for package in package_list.iterfind('./ns:AR-PACKAGE',
-                                             self._xml_namespaces):
+        for package in package_list.findall(self._ns_tags['AR-PACKAGE']):
             # deal with the messages of the current package
             messages.extend(self._load_package_messages(package))
 
             # load all sub-packages
-            if self.autosar_version_newer(4):
-                sub_package_list = package.find('./ns:AR-PACKAGES',
-                                            self._xml_namespaces)
-
-            else:
-                sub_package_list = package.find('./ns:SUB-PACKAGES',
-                                                self._xml_namespaces)
-
+            sub_package_list = self._get_sub_packages(package)
             if sub_package_list is not None:
                 messages.extend(self._load_messages(sub_package_list))
 
@@ -830,10 +872,28 @@ class SystemLoader:
 
         return messages
 
-    def _optional_refs(
-        self, node: ElementTree.Element, path: str
+    def _find_children(
+        self, node: ElementTree.Element, path: tuple[str, ...]
     ) -> list[ElementTree.Element]:
-        return self._resolve_refs(node.findall(path, self._xml_namespaces))
+        """Return descendant elements matching a direct tag path without ElementPath."""
+        ns_tags = self._ns_tags
+        elems: list[ElementTree.Element] = [node]
+        for tag_name in path:
+            ns_tag = ns_tags[tag_name]
+            elems = [
+                child
+                for elem in elems
+                for child in elem
+                if child.tag == ns_tag
+            ]
+            if not elems:
+                return elems
+        return elems
+
+    def _optional_refs(
+        self, node: ElementTree.Element, path: tuple[str, ...]
+    ) -> list[ElementTree.Element]:
+        return self._resolve_refs(self._find_children(node, path))
 
     def _resolve_refs(self, refs: list[ElementTree.Element]) -> list[ElementTree.Element]:
         """Skip unresolved routing references in partial system descriptions."""
@@ -853,20 +913,27 @@ class SystemLoader:
     ) -> tuple[list[ElementTree.Element], list[ElementTree.Element], list[ElementTree.Element] | None]:
         """Return ports, PDU triggerings and signal triggerings. Only absent links allow channel fallback."""
         if self.autosar_version_newer(4):
-            pdu_path = 'ns:PDU-TRIGGERINGS/ns:PDU-TRIGGERING-REF-CONDITIONAL/ns:PDU-TRIGGERING-REF'
-            signal_path = ('ns:I-SIGNAL-TRIGGERINGS/ns:I-SIGNAL-TRIGGERING-REF-CONDITIONAL/'
-                           'ns:I-SIGNAL-TRIGGERING-REF')
+            pdu_path: tuple[str, ...] = (
+                'PDU-TRIGGERINGS',
+                'PDU-TRIGGERING-REF-CONDITIONAL',
+                'PDU-TRIGGERING-REF',
+            )
+            signal_path: tuple[str, ...] = (
+                'I-SIGNAL-TRIGGERINGS',
+                'I-SIGNAL-TRIGGERING-REF-CONDITIONAL',
+                'I-SIGNAL-TRIGGERING-REF',
+            )
         else:
-            pdu_path = 'ns:I-PDU-TRIGGERING-REFS/ns:I-PDU-TRIGGERING-REF'
-            signal_path = 'ns:I-SIGNAL-TRIGGERING-REFS/ns:I-SIGNAL-TRIGGERING-REF'
+            pdu_path = ('I-PDU-TRIGGERING-REFS', 'I-PDU-TRIGGERING-REF')
+            signal_path = ('I-SIGNAL-TRIGGERING-REFS', 'I-SIGNAL-TRIGGERING-REF')
 
-        ports = self._optional_refs(frame, 'ns:FRAME-PORT-REFS/ns:FRAME-PORT-REF')
-        pdu_refs = frame.findall(pdu_path, self._xml_namespaces)
+        ports = self._optional_refs(frame, ('FRAME-PORT-REFS', 'FRAME-PORT-REF'))
+        pdu_refs = self._find_children(frame, pdu_path)
         pdus = self._resolve_refs(pdu_refs)
         signal_refs = []
         for pdu in pdus:
-            ports.extend(self._optional_refs(pdu, 'ns:I-PDU-PORT-REFS/ns:I-PDU-PORT-REF'))
-            signal_refs.extend(pdu.findall(signal_path, self._xml_namespaces))
+            ports.extend(self._optional_refs(pdu, ('I-PDU-PORT-REFS', 'I-PDU-PORT-REF')))
+            signal_refs.extend(self._find_children(pdu, signal_path))
         if not signal_refs and len(pdus) == len(pdu_refs):
             return ports, pdus, None
         return ports, pdus, self._resolve_refs(signal_refs)
@@ -876,15 +943,14 @@ class SystemLoader:
     ) -> _SignalReceivers:
         receivers: _SignalReceivers = {}
         is_ar4 = self.autosar_version_newer(4)
+        signal_ref_path = ('I-SIGNAL-REF',) if is_ar4 else ('SIGNAL-REF',)
         for triggering in triggerings:
-            signals = self._optional_refs(
-                triggering, 'ns:I-SIGNAL-REF' if is_ar4 else 'ns:SIGNAL-REF'
-            )
+            signals = self._optional_refs(triggering, signal_ref_path)
             if is_ar4:
-                for group in self._optional_refs(triggering, 'ns:I-SIGNAL-GROUP-REF'):
-                    signals.extend(self._optional_refs(group, 'ns:I-SIGNAL-REFS/ns:I-SIGNAL-REF'))
+                for group in self._optional_refs(triggering, ('I-SIGNAL-GROUP-REF',)):
+                    signals.extend(self._optional_refs(group, ('I-SIGNAL-REFS', 'I-SIGNAL-REF')))
             for port in self._optional_refs(
-                triggering, 'ns:I-SIGNAL-PORT-REFS/ns:I-SIGNAL-PORT-REF'
+                triggering, ('I-SIGNAL-PORT-REFS', 'I-SIGNAL-PORT-REF')
             ):
                 ecu = self._port_to_ecu_name.get(port)
                 if ecu is None or self._get_text(port, 'COMMUNICATION-DIRECTION') != 'IN':
@@ -977,25 +1043,16 @@ class SystemLoader:
         cycle_time = data.cycle_time
         if cycle_time is None and not self.autosar_version_newer(4):
             for pdu_trig in pdu_triggerings:
-                refs = pdu_trig.findall('ns:I-PDU-REF', self._xml_namespaces)
+                refs = self._find_children(pdu_trig, ('I-PDU-REF',))
                 if refs and pdu not in self._resolve_refs(refs):
                     continue
                 cycle_time = self._load_cycle_time(pdu_trig, 'TIMING-REQUIREMENT')
                 if cycle_time is not None:
                     break
         autosar_specifics._pdu_paths.extend(data.child_paths)
-        autosar_specifics._is_nm = \
-            (pdu.tag == f'{{{self.xml_namespace}}}NM-PDU')
-        autosar_specifics._is_general_purpose = pdu.tag in {
-            f'{{{self.xml_namespace}}}N-PDU',
-            f'{{{self.xml_namespace}}}GENERAL-PURPOSE-PDU',
-            f'{{{self.xml_namespace}}}GENERAL-PURPOSE-I-PDU',
-            f'{{{self.xml_namespace}}}USER-DEFINED-I-PDU',
-            f'{{{self.xml_namespace}}}USER-DEFINED-PDU',
-            f'{{{self.xml_namespace}}}DCM-I-PDU',
-        }
-        is_secured = \
-            (pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU')
+        autosar_specifics._is_nm = (pdu.tag == self._ns_tags['NM-PDU'])
+        autosar_specifics._is_general_purpose = pdu.tag in self._general_purpose_pdu_tags
+        is_secured = (pdu.tag == self._ns_tags['SECURED-I-PDU'])
 
         self._load_e2e_data_id_from_signal_group(pdu, autosar_specifics)
         if is_secured:
@@ -1145,9 +1202,9 @@ class SystemLoader:
         next_selector_idx: int,
         receivers: _SignalReceivers,
     ) -> _PduInfo:
-        is_secured = pdu.tag == f'{{{self.xml_namespace}}}SECURED-I-PDU'
-        is_container = pdu.tag == f'{{{self.xml_namespace}}}CONTAINER-I-PDU'
-        is_multiplexed = pdu.tag == f'{{{self.xml_namespace}}}MULTIPLEXED-I-PDU'
+        is_secured = pdu.tag == self._ns_tags['SECURED-I-PDU']
+        is_container = pdu.tag == self._ns_tags['CONTAINER-I-PDU']
+        is_multiplexed = pdu.tag == self._ns_tags['MULTIPLEXED-I-PDU']
 
         if is_container:
             max_length = self._require_int(pdu, 'LENGTH')
@@ -1220,15 +1277,15 @@ class SystemLoader:
                 assert child.contained_messages is None, \
                     "Nested containers are not supported!"
 
-                child.child_paths.append(self._node_to_arxml_path[contained_pdu])
+                contained_pdu_path = self._node_to_arxml_path.get(contained_pdu)
+                if contained_pdu_path is not None:
+                    child.child_paths.append(contained_pdu_path)
                 child_pdu_paths.extend(child.child_paths)
 
                 # create the autosar specifics of the contained_message
                 contained_autosar_specifics = AutosarMessageSpecifics()
                 contained_autosar_specifics._pdu_paths = child.child_paths
-                is_secured = \
-                    (contained_pdu.tag ==
-                     f'{{{self.xml_namespace}}}SECURED-I-PDU')
+                is_secured = (contained_pdu.tag == self._ns_tags['SECURED-I-PDU'])
 
                 # load the data ID of the PDU via its associated
                 # signal group (if it is specified this way)
@@ -1273,7 +1330,9 @@ class SystemLoader:
             # ignore everything except for the payload.
             payload_pdu = self._require_child(pdu, ['&PAYLOAD', '&I-PDU'])
             payload = self._load_pdu(payload_pdu, frame_name, next_selector_idx, receivers)
-            payload.child_paths.append(self._node_to_arxml_path[payload_pdu])
+            payload_pdu_path = self._node_to_arxml_path.get(payload_pdu)
+            if payload_pdu_path is not None:
+                payload.child_paths.append(payload_pdu_path)
             return payload
 
         # load all data associated with this PDU.
@@ -1662,7 +1721,7 @@ class SystemLoader:
         system_signal = self._get_child(i_signal, '&SYSTEM-SIGNAL')
 
         if system_signal is not None \
-           and system_signal.tag != f'{{{self.xml_namespace}}}SYSTEM-SIGNAL':
+           and system_signal.tag != self._ns_tags['SYSTEM-SIGNAL']:
             return None
 
         # Default values.
@@ -1687,6 +1746,7 @@ class SystemLoader:
         # loading initial values is way too complicated, so it is the
         # job of a separate method
         initial_string = self._load_arxml_init_value_string(i_signal, system_signal)
+
         if initial_string is not None:
             try:
                 raw_initial = parse_number_string(initial_string, allow_float=is_float)
@@ -1789,7 +1849,7 @@ class SystemLoader:
 
         if self.autosar_version_newer(4):
             val_text = self._resolve_value_specification(
-                invalid_val.find('*'),
+                _first_value_specification(invalid_val),
                 context='signal invalid value',
             )
             return None if val_text is None else parse_number_string(val_text, allow_float=is_float)
@@ -1811,9 +1871,9 @@ class SystemLoader:
         """
         is_ar4 = self.autosar_version_newer(4)
         if is_ar4:
-            value_spec = signal_elem.find('ns:INIT-VALUE/*', self._xml_namespaces)
+            value_spec = _first_value_specification(signal_elem, self._ns_tags['INIT-VALUE'])
         else:
-            ref = signal_elem.find('ns:INIT-VALUE-REF', self._xml_namespaces)
+            ref = signal_elem.find(self._ns_tags['INIT-VALUE-REF'])
             if ref is None:
                 return None
             value_spec = self._follow_arxml_reference(
@@ -1832,20 +1892,21 @@ class SystemLoader:
         context: str,
     ) -> str | None:
         is_ar4 = self.autosar_version_newer(4)
-        const_value_path = 'ns:VALUE-SPEC/*' if is_ar4 else 'ns:VALUE/*'
+        const_value_tag = 'VALUE-SPEC' if is_ar4 else 'VALUE'
+        const_ref_tag = self._ns_tags['CONSTANT-REFERENCE']
         visited: set[ElementTree.Element] = set()
-        while value_spec is not None and value_spec.tag == f'{{{self.xml_namespace}}}CONSTANT-REFERENCE':
+        while value_spec is not None and value_spec.tag == const_ref_tag:
             if value_spec in visited:
                 raise ParseError(f'Circular CONSTANT-REFERENCE in {context}.')
             visited.add(value_spec)
             constant = self._get_child(value_spec, '&CONSTANT')
             if constant is None:
                 return None
-            value_spec = constant.find(const_value_path, self._xml_namespaces)
+            value_spec = _first_value_specification(constant, self._ns_tags[const_value_tag])
 
         if value_spec is None:
             return None
-        if is_ar4 and value_spec.tag != f'{{{self.xml_namespace}}}NUMERICAL-VALUE-SPECIFICATION':
+        if is_ar4 and value_spec.tag != self._ns_tags['NUMERICAL-VALUE-SPECIFICATION']:
             return None
         return self._get_text(value_spec, 'VALUE')
 
@@ -1866,6 +1927,9 @@ class SystemLoader:
         if unit is None:
             return None
 
+        if unit in self._unit_cache:
+            return self._unit_cache[unit]
+
         name = self._get_text(unit, 'DISPLAY-NAME')
         if not name:
             names = {
@@ -1873,7 +1937,9 @@ class SystemLoader:
                 for entry in self._get_arxml_children(unit, ['LONG-NAME', '*L-4'])
             }
             name = names.get('FOR-ALL') or names.get('EN') or next(filter(None, names.values()), None)
-        return None if name == 'NoUnit' else name
+        unit_text = None if name == 'NoUnit' else name
+        self._unit_cache[unit] = unit_text
+        return unit_text
 
     def _load_choice(
         self,
@@ -2010,11 +2076,34 @@ class SystemLoader:
 
         return limit
 
+    @staticmethod
+    def _clone_choices(choices: Choices | None) -> Choices | None:
+        """Return an isolated copy of a signal choices mapping.
+
+        ``NamedSignalValue`` instances and their ``comments`` dicts are
+        mutable, so signals sharing a cached ``COMPU-METHOD`` must each receive
+        their own copy.
+        """
+        if choices is None:
+            return None
+        return OrderedDict(
+            (
+                k,
+                NamedSignalValue(v.value, v.name, dict(v.comments))
+                if isinstance(v, NamedSignalValue)
+                else v,
+            )
+            for k, v in choices.items()
+        )
+
     def _load_system_signal(
         self,
         i_signal: ElementTree.Element,
         system_signal: ElementTree.Element | None,
     ) -> _SystemSignalInfo:
+        """Load conversion metadata, unit, and comments for a signal, reusing
+        cached ``COMPU-METHOD`` results across signals.
+        """
         compu_method = self._get_signal_property(i_signal, system_signal, ['&COMPU-METHOD'])
 
         info = _SystemSignalInfo(
@@ -2023,7 +2112,22 @@ class SystemLoader:
                       else self._load_comments(system_signal)),
         )
         if compu_method is not None:
-            self._load_compu_method(compu_method, info)
+            # Reuse parsed COMPU-METHOD metadata across signals. Storing
+            # info.choices directly on miss avoids cloning unshared methods
+            # (nothing mutates choices during load()); subsequent hits clone.
+            cached_cm = self._compu_method_cache.get(compu_method)
+            if cached_cm is not None:
+                info.minimum, info.maximum, info.factor, info.offset, cached_choices = cached_cm
+                info.choices = self._clone_choices(cached_choices)
+            else:
+                self._load_compu_method(compu_method, info)
+                self._compu_method_cache[compu_method] = (
+                    info.minimum,
+                    info.maximum,
+                    info.factor,
+                    info.offset,
+                    info.choices,
+                )
 
         if not self.autosar_version_newer(4) and (info.minimum is None or info.maximum is None or info.unit is None):
             constr = self._get_signal_property(i_signal, system_signal, ['&DATA-CONSTR'])
@@ -2093,18 +2197,28 @@ class SystemLoader:
         system_signal: ElementTree.Element | None,
     ) -> tuple[bool, bool]:
         if base_type is not None:
+            cached = self._base_type_cache.get(base_type)
+            if cached is not None:
+                return cached
             encoding = self._get_child(base_type, 'BASE-TYPE-ENCODING')
             if encoding is not None:
                 encoding_text = (encoding.text or '').strip()
                 # As in AUTOSAR 4, approximate 1C and SM as two's complement.
-                return encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754'
+                result = (encoding_text in ('2C', '1C', 'SM'), encoding_text == 'IEEE754')
+                self._base_type_cache[base_type] = result
+                return result
+            if self.autosar_version_newer(4):
+                # Only cache missing BASE-TYPE-ENCODING for AUTOSAR 4;
+                # AUTOSAR 3 falls back to the signal-specific DATA-TYPE below.
+                self._base_type_cache[base_type] = (False, False)
+                return False, False
 
         if not self.autosar_version_newer(4) and system_signal is not None:
             data_type = self._get_child(system_signal, '&DATA-TYPE')
             if data_type is not None:
-                if data_type.tag == f'{{{self.xml_namespace}}}REAL-TYPE':
+                if data_type.tag == self._ns_tags['REAL-TYPE']:
                     return False, True
-                if data_type.tag == f'{{{self.xml_namespace}}}INTEGER-TYPE':
+                if data_type.tag == self._ns_tags['INTEGER-TYPE']:
                     lower = self._get_text(data_type, 'LOWER-LIMIT')
                     if lower and lower.strip():
                         return parse_number_string(lower, allow_float=True) < 0, False
@@ -2129,6 +2243,9 @@ class SystemLoader:
             # path is already absolute
             return arxml_path
 
+        if base_elem not in self._node_to_arxml_path:
+            self._populate_all_node_paths()
+
         base_path = self._node_to_arxml_path[base_elem]
         base_path_atoms = base_path.split("/")
 
@@ -2143,7 +2260,7 @@ class SystemLoader:
             test_path = '/'.join(base_path_atoms[0:i])
             test_node = self._arxml_path_to_node.get(test_path)
             if test_node is not None \
-               and test_node.tag  != f'{{{self.xml_namespace}}}AR-PACKAGE':
+               and test_node.tag != self._ns_tags['AR-PACKAGE']:
                 # the referenced XML node does not represent a
                 # package
                 continue
@@ -2201,9 +2318,11 @@ class SystemLoader:
         # have a path -> XML node dictionary!
         result = self._arxml_path_to_node.get(arxml_path)
 
-        if result is not None \
-           and dest_tag_name is not None \
-           and result.tag != f'{{{self.xml_namespace}}}{dest_tag_name}':
+        if (
+            result is not None
+            and dest_tag_name is not None
+            and result.tag != self._ns_tags[dest_tag_name]
+        ):
             # the reference could be resolved but it lead to a node of
             # unexpected kind
             return None
@@ -2211,118 +2330,200 @@ class SystemLoader:
         return result
 
 
-    def _create_arxml_reference_dicts(self) -> None:
-        self._node_to_arxml_path: dict[ElementTree.Element, str] = {}
-        self._arxml_path_to_node: dict[str, ElementTree.Element] = {}
-        self._package_default_refbase_path: dict[str, str] = {}
-        # given a package name, produce a refbase label to ARXML path dictionary
-        self._package_refbase_paths: dict[str, dict[str, str]] = {}
-        self._port_to_ecu_name: dict[ElementTree.Element, str] = {}
+    def _populate_all_node_paths(self) -> None:
+        """Populate ``_node_to_arxml_path`` for unnamed XML elements on demand.
 
+        ``_create_arxml_reference_dicts()`` only records named elements because
+        most ARXML files use absolute references and ~90% of XML elements are
+        unnamed. This fallback runs only when a relative reference originates
+        from an unnamed element, reusing the already-indexed paths for named
+        elements.
+        """
+        node_to_arxml_path = self._node_to_arxml_path
+        stack: list[tuple[ElementTree.Element, str]] = [(self._root, '')]
+        while stack:
+            elem, elem_path = stack.pop()
+            named_path = node_to_arxml_path.get(elem)
+            if named_path is not None:
+                elem_path = named_path
+            else:
+                node_to_arxml_path[elem] = elem_path
+
+            for child in elem:
+                if len(child):
+                    stack.append((child, elem_path))
+                else:
+                    node_to_arxml_path[child] = elem_path
+
+    def _create_arxml_reference_dicts(self) -> None:
+        """Index ARXML paths, package reference bases, and ECU ports in a
+        single iterative pass over the XML tree.
+
+        Uses an explicit stack (avoiding ElementPath ``.find()`` overhead and
+        preventing a self-referencing closure cycle from retaining the
+        ElementTree) and records only named elements in ``_node_to_arxml_path``
+        unless relative references trigger ``_populate_all_node_paths()``.
+        """
+        node_to_arxml_path: dict[ElementTree.Element, str] = {}
+        arxml_path_to_node: dict[str, ElementTree.Element] = {}
+        package_default_refbase_path: dict[str, str] = {}
+        # given a package name, produce a refbase label to ARXML path dictionary
+        package_refbase_paths: dict[str, dict[str, str]] = {}
+        port_to_ecu_name: dict[ElementTree.Element, str] = {}
+        self._node_to_arxml_path = node_to_arxml_path
+        self._arxml_path_to_node = arxml_path_to_node
+        self._package_default_refbase_path = package_default_refbase_path
+        self._package_refbase_paths = package_refbase_paths
+        self._port_to_ecu_name = port_to_ecu_name
+
+        ns_tags = self._ns_tags
+        short_name_tag = ns_tags['SHORT-NAME']
+        ar_package_tag = ns_tags['AR-PACKAGE']
+        refbase_tag = ns_tags['REFERENCE-BASE']
         port_tags = {
-            f'{{{self.xml_namespace}}}FRAME-PORT',
-            f'{{{self.xml_namespace}}}I-SIGNAL-PORT',
-            f'{{{self.xml_namespace}}}I-PDU-PORT',
+            ns_tags['FRAME-PORT'],
+            ns_tags['I-PDU-PORT'],
+            ns_tags['I-SIGNAL-PORT'],
         }
         if not self.autosar_version_newer(4):
-            port_tags.add(f'{{{self.xml_namespace}}}SIGNAL-PORT')
-        ecu_instance_tag = f'{{{self.xml_namespace}}}ECU-INSTANCE'
+            port_tags.add(ns_tags['SIGNAL-PORT'])
+        ecu_instance_tag = ns_tags['ECU-INSTANCE']
+        leaf_tags = port_tags | {ar_package_tag, refbase_tag}
+        # AUTOSAR subtrees that never contain packages, ports,
+        # reference bases, or CAN-referenced elements.
+        skip_tags = {
+            ns_tags[tag]
+            for tag in (
+                'ADMIN-DATA',
+                'DESC',
+                'LONG-NAME',
+                'INTRODUCTION',
+                'SW-DATA-DEF-PROPS-VARIANTS',
+                'NETWORK-REPRESENTATION-PROPS',
+                'PHYSICAL-PROPS',
+                'INIT-VALUE',
+                'NUMERICAL-VALUE-SPECIFICATION',
+                'FIBEX-ELEMENT-REF-CONDITIONAL',
+                'I-SIGNAL-TRIGGERING-REF-CONDITIONAL',
+                'I-SIGNAL-PORT-REFS',
+                'COMPU-INTERNAL-TO-PHYS',
+                'DATA-CONSTR-RULES',
+            )
+        }
 
-        def add_sub_references(
-            elem: ElementTree.Element,
-            elem_path: str,
-            cur_package_path: str = "",
-            cur_ecu_name: str | None = None,
-        ) -> None:
-            """Recursively add all ARXML references contained within an XML
-            element to the dictionaries to handle ARXML references"""
+        # Iterative traversal avoids recursion overhead and avoids a
+        # self-referencing closure cycle that would keep the ElementTree alive
+        # until cyclic GC runs.
+        stack: list[tuple[ElementTree.Element, str, str, str | None]] = [
+            (self._root, '', '', None)
+        ]
 
-            # check if a short name has been attached to the current
-            # element. If yes update the ARXML path for this element
-            # and its children
-            short_name_elem = elem.find('ns:SHORT-NAME', self._xml_namespaces)
-            short_name = \
-                short_name_elem.text if short_name_elem is not None else None
+        while stack:
+            elem, elem_path, cur_package_path, cur_ecu_name = stack.pop()
+
+            # Check if a SHORT-NAME child is attached to the current element.
+            # Per XSD it is the first child; fall back to scanning children.
+            short_name: str | None = None
+            if len(elem):
+                if elem[0].tag == short_name_tag:
+                    short_name = elem[0].text
+                else:
+                    for child in elem:
+                        if child.tag == short_name_tag:
+                            short_name = child.text
+                            break
+
+            tag = elem.tag
 
             # elements without a usable name cannot be referenced
             if short_name is not None and short_name.strip():
                 elem_path = f'{elem_path}/{short_name}'
 
-                if elem_path in self._arxml_path_to_node:
+                if elem_path in arxml_path_to_node:
                     raise ParseError(f"File contains multiple elements with "
                                      f"path '{elem_path}'")
 
-                self._arxml_path_to_node[elem_path] = elem
-            elif elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
+                arxml_path_to_node[elem_path] = elem
+                node_to_arxml_path[elem] = elem_path
+            elif tag == ar_package_tag:
                 raise ParseError(f"AR-PACKAGE without SHORT-NAME under "
                                  f"'{elem_path}'.")
 
-            # register the ARXML path name of the current element
-            self._node_to_arxml_path[elem] = elem_path
-
             # if the current element is a package, update the ARXML
             # package path
-            if elem.tag == f'{{{self.xml_namespace}}}AR-PACKAGE':
+            if tag == ar_package_tag:
                 cur_package_path = elem_path
-
-            if elem.tag == ecu_instance_tag:
+            elif tag == ecu_instance_tag:
                 cur_ecu_name = (short_name or '').strip() or None
-            elif elem.tag in port_tags and cur_ecu_name is not None:
-                self._port_to_ecu_name[elem] = cur_ecu_name
-
-            # handle reference bases (for relative references)
-            if elem.tag == f'{{{self.xml_namespace}}}REFERENCE-BASE':
+            elif tag in port_tags and cur_ecu_name is not None:
+                port_to_ecu_name[elem] = cur_ecu_name
+            elif tag == refbase_tag:
+                # handle reference bases (for relative references)
                 refbase_name = self._require_text(
                     elem, 'SHORT-LABEL').strip()
                 refbase_path = self._require_text(
                     elem, 'PACKAGE-REF').strip()
 
-                is_default_elem = elem.find('./ns:IS-DEFAULT', self._xml_namespaces)
-                is_default = (
-                    is_default_elem is not None
-                    and is_default_elem.text is not None
-                    and is_default_elem.text.strip().lower() == "true"
-                )
+                is_default = elem.findtext(ns_tags['IS-DEFAULT'], '').strip().lower() == 'true'
 
                 current_default_refbase_path = \
-                    self._package_default_refbase_path.get(cur_package_path)
+                    package_default_refbase_path.get(cur_package_path)
 
                 if is_default and current_default_refbase_path is not None:
                     raise ParseError(f'Multiple default reference bases bases '
                                      f'specified for package '
                                      f'"{cur_package_path}".')
                 elif is_default:
-                    self._package_default_refbase_path[cur_package_path] = \
+                    package_default_refbase_path[cur_package_path] = \
                         refbase_path
 
-                is_global_elem = elem.find('./ns:IS-GLOBAL', self._xml_namespaces)
-                is_global = (
-                    is_global_elem is not None
-                    and is_global_elem.text is not None
-                    and is_global_elem.text.strip().lower() == "true"
-                )
+                is_global = elem.findtext(ns_tags['IS-GLOBAL'], '').strip().lower() == 'true'
 
                 if is_global:
                     raise NotImplementedError(f'Non-canonical relative references are '
                                               f'not yet supported.')
 
                 # ensure that a dictionary for the refbases of the package exists
-                if cur_package_path not in self._package_refbase_paths:
-                    self._package_refbase_paths[cur_package_path] = {}
-                elif refbase_name in \
-                     self._package_refbase_paths[cur_package_path]:
+                if cur_package_path not in package_refbase_paths:
+                    package_refbase_paths[cur_package_path] = {}
+                elif refbase_name in package_refbase_paths[cur_package_path]:
                     raise ParseError(f'Package "{cur_package_path}" specifies '
                                      f'multiple reference bases named '
                                      f'"{refbase_name}".')
-                self._package_refbase_paths[cur_package_path][refbase_name] = \
+                package_refbase_paths[cur_package_path][refbase_name] = \
                     refbase_path
 
-            # iterate over all children and add all references contained therein
-            for child in elem:
-                add_sub_references(child, elem_path, cur_package_path, cur_ecu_name)
+            # Push children in reverse so the stack pops in document order.
+            # Leaf elements cannot have a SHORT-NAME and can be skipped unless
+            # they still require validation (empty AR-PACKAGE / REFERENCE-BASE)
+            # or ECU port mapping.
+            for child in reversed(elem):
+                if (len(child) and child.tag not in skip_tags) or child.tag in leaf_tags:
+                    stack.append((child, elem_path, cur_package_path, cur_ecu_name))
 
-        self._arxml_path_to_node = {}
-        add_sub_references(self._root, '')
+    def _resolve_ref_child(
+        self,
+        base_elem: ElementTree.Element,
+        child_elem: ElementTree.Element,
+        raw_tag: str,
+    ) -> ElementTree.Element:
+        """Follow a ``*-REF`` child element to its target node, raising
+        ``ParseError`` if the reference is dangling or has an unexpected DEST.
+        """
+        resolved = self._follow_arxml_reference(
+            base_elem=base_elem,
+            arxml_path=child_elem.text,
+            dest_tag_name=child_elem.attrib.get('DEST'),
+            refbase_name=child_elem.attrib.get('BASE'),
+        )
+        if resolved is None:
+            raise ParseError(
+                f'Encountered dangling reference '
+                f'{raw_tag.lstrip("*&")}-REF of type '
+                f'"{child_elem.attrib.get("DEST")}": '
+                f'{child_elem.text}'
+            )
+        return resolved
 
     def _get_arxml_children(
         self,
@@ -2366,56 +2567,45 @@ class SystemLoader:
         # also allow it to be a string. In this case we take it that a
         # direct child node needs to be found.
         if isinstance(children_location, str):
-            children_location = [ children_location ]
+            children_location = [children_location]
 
         # make sure that the base elements are iterable. for
         # convenience we also allow it to be an individiual node.
         if isinstance(base_elems, ElementTree.Element):
             base_elems = [base_elems]
 
-        for child_tag_name in children_location:
+        tag_cache = self._tag_cache
 
-            if len(base_elems) == 0:
+        for raw_tag in children_location:
+
+            if not base_elems:
                 return [] # the base elements left are the empty set...
 
-            # handle the set and reference specifiers of the current
-            # sub-location
-            is_nodeset = '*' in child_tag_name[:2]
-            child_tag_name = child_tag_name.lstrip('*&')
+            child_tag, ref_tag, is_nodeset = tag_cache[raw_tag]
 
             # traverse the specified path one level deeper
             result: list[ElementTree.Element] = []
 
             for base_elem in base_elems:
-                local_result: list[ElementTree.Element] = []
+                found_count = 0
 
                 for child_elem in base_elem:
-                    ctt = f'{{{self.xml_namespace}}}{child_tag_name}'
-                    cttr = f'{{{self.xml_namespace}}}{child_tag_name}-REF'
+                    actual_tag = child_elem.tag
+                    if actual_tag == child_tag:
+                        matched = child_elem
+                    elif actual_tag == ref_tag:
+                        matched = self._resolve_ref_child(base_elem, child_elem, raw_tag)
+                    else:
+                        continue
 
-                    if child_elem.tag == ctt:
-                        local_result.append(child_elem)
-                    elif child_elem.tag == cttr:
-                        tmp = self._follow_arxml_reference(
-                            base_elem=base_elem,
-                            arxml_path=child_elem.text,
-                            dest_tag_name=child_elem.attrib.get('DEST'),
-                            refbase_name=child_elem.attrib.get('BASE'))
-
-                        if tmp is None:
-                            raise ParseError(f'Encountered dangling reference '
-                                             f'{child_tag_name}-REF of type '
-                                             f'"{child_elem.attrib.get("DEST")}": '
-                                             f'{child_elem.text}')
-
-                        local_result.append(tmp)
-
-                if not is_nodeset and len(local_result) > 1:
-                    raise ParseError(f'Encountered a a non-unique child node '
-                                     f'of type {child_tag_name} which ought to '
-                                     f'be unique')
-
-                result.extend(local_result)
+                    found_count += 1
+                    if not is_nodeset and found_count > 1:
+                        raise ParseError(
+                            f'Encountered a non-unique child node '
+                            f'of type {raw_tag.lstrip("*&")} which ought to '
+                            f'be unique'
+                        )
+                    result.append(matched)
 
             base_elems = result
 

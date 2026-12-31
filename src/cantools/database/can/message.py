@@ -53,6 +53,23 @@ SignalTreeElemType = str | SignalTreeMuxElemType
 SignalTreeType = Sequence[SignalTreeElemType]
 
 
+def _exceeds_tolerance(
+    value: float,
+    bound: float,
+    tolerance: float,
+) -> bool:
+    """Return ``True`` if ``value`` exceeds ``bound`` by more than
+    ``tolerance`` (``>= 0``), without rounding large integer bounds to
+    ``float``.
+    """
+    if isinstance(bound, int):
+        if isinstance(value, int):
+            return value - bound > tolerance
+        if math.isfinite(value) and value.is_integer():
+            return int(value) - bound > tolerance
+    return value > bound + tolerance
+
+
 class Message:
     """A CAN message with frame id, comment, signals and other
     information.
@@ -857,14 +874,25 @@ class Message:
                     conversion.raw_to_scaled(raw_value=signal_value, decode_choices=False)
                 )
 
-            tolerance = abs(conversion.scale) * 1e-6
-            if minimum is not None and scaled_value < minimum - tolerance:
+            if (
+                minimum is not None
+                and scaled_value < minimum
+                and _exceeds_tolerance(
+                    -scaled_value, -minimum, abs(conversion.scale) * 1e-6
+                )
+            ):
                 raise EncodeError(
                     f'Expected signal "{signal.name}" value greater than '
                     f'or equal to {minimum} in message "{self.name}", '
                     f'but got {scaled_value}.')
 
-            if maximum is not None and scaled_value > maximum + tolerance:
+            if (
+                maximum is not None
+                and scaled_value > maximum
+                and _exceeds_tolerance(
+                    scaled_value, maximum, abs(conversion.scale) * 1e-6
+                )
+            ):
                 raise EncodeError(
                     f'Expected signal "{signal.name}" value smaller than '
                     f'or equal to {maximum} in message "{self.name}", '

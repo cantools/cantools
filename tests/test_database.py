@@ -995,6 +995,64 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         self.assertEqual(encoded, raw.to_bytes(8, 'little'))
         self.assertEqual(message.decode(encoded), {'Counter': raw * 3})
 
+    def test_encode_strict_large_integer_bounds(self):
+        db = cantools.database.load_file('tests/files/dbc/exact_integers.dbc')
+        counter = db.get_message_by_name('Counter')  # Count: [0, 2**64 - 2]
+        self.assertEqual(
+            counter.encode({'Count': 2**64 - 2}, strict=True),
+            (2**64 - 2).to_bytes(8, 'little'))
+        with self.assertRaises(cantools.database.EncodeError):
+            counter.encode({'Count': 2**64 - 1}, strict=True)
+        with self.assertRaisesRegex(cantools.database.EncodeError,
+                                    'smaller than or equal to'):
+            counter.encode({'Count': float(2**64 - 1)}, strict=True)
+
+        cases = [
+            # (is_signed, minimum, maximum, valid, too_low, too_high)
+            (False, 0, 2**53 + 1, 2**53 + 1, None, None),
+            (False, 2**64 - 2, 2**64 - 1, 2**64 - 2, None, None),
+            (False, 2**53 + 1, 2**53 + 2, 2**53 + 1, float(2**53), None),
+            (True, -(2**63) + 10, 2**63 - 10, -(2**63) + 10, -(2**63), 2**63 - 1),
+        ]
+        for is_signed, minimum, maximum, valid, too_low, too_high in cases:
+            with self.subTest(minimum=minimum, maximum=maximum):
+                signal = Signal('S', 0, 64, is_signed=is_signed,
+                                minimum=minimum, maximum=maximum)
+                message = Message(1, 'M', 8, [signal])
+                message.encode({'S': valid}, strict=True)
+                if too_low is not None:
+                    with self.assertRaises(cantools.database.EncodeError):
+                        message.encode({'S': too_low}, strict=True)
+                if too_high is not None:
+                    with self.assertRaises(cantools.database.EncodeError):
+                        message.encode({'S': too_high}, strict=True)
+
+        # Unscaled raw value whose scaled value falls just below a large bound.
+        linear = Message(1, 'M', 8, [
+            Signal('S', 0, 64, minimum=2**53 + 1, maximum=2**53 + 2,
+                   conversion=BaseConversion.factory(scale=2)),
+        ])
+        with self.assertRaises(cantools.database.EncodeError):
+            linear.encode({'S': 2**52}, scaling=False, strict=True)
+
+        # Large scale where tolerance >= 1 still avoids rounding the bound.
+        wide_scale = Message(1, 'M', 8, [
+            Signal('S', 0, 64, minimum=0, maximum=2**53,
+                   conversion=BaseConversion.factory(scale=3_000_000)),
+        ])
+        with self.assertRaises(cantools.database.EncodeError):
+            wide_scale.encode({'S': 2**53 + 4}, strict=True)
+
+        # Non-integer float tolerance still applies against integer bounds.
+        scaled = Message(1, 'M', 8, [
+            Signal('S', 0, 8, minimum=0, maximum=1,
+                   conversion=BaseConversion.factory(scale=0.1)),
+        ])
+        self.assertEqual(scaled.encode({'S': 1.00000005}, strict=True),
+                         b'\x0a\x00\x00\x00\x00\x00\x00\x00')
+        with self.assertRaises(cantools.database.EncodeError):
+            scaled.encode({'S': 1.0000002}, strict=True)
+
     def test_encode_decode_no_scaling(self):
         """Encode and decode a message without scaling the signal values.
 

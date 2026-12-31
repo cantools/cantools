@@ -130,7 +130,7 @@ int choices_foo_init(struct choices_foo_t *msg_p);
  *
  * @return Encoded signal.
  */
-int8_t choices_foo_foo_encode(double value);
+int8_t choices_foo_foo_encode(int8_t value);
 
 /**
  * Decode given signal by applying scaling and offset.
@@ -139,7 +139,7 @@ int8_t choices_foo_foo_encode(double value);
  *
  * @return Decoded signal.
  */
-double choices_foo_foo_decode(int8_t value);
+int8_t choices_foo_foo_decode(int8_t value);
 
 /**
  * Check that given signal is in allowed range.
@@ -153,15 +153,13 @@ bool choices_foo_foo_is_in_range(int8_t value);
 /**
  * Check that given physical value is in allowed range before encoding.
  *
- * Use this BEFORE calling _encode() to avoid silent integer overflow:
- *   encode(-1.0) on a [0,100] signal wraps to 255 and passes is_in_range().
- *   is_in_phys_range(-1.0) correctly returns false.
+ * Physical and raw values use the same integer type.
  *
  * @param[in] value Physical signal value to check.
  *
  * @return true if in range, false otherwise.
  */
-bool choices_foo_foo_is_in_phys_range(double value);
+bool choices_foo_foo_is_in_phys_range(int8_t value);
 
 
 #ifdef __cplusplus

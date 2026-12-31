@@ -61,3 +61,8 @@ class NamedSignalValue:
             return x == self.name
 
         return False
+
+    def __hash__(self) -> int:
+        # __eq__ compares equal to the plain name string, so the hash
+        # must be the name's hash for hashed containers to agree.
+        return hash(self.name)

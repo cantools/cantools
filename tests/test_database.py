@@ -6,6 +6,8 @@ import os
 import pickle
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import timeit
 import unittest.mock
@@ -17,6 +19,7 @@ from itertools import product
 from pathlib import Path
 from xml.etree import ElementTree
 
+import bitstruct  # type: ignore[import-untyped, unused-ignore]
 import pytest
 from parameterized import parameterized  # type: ignore
 
@@ -24,6 +27,10 @@ import cantools.autosar
 import cantools.database
 from cantools.database import Message, Signal
 from cantools.database.can.formats import arxml, dbc, kcd, sym
+from cantools.database.can.formats.arxml.message_specifics import (
+    AutosarMessageSpecifics,
+)
+from cantools.database.can.formats.arxml.system_loader import SystemLoader
 from cantools.database.can.formats.dbc import dbc_loader
 from cantools.database.can.formats.dbc.dbc_writer import LongNamesConverter
 from cantools.database.conversion import BaseConversion
@@ -36,7 +43,11 @@ from cantools.database.errors import (
     UnsupportedDatabaseFormatError,
 )
 from cantools.database.namedsignalvalue import NamedSignalValue
-from cantools.database.utils import sort_choices_by_value, sort_signals_by_name
+from cantools.database.utils import (
+    _compile_bitstruct,
+    sort_choices_by_value,
+    sort_signals_by_name,
+)
 
 
 class CanToolsDatabaseTest(unittest.TestCase):
@@ -401,6 +412,49 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
             dumped_db.dbc.environment_variables['DataEnvVar'].data_size, 10)
         self.assertEqual(
             dumped_db.dbc.environment_variables['PlainEnvVar'].data_size, None)
+
+    def test_environment_variable_choices(self):
+        long_name = 'EnvVarWithANameOfMoreThan32Characters'
+        db = cantools.database.load_string(
+            'BU_: Node0\n'
+            'BO_ 1 Message0: 8 Node0\n'
+            ' SG_ Switch : 0|8@1+ (1,0) [0|0] "" Node0\n'
+            'EV_ Switch: 0 [0|2] "" 0 1 DUMMY_NODE_VECTOR0 Node0;\n'
+            'EV_ LongEnvVar: 0 [0|1] "" 0 2 DUMMY_NODE_VECTOR0 Node0;\n'
+            'EV_ PlainEnvVar: 0 [0|1] "" 0 3 DUMMY_NODE_VECTOR0 Node0;\n'
+            'BA_DEF_ EV_ "SystemEnvVarLongSymbol" STRING ;\n'
+            'BA_DEF_DEF_ "SystemEnvVarLongSymbol" "";\n'
+            f'BA_ "SystemEnvVarLongSymbol" EV_ LongEnvVar "{long_name}";\n'
+            'VAL_ Switch 2 "The \\"high\\" beam" 0 "Off" -1 "Error" ;\n'
+            'VAL_ LongEnvVar 1 "On" 0 "Off" ;\n'
+            'VAL_ PlainEnvVar ;\n'
+            'VAL_ UnknownEnvVar 0 "Zero" ;\n'
+            'VAL_ 1 Switch 0 "Released" ;\n',
+            'dbc')
+
+        def choices(database):
+            return {
+                name: None if envvar.choices is None else [
+                    (value, str(text)) for value, text in envvar.choices.items()]
+                for name, envvar in database.dbc.environment_variables.items()
+            }
+
+        expected = {
+            'Switch': [(2, 'The "high" beam'), (0, 'Off'), (-1, 'Error')],
+            long_name: [(1, 'On'), (0, 'Off')],
+            'PlainEnvVar': None
+        }
+        self.assertEqual(choices(db), expected)
+        self.assertEqual(db.messages[0].signals[0].choices, {0: 'Released'})
+
+        # The choices survive a dump/load round trip.
+        dumped_db = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(choices(dumped_db), expected)
+        self.assertEqual(dumped_db.messages[0].signals[0].choices, {0: 'Released'})
+
+        # They are sorted like the choices of signals.
+        dumped = db.as_dbc_string(sort_choices=sort_choices_by_value)
+        self.assertIn('VAL_ Switch -1 "Error" 0 "Off" 2 "The \\"high\\" beam" ;', dumped)
 
     def test_dbc_load_bus_float_baudrate(self):
         db = cantools.database.load_string(
@@ -821,6 +875,25 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
             db.encode_message("Message2",
                               decoded_message)
 
+    def test_encode_invalid_choice(self):
+        """Test that strings which are not in the value table of a signal
+        raise an EncodeError.
+
+        """
+
+        db = cantools.database.load_file('tests/files/dbc/motohawk.dbc')
+        data = {'Temperature': 250.1, 'AverageRadius': 3.2, 'Enable': 'Enabled'}
+
+        # AverageRadius does not have a value table.
+        for name, value in [('Enable', 'Enabeld'), ('AverageRadius', 'fast')]:
+            with self.subTest(signal=name):
+                with self.assertRaises(cantools.database.EncodeError) as cm:
+                    db.encode_message('ExampleMessage', {**data, name: value})
+
+                self.assertEqual(
+                    str(cm.exception),
+                    f'Invalid value specified for signal "{name}": "{value}"')
+
     def test_motohawk_decode_truncated(self):
         """Decoding truncated frames.
 
@@ -920,6 +993,72 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         decoded = db.decode_message(100,
                                     encoded_message)
         self.assertEqual(decoded, decoded_message)
+
+    def test_encode_large_scaled_integer(self):
+        signal = Signal('Counter', 0, 64, conversion=BaseConversion.factory(scale=3))
+        message = Message(1, 'Count', 8, [signal])
+        raw = 2**60 + 1
+        encoded = message.encode({'Counter': raw * 3 + 1})
+        self.assertEqual(encoded, raw.to_bytes(8, 'little'))
+        self.assertEqual(message.decode(encoded), {'Counter': raw * 3})
+
+    def test_encode_strict_large_integer_bounds(self):
+        db = cantools.database.load_file('tests/files/dbc/exact_integers.dbc')
+        counter = db.get_message_by_name('Counter')  # Count: [0, 2**64 - 2]
+        self.assertEqual(
+            counter.encode({'Count': 2**64 - 2}, strict=True),
+            (2**64 - 2).to_bytes(8, 'little'))
+        with self.assertRaises(cantools.database.EncodeError):
+            counter.encode({'Count': 2**64 - 1}, strict=True)
+        with self.assertRaisesRegex(cantools.database.EncodeError,
+                                    'smaller than or equal to'):
+            counter.encode({'Count': float(2**64 - 1)}, strict=True)
+
+        cases = [
+            # (is_signed, minimum, maximum, valid, too_low, too_high)
+            (False, 0, 2**53 + 1, 2**53 + 1, None, None),
+            (False, 2**64 - 2, 2**64 - 1, 2**64 - 2, None, None),
+            (False, 2**53 + 1, 2**53 + 2, 2**53 + 1, float(2**53), None),
+            (True, -(2**63) + 10, 2**63 - 10, -(2**63) + 10, -(2**63), 2**63 - 1),
+        ]
+        for is_signed, minimum, maximum, valid, too_low, too_high in cases:
+            with self.subTest(minimum=minimum, maximum=maximum):
+                signal = Signal('S', 0, 64, is_signed=is_signed,
+                                minimum=minimum, maximum=maximum)
+                message = Message(1, 'M', 8, [signal])
+                message.encode({'S': valid}, strict=True)
+                if too_low is not None:
+                    with self.assertRaises(cantools.database.EncodeError):
+                        message.encode({'S': too_low}, strict=True)
+                if too_high is not None:
+                    with self.assertRaises(cantools.database.EncodeError):
+                        message.encode({'S': too_high}, strict=True)
+
+        # Unscaled raw value whose scaled value falls just below a large bound.
+        linear = Message(1, 'M', 8, [
+            Signal('S', 0, 64, minimum=2**53 + 1, maximum=2**53 + 2,
+                   conversion=BaseConversion.factory(scale=2)),
+        ])
+        with self.assertRaises(cantools.database.EncodeError):
+            linear.encode({'S': 2**52}, scaling=False, strict=True)
+
+        # Large scale where tolerance >= 1 still avoids rounding the bound.
+        wide_scale = Message(1, 'M', 8, [
+            Signal('S', 0, 64, minimum=0, maximum=2**53,
+                   conversion=BaseConversion.factory(scale=3_000_000)),
+        ])
+        with self.assertRaises(cantools.database.EncodeError):
+            wide_scale.encode({'S': 2**53 + 4}, strict=True)
+
+        # Non-integer float tolerance still applies against integer bounds.
+        scaled = Message(1, 'M', 8, [
+            Signal('S', 0, 8, minimum=0, maximum=1,
+                   conversion=BaseConversion.factory(scale=0.1)),
+        ])
+        self.assertEqual(scaled.encode({'S': 1.00000005}, strict=True),
+                         b'\x0a\x00\x00\x00\x00\x00\x00\x00')
+        with self.assertRaises(cantools.database.EncodeError):
+            scaled.encode({'S': 1.0000002}, strict=True)
 
     def test_encode_decode_no_scaling(self):
         """Encode and decode a message without scaling the signal values.
@@ -1046,6 +1185,205 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         with self.assertRaises(KeyError):
             db.encode_message('Message1', {'Foo': 1}, strict=False)
 
+    def test_assert_signals_encodable_skips_unneeded_conversions(self):
+        scaled = Signal(
+            'Scaled',
+            0,
+            8,
+            conversion=BaseConversion.factory(scale=2, offset=10),
+            minimum=20,
+            maximum=60,
+        )
+        no_range = Signal(
+            'NoRange',
+            8,
+            8,
+            conversion=BaseConversion.factory(scale=2, offset=3),
+        )
+        enum_no_range = Signal(
+            'EnumNoRange',
+            16,
+            8,
+            conversion=BaseConversion.factory(choices={0: 'Off', 1: 'On'}),
+        )
+        enum_bounded = Signal(
+            'EnumBounded',
+            24,
+            8,
+            conversion=BaseConversion.factory(choices={0: 'Off', 1: 'On'}),
+            minimum=10,
+            maximum=20,
+        )
+        message = Message(1, 'Msg', 4, [scaled, no_range, enum_no_range, enum_bounded])
+
+        with (
+            unittest.mock.patch.object(
+                scaled.conversion,
+                'numeric_scaled_to_raw',
+                wraps=scaled.conversion.numeric_scaled_to_raw,
+            ) as bounded_scaled_to_raw,
+            unittest.mock.patch.object(
+                no_range.conversion,
+                'numeric_scaled_to_raw',
+                wraps=no_range.conversion.numeric_scaled_to_raw,
+            ) as no_range_scaled_to_raw,
+            unittest.mock.patch.object(
+                enum_no_range.conversion,
+                'numeric_scaled_to_raw',
+                wraps=enum_no_range.conversion.numeric_scaled_to_raw,
+            ) as enum_scaled_to_raw,
+            unittest.mock.patch.object(
+                enum_bounded.conversion,
+                'numeric_scaled_to_raw',
+                wraps=enum_bounded.conversion.numeric_scaled_to_raw,
+            ) as bounded_enum_scaled_to_raw,
+        ):
+            message.assert_signals_encodable(
+                {'Scaled': 30, 'NoRange': 5, 'EnumNoRange': 1, 'EnumBounded': 1},
+                scaling=True,
+            )
+            bounded_scaled_to_raw.assert_not_called()
+            no_range_scaled_to_raw.assert_not_called()
+            enum_scaled_to_raw.assert_not_called()
+            bounded_enum_scaled_to_raw.assert_called_once_with(1)
+
+        with (
+            unittest.mock.patch.object(
+                scaled.conversion,
+                'raw_to_scaled',
+                wraps=scaled.conversion.raw_to_scaled,
+            ) as bounded_raw_to_scaled,
+            unittest.mock.patch.object(
+                no_range.conversion,
+                'raw_to_scaled',
+                wraps=no_range.conversion.raw_to_scaled,
+            ) as no_range_raw_to_scaled,
+            unittest.mock.patch.object(
+                enum_no_range.conversion,
+                'raw_to_scaled',
+                wraps=enum_no_range.conversion.raw_to_scaled,
+            ) as enum_raw_to_scaled,
+            unittest.mock.patch.object(
+                enum_bounded.conversion,
+                'raw_to_scaled',
+                wraps=enum_bounded.conversion.raw_to_scaled,
+            ) as bounded_enum_raw_to_scaled,
+        ):
+            message.assert_signals_encodable(
+                {'Scaled': 10, 'NoRange': 5, 'EnumNoRange': 1, 'EnumBounded': 1},
+                scaling=False,
+            )
+            bounded_raw_to_scaled.assert_called_once()
+            no_range_raw_to_scaled.assert_not_called()
+            enum_raw_to_scaled.assert_not_called()
+            bounded_enum_raw_to_scaled.assert_not_called()
+
+    def test_assert_signals_encodable_rejects_non_finite_values(self):
+        conversions = [
+            (
+                'Unbounded',
+                Signal(
+                    'Unbounded',
+                    0,
+                    8,
+                    conversion=BaseConversion.factory(scale=2, offset=3),
+                ),
+            ),
+            (
+                'Bounded',
+                Signal(
+                    'Bounded',
+                    0,
+                    8,
+                    conversion=BaseConversion.factory(scale=2, offset=3),
+                    minimum=20,
+                    maximum=60,
+                ),
+            ),
+        ]
+
+        for name, signal in conversions:
+            message = Message(1, 'Msg', 1, [signal])
+
+            for value in (math.nan, math.inf, -math.inf):
+                for scaling in (True, False):
+                    with self.subTest(name=name, value=value, scaling=scaling):
+                        with self.assertRaises(EncodeError) as cm:
+                            message.assert_signals_encodable(
+                                {name: value},
+                                scaling=scaling,
+                            )
+
+                        self.assertEqual(
+                            str(cm.exception),
+                            f"Unable to encode signal '{name}' with value {value}, "
+                            f"as it does not fit into 8 bits.",
+                        )
+
+    def test_assert_signals_encodable_accepts_non_finite_float_values(self):
+        signal = Signal(
+            'Float',
+            0,
+            32,
+            conversion=BaseConversion.factory(is_float=True),
+        )
+        message = Message(1, 'Msg', 4, [signal])
+
+        for value in (math.nan, math.inf, -math.inf):
+            for scaling in (True, False):
+                with self.subTest(value=value, scaling=scaling):
+                    message.assert_signals_encodable(
+                        {'Float': value},
+                        scaling=scaling,
+                    )
+
+    def test_assert_container_encodable_rejects_non_finite_values(self):
+        contained = Message(
+            1,
+            'Contained',
+            1,
+            [Signal('Value', 0, 8)],
+            header_id=1,
+        )
+        container = Message(
+            2,
+            'Container',
+            8,
+            [],
+            contained_messages=[contained],
+        )
+
+        for value in (math.nan, math.inf, -math.inf):
+            for scaling in (True, False):
+                with self.subTest(value=value, scaling=scaling):
+                    with self.assertRaises(EncodeError) as cm:
+                        container.assert_container_encodable(
+                            [(contained, {'Value': value})],
+                            scaling=scaling,
+                        )
+
+                    self.assertEqual(
+                        str(cm.exception),
+                        f"Unable to encode signal 'Value' with value {value}, "
+                        f"as it does not fit into 8 bits.",
+                    )
+
+    def test_assert_signals_encodable_rejects_unknown_signals(self):
+        signal = Signal('Known', 0, 8)
+        message = Message(1, 'Msg', 1, [signal])
+
+        with self.assertRaises(EncodeError) as cm:
+            message.assert_signals_encodable(
+                {'Known': 1, 'Unknown': 2},
+                scaling=True,
+            )
+
+        self.assertEqual(
+            str(cm.exception),
+            'The following signals were specified but are not required to '
+            "encode the message:{'Unknown'}",
+        )
+
     def test_encode_unsupported_value_type(self):
         dbc = '''VERSION ""
 NS_ :
@@ -1077,6 +1415,171 @@ BO_ 100 Msg: 8 Node
                             str(cm.exception),
                             f"Unable to encode signal '{signal_name}' "
                             f"with type '{value.__class__.__name__}'.")
+
+    def test_encode_value_that_does_not_fit(self):
+        """Test that a value which does not fit into its signal raises an
+        EncodeError with the name of the signal, with both implementations
+        of bitstruct.
+
+        """
+
+        def conversion(scale=1, choices=None, is_float=False):
+            return BaseConversion.factory(scale, 0, choices, is_float)
+
+        unsigned = (256, -1, 2 ** 70, math.nan, math.inf, -math.inf)
+        datas = [
+            ({'length': 8}, unsigned),
+            ({'length': 8, 'conversion': conversion(scale=0.5)}, unsigned),
+            ({'length': 8, 'conversion': conversion(choices={0: 'Off'})}, unsigned),
+            ({'length': 8, 'is_signed': True}, (128, -129, 2 ** 70, math.nan)),
+            ({'length': 16, 'conversion': conversion(is_float=True)}, (1e6, -1e6)),
+        ]
+
+        for compile_bitstruct in (_compile_bitstruct, bitstruct.compile):
+            with unittest.mock.patch('cantools.database.utils._compile_bitstruct',
+                                     compile_bitstruct):
+                messages = [
+                    (Message(1, 'Msg', 3, [Signal('Good', 16, 8), Signal('Bad', 0, **kwargs)]),
+                     values)
+                    for kwargs, values in datas
+                ]
+
+            for message, values in messages:
+                for value, strict, scaling in product(values, (True, False), (True, False)):
+                    with self.subTest(signal=message.signals[0], value=value,
+                                      strict=strict, scaling=scaling):
+                        with self.assertRaises(EncodeError) as cm:
+                            message.encode({'Good': 1, 'Bad': value},
+                                           strict=strict,
+                                           scaling=scaling)
+
+                        self.assertEqual(
+                            str(cm.exception),
+                            f"Unable to encode signal 'Bad' with value {value}, "
+                            f"as it does not fit into {message.signals[0].length} bits.")
+
+    def test_encode_zero_scale_signal(self):
+        """A signal with a zero scale cannot be encoded with scaling, and
+        the EncodeError must name the zero scale as the reason instead of
+        claiming the value does not fit.
+
+        """
+
+        message = Message(1, 'Msg', 1, [
+            Signal('Bad', 0, 8,
+                   conversion=BaseConversion.factory(0, 10, None, False))
+        ])
+
+        for strict in (True, False):
+            with self.subTest(strict=strict):
+                with self.assertRaises(EncodeError) as cm:
+                    message.encode({'Bad': 10}, strict=strict)
+
+                self.assertEqual(
+                    str(cm.exception),
+                    "Unable to encode signal 'Bad' because its scale is zero.")
+
+        with self.assertRaises(EncodeError) as cm:
+            message.assert_signals_encodable({'Bad': 10}, scaling=True)
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Bad' because its scale is zero.")
+
+        # Without scaling the raw value is encoded as-is.
+        self.assertEqual(message.encode({'Bad': 1}, scaling=False), b'\x01')
+
+        # Bounds without choices must not skip the zero-scale check:
+        # an in-range value still cannot be encoded with scaling.
+        bounded_message = Message(1, 'Msg', 1, [
+            Signal('Bad', 0, 8, minimum=0, maximum=20,
+                   conversion=BaseConversion.factory(0, 10, None, False))
+        ])
+
+        with self.assertRaises(EncodeError) as cm:
+            bounded_message.assert_signals_encodable({'Bad': 10}, scaling=True)
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Bad' because its scale is zero.")
+
+        with self.assertRaises(EncodeError):
+            bounded_message.encode({'Bad': 10})
+
+    def test_encode_zero_scale_mux_and_choices(self):
+        mux_message = Message(1, 'Msg', 2, [
+            Signal('Mux', 0, 8, is_multiplexer=True,
+                   conversion=BaseConversion.factory(0, 0, None, False)),
+            Signal('Payload', 8, 8, multiplexer_ids=[1],
+                   multiplexer_signal='Mux')
+        ])
+
+        with self.assertRaises(EncodeError) as cm:
+            mux_message.encode({'Mux': 1, 'Payload': 1})
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Mux' because its scale is zero.")
+
+        # A named choice is a raw value and does not go through the
+        # scaled conversion, so it still encodes; an out-of-range choice
+        # is a bit-width error, not a zero-scale one.
+        choice_message = Message(1, 'Msg', 1, [
+            Signal('Sig', 0, 4,
+                   conversion=BaseConversion.factory(
+                       0, 0, {1: 'On', 999: 'OutOfRange'}, False))
+        ])
+
+        self.assertEqual(choice_message.encode({'Sig': 'On'}), b'\x01')
+
+        with self.assertRaises(EncodeError) as cm:
+            choice_message.encode({'Sig': 'OutOfRange'})
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Sig' with value OutOfRange, "
+            "as it does not fit into 4 bits.")
+
+    def test_encode_value_that_does_not_fit_next_to_a_wide_signal(self):
+        """Test that the signal is named if the message has a signal of more
+        than 64 bits. Such a message is packed by the pure Python
+        implementation of bitstruct, which rejects floats that the C one
+        turns into infinity.
+
+        """
+
+        message = Message(1, 'Msg', 16, [
+            Signal('Bad', 0, 32, conversion=BaseConversion.factory(1, 0, None, True)),
+            Signal('Wide', 40, 72)
+        ])
+
+        with self.assertRaises(EncodeError) as cm:
+            message.encode({'Bad': 1e39, 'Wide': 1}, strict=False)
+
+        self.assertEqual(
+            str(cm.exception),
+            "Unable to encode signal 'Bad' with value 1e+39, "
+            "as it does not fit into 32 bits.")
+
+    def test_encode_mux_value_that_does_not_fit(self):
+        message = Message(1, 'Msg', 2, [
+            Signal('Mux', 0, 8, is_multiplexer=True),
+            Signal('Payload', 8, 8, multiplexer_ids=[1], multiplexer_signal='Mux')
+        ])
+
+        for value, strict, scaling in product((math.nan, math.inf),
+                                              (True, False),
+                                              (True, False)):
+            with self.subTest(value=value, strict=strict, scaling=scaling):
+                with self.assertRaises(EncodeError) as cm:
+                    message.encode({'Mux': value, 'Payload': 1},
+                                   strict=strict,
+                                   scaling=scaling)
+
+                self.assertEqual(
+                    str(cm.exception),
+                    f"Unable to encode signal 'Mux' with value {value}, "
+                    f"as it does not fit into 8 bits.")
 
     def test_encode_unsupported_mux_value_type(self):
         dbc = '''VERSION ""
@@ -2036,6 +2539,30 @@ BO_ 100 Msg: 2 Node
 
         self.assertEqual(db.messages[0].length, 8)
 
+    def test_kcd_attribute_whitespace(self):
+        db = cantools.database.load_string(
+            '<NetworkDefinition xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '  <Bus name="Bus">'
+            '    <Message id="0x1" name=" Msg " format=" extended&#x9;"'
+            '             fd="&#xD;true " length=" auto ">'
+            '      <Signal name="Temp" offset="0" length="16" endianess=" big&#xA;">'
+            '        <Value type=" signed " unit=" degC "/>'
+            '      </Signal>'
+            '      <Signal name="Speed" offset="16" length="32">'
+            '        <Value type="single&#x9;"/>'
+            '      </Signal>'
+            '    </Message>'
+            '  </Bus>'
+            '</NetworkDefinition>', 'kcd')
+
+        message = db.get_message_by_name(' Msg ')
+        self.assertTrue(message.is_extended_frame)
+        self.assertTrue(message.is_fd)
+        self.assertEqual(message.length, 6)
+        self.assertEqual(message.decode(bytes.fromhex('ff fe 00 00 80 3f')),
+                         {'Temp': -2, 'Speed': 1.0})
+        self.assertEqual(message.get_signal_by_name('Temp').unit, ' degC ')
+
     def test_kcd_fd_message(self):
         """The fd attribute of a KCD message marks it as a CAN FD
         message.
@@ -2073,6 +2600,45 @@ BO_ 100 Msg: 2 Node
             'KCD: "Expected root element tag '
             '{http://kayak.2codeornot2code.org/1.0}NetworkDefinition, but '
             'got WrongRootElement."')
+
+    def test_kcd_unknown_node_ref(self):
+        # A Producer/Consumer NodeRef whose id is not declared by any
+        # Node element must not silently become a None sender/receiver
+        # (which later breaks dumping); it is a parse error instead.
+        for ref in ('<Producer><NodeRef id="99"/></Producer>',
+                    ('<Signal name="Signal1" offset="0" length="8">'
+                     '  <Consumer><NodeRef id="99"/></Consumer>'
+                     '</Signal>')):
+            with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
+                cantools.database.load_string(
+                    '<NetworkDefinition '
+                    'xmlns="http://kayak.2codeornot2code.org/1.0">'
+                    '  <Node id="1" name="Node1"/>'
+                    '  <Bus name="Bus1">'
+                    '    <Message id="1" name="Message1" length="8">'
+                    f'      {ref}'
+                    '    </Message>'
+                    '  </Bus>'
+                    '</NetworkDefinition>',
+                    database_format='kcd')
+
+            self.assertEqual(
+                str(cm.exception),
+                'KCD: "NodeRef references unknown node id \'99\'."')
+
+        # Whitespace around a declared id still resolves to that node.
+        db = cantools.database.load_string(
+            '<NetworkDefinition '
+            'xmlns="http://kayak.2codeornot2code.org/1.0">'
+            '  <Node id=" 1 " name="Node1"/>'
+            '  <Bus name="Bus1">'
+            '    <Message id="1" name="Message1" length="8">'
+            '      <Producer><NodeRef id="1"/></Producer>'
+            '    </Message>'
+            '  </Bus>'
+            '</NetworkDefinition>',
+            database_format='kcd')
+        self.assertEqual(db.messages[0].senders, ['Node1'])
 
     def test_multiline_notes_kcd(self):
         # A Notes element may hold more than a single text node. Make sure
@@ -2175,6 +2741,15 @@ BO_ 100 Msg: 2 Node
             db.add_sym_file('tests/files/sym/jopp-5.0.sym')
 
         self.assertEqual(str(cm.exception), 'Only SYM version 6.0 is supported.')
+
+    def test_add_sym_file_default_encoding(self):
+        filename = 'tests/files/sym/special-chars-6.0.sym'
+        db = cantools.database.Database()
+        db.add_sym_file(filename)
+
+        self.assertEqual(db.as_sym_string(),
+                         cantools.database.load_file(filename).as_sym_string())
+        self.assertNotIn('\N{REPLACEMENT CHARACTER}', db.as_sym_string())
 
     def internal_test_jopp_6_0_sym(self, test_sym_string):
         db = cantools.database.Database()
@@ -2456,6 +3031,68 @@ BO_ 100 Msg: 2 Node
                           for number, name in reloaded_signal.choices.items()},
                          choices)
 
+    def test_as_sym_string_quotes_in_names(self):
+        # Different definitions of the same signal exercise both Sig and Var.
+        sym = r'''FormatVersion=6.0 // Do not edit this line!
+Title="Roundtrip"
+{SIGNALS}
+Sig="Wheel\"R" unsigned 8
+{SENDRECEIVE}
+["Axle\"R"]
+ID=100h
+Len=1
+Sig="Wheel\"R" 0
+["Status"]
+ID=101h
+Len=2
+Mux="Mode\"R" 0,8 1h
+Var="Wheel\"R" signed 8,8
+'''
+        db = cantools.database.load_string(sym, 'sym')
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+        self.assertEqual(reloaded.get_message_by_name('Axle"R').decode(b'\xfc'),
+                         {'Wheel"R': 252})
+        self.assertEqual(reloaded.get_message_by_name('Status').decode(b'\x01\xfc'),
+                         {'Mode"R': 1, 'Wheel"R': -4})
+
+    def test_as_sym_string_quotes_in_signal_name_with_choices(self):
+        # The generated enum names would collide after replacing quotes.
+        signals = [
+            Signal(name='"Door"', start=0, length=8,
+                   conversion=BaseConversion.factory(choices={1: 'Open'})),
+            Signal(name='_Door_', start=8, length=8,
+                   conversion=BaseConversion.factory(choices={1: 'Locked'})),
+        ]
+        message = Message(frame_id=0x100, name='Msg', length=2, signals=signals)
+        db = cantools.database.Database(messages=[message])
+
+        reloaded = cantools.database.load_string(db.as_sym_string(), 'sym')
+        decoded = reloaded.get_message_by_name('Msg').decode(b'\x01\x01')
+        self.assertEqual(str(decoded['"Door"']), 'Open')
+        self.assertEqual(str(decoded['_Door_']), 'Locked')
+
+    def test_as_sym_enum_identifiers(self):
+        signals = [
+            Signal(name=name, start=8 * i, length=8,
+                   conversion=BaseConversion.factory(choices={1: choice}))
+            for i, (name, choice) in enumerate([('Gear-State', 'Park'),
+                                                ('Gear_State', 'Drive'),
+                                                ('12V', 'On'),
+                                                ('Door(FL)', 'Open'),
+                                                ('Gear.State', 'Reverse')])
+        ]
+        message = Message(frame_id=0x100, name='Msg', length=5, signals=signals)
+        db = cantools.database.Database(messages=[message])
+
+        sym = db.as_sym_string()
+        self.assertIn('Enum=Gear_StateE3(', sym)
+        reloaded = cantools.database.load_string(sym, 'sym')
+        decoded = reloaded.decode_message(0x100, b'\x01' * 5)
+        self.assertEqual({key: str(value) for key, value in decoded.items()},
+                         {'Gear-State': 'Park', 'Gear_State': 'Drive',
+                          '12V': 'On', 'Door(FL)': 'Open',
+                          'Gear.State': 'Reverse'})
+
     def test_as_sym_string_dbc_multiline_comment(self):
         db = cantools.database.load_file('tests/files/dbc/abs.dbc')
 
@@ -2554,6 +3191,43 @@ BO_ 100 Msg: 2 Node
             "Signal 'Signal1' in message 'Message1' is a 16 bits floating point "
             "signal, which cannot be written to SYM.")
 
+    def test_as_sym_string_unconditional_signal_in_muxed_message(self):
+        # SYM cannot represent an unconditional signal alongside a
+        # multiplexer; it is repeated in every Mux= block and loads
+        # back as conditional. Writing still works (that is the
+        # standard PCAN representation), but it must warn instead of
+        # silently changing the meaning.
+        def db_with(plain_kwargs):
+            return cantools.database.Database(messages=[Message(
+                frame_id=0x10, name='M', length=3, strict=False,
+                signals=[
+                    Signal(name='mux', start=0, length=8,
+                           is_multiplexer=True),
+                    Signal(name='s1', start=8, length=8,
+                           multiplexer_signal='mux', multiplexer_ids=[1]),
+                    Signal(name='s2', start=8, length=8,
+                           multiplexer_signal='mux', multiplexer_ids=[2]),
+                    Signal(name='plain', start=16, length=8,
+                           **plain_kwargs),
+                ])])
+
+        db = db_with({})
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            sym_string = db.as_sym_string()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('plain', logs.output[0])
+        self.assertIn("'M'", logs.output[0])
+        # The export itself is unchanged and still loads.
+        reloaded = cantools.database.load_string(sym_string, 'sym')
+        self.assertEqual(reloaded.messages[0].name, 'M')
+
+        # A signal conditional on every written id is representable
+        # as-is and does not warn.
+        db = db_with({'multiplexer_signal': 'mux',
+                      'multiplexer_ids': [1, 2]})
+        with self.assertNoLogs('cantools', 'WARNING'):
+            db.as_sym_string()
+
     def test_as_sym_string_floats(self):
         # Floats of 32 and 64 bits are still written.
         db = cantools.database.load_file('tests/files/dbc/floating_point.dbc')
@@ -2621,6 +3295,102 @@ BO_ 100 Msg: 2 Node
                                      {'Mux0': 0, 'A': 5})
                     self.assertEqual(message.decode(b'\x01\x06'),
                                      {'Mux0': 1, 'B': 6})
+
+    def test_as_sym_string_same_name_different_messages(self):
+        # Messages sharing a name are written as one frame id range,
+        # which loads back as copies of the first message. That must
+        # only happen when they really are copies; differing messages
+        # keep their own definition instead of being silently replaced
+        # by the first one.
+        def message(frame_id, signal_name, length=1, cycle_time=None):
+            return Message(frame_id=frame_id, name='Same', length=length,
+                           signals=[Signal(name=signal_name, start=0,
+                                           length=8)],
+                           cycle_time=cycle_time)
+
+        for messages in [
+                [message(0x10, 'A'), message(0x11, 'B')],
+                [message(0x10, 'A'), message(0x11, 'A', length=2)],
+                [message(0x10, 'A', cycle_time=100),
+                 message(0x11, 'A', cycle_time=200)],
+                [message(0x10, 'A'), message(0x12, 'A')],
+        ]:
+            db = cantools.database.Database(messages=messages)
+            reloaded = cantools.database.load_string(db.as_sym_string(),
+                                                     'sym')
+            self.assertEqual(
+                [(m.frame_id, m.length, m.cycle_time,
+                  [signal.name for signal in m.signals])
+                 for m in reloaded.messages],
+                [(m.frame_id, m.length, m.cycle_time,
+                  [signal.name for signal in m.signals])
+                 for m in messages])
+
+        # Identical messages with consecutive ids still use a range.
+        db = cantools.database.Database(
+            messages=[message(0x10, 'A'), message(0x11, 'A')])
+        self.assertIn('ID=010h-011h', db.as_sym_string())
+
+        # Differing senders, extended frame and FD also stay separate.
+        for kwargs in [{'senders': ['ECU']},
+                       {'is_extended_frame': True},
+                       {'is_fd': True}]:
+            messages = [Message(frame_id=0x10, name='Same', length=1,
+                                signals=[Signal(name='A', start=0, length=8)]),
+                        Message(frame_id=0x11, name='Same', length=1,
+                                signals=[Signal(name='A', start=0, length=8)],
+                                **kwargs)]
+            db = cantools.database.Database(messages=messages)
+            reloaded = cantools.database.load_string(db.as_sym_string(),
+                                                     'sym')
+            self.assertEqual(
+                sorted((m.frame_id, m.senders, m.is_extended_frame, m.is_fd)
+                       for m in reloaded.messages),
+                [(0x10, ['ECU', 'Peripherals'], False, False),
+                 (0x11,
+                  kwargs.get('senders', ['ECU', 'Peripherals']),
+                  kwargs.get('is_extended_frame', False),
+                  kwargs.get('is_fd', False))])
+
+        # Custom senders both land in {SENDRECEIVE}, so identical
+        # messages with different custom senders still use a range.
+        db = cantools.database.Database(messages=[
+            Message(frame_id=0x10, name='Same', length=1, senders=['NodeA'],
+                    signals=[Signal(name='A', start=0, length=8)]),
+            Message(frame_id=0x11, name='Same', length=1, senders=['NodeB'],
+                    signals=[Signal(name='A', start=0, length=8)])])
+        self.assertIn('ID=010h-011h', db.as_sym_string())
+
+    def test_as_sym_string_same_name_multiplexed_messages(self):
+        # A multiplexed message is written as several same-named
+        # sections, the branches without an ID. A same-named section
+        # with an ID is a separate message and must not be merged
+        # into the multiplexed one (or raise) on load.
+        def multiplexed(frame_id, signal_name):
+            return Message(
+                frame_id=frame_id, name='Same', length=2,
+                signals=[
+                    Signal(name='Mux', start=0, length=8,
+                           is_multiplexer=True),
+                    Signal(name=signal_name, start=8, length=8,
+                           multiplexer_ids=[0], multiplexer_signal='Mux'),
+                    Signal(name='B', start=8, length=8,
+                           multiplexer_ids=[1], multiplexer_signal='Mux')])
+
+        plain = Message(frame_id=0x11, name='Same', length=1,
+                        signals=[Signal(name='C', start=0, length=8)])
+
+        for messages in [[multiplexed(0x10, 'A'), plain],
+                         [multiplexed(0x10, 'A'), multiplexed(0x11, 'D')],
+                         [multiplexed(0x10, 'A'), multiplexed(0x12, 'A')]]:
+            db = cantools.database.Database(messages=messages)
+            reloaded = cantools.database.load_string(db.as_sym_string(),
+                                                     'sym')
+            self.assertEqual(
+                [(m.frame_id, [signal.name for signal in m.signals])
+                 for m in reloaded.messages],
+                [(m.frame_id, [signal.name for signal in m.signals])
+                 for m in messages])
 
     def test_as_sym_string_same_signal_name_in_several_messages(self):
         # {SIGNALS} holds one definition per name. Signals that share a
@@ -3066,6 +3836,59 @@ BO_ 100 Msg: 2 Node
         self.assertEqual(signal_5.comment, 'comment')
         self.assertEqual(signal_5.is_multiplexer, False)
         self.assertEqual(signal_5.multiplexer_ids, None)
+
+    def test_sym_comment_on_last_line_without_newline(self):
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            '{SENDRECEIVE}\n'
+            '[Msg]\n'
+            'ID=100h\n'
+            'Len=8\n'
+            '// End of file',
+            database_format='sym')
+
+        self.assertEqual(db.get_message_by_name('Msg').length, 8)
+
+    def test_sym_comments_in_header_and_message_blocks(self):
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            'Title="Comments" // header title\n'
+            '// before the first section\n'
+            '{ENUMS}\n'
+            '{SIGNALS}\n'
+            'Sig=a unsigned 8\n'
+            'Sig=b unsigned 8\n'
+            '{SENDRECEIVE}\n'
+            '[Plain] // message name\n'
+            'ID=100h\n'
+            'Type=Standard // frame type\n'
+            'Len=1// length\n'
+            'CycleTime=100 // milliseconds\n'
+            '//Sig=b 0\n'
+            'Sig=a 0 // signal reference\n'
+            '[Multiplexed]\n'
+            'ID=101h // message comment\n'
+            'Len=2\n'
+            'Mux=selector 0,8 1 // multiplexer comment\n'
+            '// Mux=ignored 0,8 7\n'
+            'Sig=a 8\n'
+            '// ID=102h Len=8 between branches\n'
+            '[Multiplexed]\n'
+            'Len=3\n'
+            'Mux=selector 0,8 2\n'
+            'Sig=b 16\n',
+            database_format='sym')
+
+        plain, multiplexed = db.messages
+        self.assertEqual((plain.name, plain.comment, plain.length, plain.cycle_time),
+                         ('Plain', None, 1, 100))
+        self.assertEqual([(sig.name, sig.comment, sig.multiplexer_ids) for sig in plain.signals],
+                         [('a', None, None)])
+        self.assertEqual((multiplexed.name, multiplexed.comment, multiplexed.length),
+                         ('Multiplexed', 'message comment', 3))
+        self.assertEqual(
+            [(sig.name, sig.comment, sig.multiplexer_ids) for sig in multiplexed.signals],
+            [('selector', 'multiplexer comment', None), ('a', None, [1]), ('b', None, [2])])
 
     def test_add_bad_sym_string(self):
         db = cantools.database.Database()
@@ -4269,6 +5092,41 @@ BA_ "GenMsgSendType" BO_ 1 "";
             "error: line 1, column 0\", SYM: \"Only SYM version 6.0 is "
             "supported.\", CDD: \"syntax error: line 1, column 0\"")
 
+    def test_dbc_invalid_multiplexed_signal_marker(self):
+        dbc = ('VERSION ""\n'
+               '\n'
+               'BU_: ECU\n'
+               '\n'
+               'BO_ 100 M: 8 ECU\n'
+               ' SG_ Mux M : 0|8@1+ (1,0) [0|255] "" ECU\n'
+               ' SG_ Sig x0 : 8|8@1+ (1,0) [0|255] "" ECU\n')
+
+        with self.assertRaises(ParseError) as cm:
+            dbc_loader.load_string(dbc)
+
+        self.assertEqual(
+            str(cm.exception),
+            'multiplexed signals must specify a m<ID> as their multiplexer marker')
+
+        # The marker check must also apply when Python runs with optimizations
+        # enabled, where assert statements are stripped.
+        script = (
+            'from cantools.database.can.formats.dbc import dbc_loader\n'
+            'from cantools.database.errors import ParseError\n'
+            f'dbc = {dbc!r}\n'
+            'try:\n'
+            '    dbc_loader.load_string(dbc)\n'
+            'except ParseError:\n'
+            '    pass\n'
+            'else:\n'
+            '    raise SystemExit("ParseError not raised")\n'
+        )
+        result = subprocess.run([sys.executable, '-O', '-c', script],
+                                capture_output=True,
+                                text=True,
+                                check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_get_node_by_name(self):
         db = cantools.database.load_file('tests/files/kcd/the_homer.kcd')
 
@@ -4543,6 +5401,24 @@ BA_ "GenMsgSendType" BO_ 1 "";
         self.assertEqual(sorted(decoded), ['S0', 'S1', 'S6', 'S7'])
         self.assertEqual(decoded['S1'], 1)
 
+    def test_dbc_undefined_range(self):
+        dbc = ('VERSION ""\n'
+               'BU_: Node\n'
+               'BO_ 1 Message: 1 Node\n'
+               ' SG_ Signal : 0|8@1+ (1,0) [{}] "" Node\n')
+
+        for signal_range in ('0|0', '0.0|0.0', '0|0.0', '0.00|0', '-0.0|0.0'):
+            with self.subTest(signal_range=signal_range):
+                db = cantools.database.load_string(dbc.format(signal_range), 'dbc')
+                signal = db.messages[0].signals[0]
+                self.assertIsNone(signal.minimum)
+                self.assertIsNone(signal.maximum)
+                self.assertEqual(db.encode_message('Message', {'Signal': 5}), b'\x05')
+
+        db = cantools.database.load_string(dbc.format('0.0|1.5'), 'dbc')
+        signal = db.messages[0].signals[0]
+        self.assertEqual((signal.minimum, signal.maximum), (0, 1.5))
+
     def test_multiplex_scaled_multiplexer_decode(self):
         # The multiplexer ids are raw values, so a multiplexer with an
         # offset must select the same signals whether or not the
@@ -4813,6 +5689,29 @@ SG_MUL_VAL_ 100 B Inner 3-3;
             for name, expected in [('IntegerValue', 7), ('HexValue', 15),
                                    ('FloatValue', 1.5), ('EnumValue', 1)]:
                 self.assertEqual(db.dbc.attributes[name].value, expected)
+
+    @parameterized.expand([
+        ('version', r'VERSION "a \"b\""'),
+        ('enum_choice', r'BA_DEF_ BO_  "E" ENUM  "a \"b\"","c";'),
+        ('enum_default', r'BA_DEF_DEF_  "E" "a \"b\"";'),
+        ('string_default', r'BA_DEF_DEF_  "S" "a \"b\"";'),
+        ('relation_enum_choice', r'BA_DEF_REL_ BU_SG_REL_  "RE" ENUM  "a \"b\"","c";'),
+        ('relation_enum_default', r'BA_DEF_DEF_REL_ "RE" "a \"b\"";'),
+        ('relation_string_default', r'BA_DEF_DEF_REL_ "RS" "a \"b\"";'),
+    ])
+    def test_definition_escaping_dump(self, _, line):
+        db = cantools.database.load_file(
+            'tests/files/dbc/definition_escaping.dbc')
+        dumped = db.as_dbc_string()
+        self.assertIn(line, dumped.splitlines())
+
+        db = cantools.database.load_string(dumped, 'dbc')
+        self.assertEqual(db.version, 'a "b"')
+        for definitions, prefix in [(db.dbc.attribute_definitions, ''),
+                                    (db.dbc.relation_attribute_definitions, 'R')]:
+            self.assertEqual(definitions[prefix + 'E'].choices, ['a "b"', 'c'])
+            self.assertEqual(definitions[prefix + 'E'].default_value, 'a "b"')
+            self.assertEqual(definitions[prefix + 'S'].default_value, 'a "b"')
 
     def test_extended_id_dump(self):
         db = cantools.database.load_file('tests/files/dbc/test_extended_id_dump.dbc')
@@ -5213,6 +6112,8 @@ SG_MUL_VAL_ 100 B Inner 3-3;
 
         # Signal outside the message.
         datas = [
+            Data(start=-1, length=1, byte_order='big_endian'),
+            Data(start=-1, length=1, byte_order='little_endian'),
             Data(start=56, length=2, byte_order='big_endian'),
             Data(start=63, length=2, byte_order='little_endian'),
             Data(start=64, length=1, byte_order='big_endian'),
@@ -5236,6 +6137,114 @@ SG_MUL_VAL_ 100 B Inner 3-3;
 
             self.assertEqual(str(cm.exception),
                              'The signal S does not fit in message M.')
+
+    def test_strict_unaligned_signal_layouts(self):
+        # Little endian signals spanning bytes occupy byte-swapped bit
+        # offsets; together they fill the two-byte message exactly.
+        signals = [
+            cantools.database.Signal('S0', 0, 4, 'little_endian'),
+            cantools.database.Signal('S1', 4, 8, 'little_endian'),
+            cantools.database.Signal('S2', 12, 4, 'little_endian')
+        ]
+        message = cantools.database.Message(1, 'M', 2, signals, strict=True)
+        self.assertEqual([signal.name for signal in message.signals],
+                         ['S0', 'S1', 'S2'])
+
+        # Big endian signals starting at bit 7 and bit 13 fill the two-byte
+        # message without overlap.
+        signals = [
+            cantools.database.Signal('S0', 7, 10, 'big_endian'),
+            cantools.database.Signal('S1', 13, 6, 'big_endian')
+        ]
+        message = cantools.database.Message(1, 'M', 2, signals, strict=True)
+        self.assertEqual([signal.name for signal in message.signals],
+                         ['S0', 'S1'])
+
+        # Overlap errors must name the first conflict in message bit order.
+        overlap_cases = [
+            (
+                [
+                    cantools.database.Signal('S0', 4, 4, 'little_endian'),
+                    cantools.database.Signal('S1', 8, 4, 'little_endian'),
+                    cantools.database.Signal('S2', 4, 8, 'little_endian')
+                ],
+                'The signals S2 and S0 are overlapping in message M.'
+            ),
+            (
+                [
+                    cantools.database.Signal('S0', 8, 4, 'little_endian'),
+                    cantools.database.Signal('S1', 4, 8, 'little_endian')
+                ],
+                'The signals S0 and S1 are overlapping in message M.'
+            ),
+            (
+                [
+                    cantools.database.Signal('S0', 7, 10, 'big_endian'),
+                    cantools.database.Signal('S1', 0, 2, 'big_endian')
+                ],
+                'The signals S1 and S0 are overlapping in message M.'
+            )
+        ]
+
+        for signals, expected in overlap_cases:
+            with self.subTest(expected=expected):
+                with self.assertRaises(cantools.database.Error) as cm:
+                    cantools.database.Message(1, 'M', 2, signals, strict=True)
+
+                self.assertEqual(str(cm.exception), expected)
+
+        # Signals that exceed the message length must still be rejected.
+        fit_errors = [
+            cantools.database.Signal('S', 8, 9, 'little_endian'),
+            cantools.database.Signal('S', 15, 9, 'big_endian')
+        ]
+
+        for signal in fit_errors:
+            with self.subTest(signal=signal):
+                with self.assertRaises(cantools.database.Error) as cm:
+                    cantools.database.Message(1, 'M', 2, [signal], strict=True)
+
+                self.assertEqual(
+                    str(cm.exception),
+                    'The signal S does not fit in message M.')
+
+    def test_strict_unaligned_multiplexed_layout(self):
+        signals = [
+            cantools.database.Signal('Mux', 4, 4, 'little_endian',
+                                     is_multiplexer=True),
+            cantools.database.Signal('Child0', 0, 4, 'little_endian',
+                                     multiplexer_ids=[0],
+                                     multiplexer_signal='Mux'),
+            cantools.database.Signal('Child1', 0, 4, 'little_endian',
+                                     multiplexer_ids=[1],
+                                     multiplexer_signal='Mux'),
+            cantools.database.Signal('Other', 12, 4, 'little_endian')
+        ]
+        message = cantools.database.Message(1, 'M', 2, signals, strict=True)
+        self.assertTrue(message.is_multiplexed())
+        self.assertEqual({signal.name for signal in message.signals},
+                         {'Mux', 'Child0', 'Child1', 'Other'})
+
+        # A regular signal overlapping a multiplexed child must still fail.
+        signals[-1] = cantools.database.Signal('Other', 0, 4, 'little_endian')
+        with self.assertRaises(cantools.database.Error) as cm:
+            cantools.database.Message(1, 'M', 2, signals, strict=True)
+
+        self.assertEqual(
+            str(cm.exception),
+            'The signals Child0 and Other are overlapping in message M.')
+
+    def test_strict_mixed_endian_cross_byte_boundaries(self):
+        # Big-endian signal occupies bits 1, 0, 15, 14, leaving bits 2..13.
+        big = Signal('Big', 1, 4, byte_order='big_endian')
+        little = Signal('Little', 2, 12, byte_order='little_endian')
+        message = Message(1, 'M', 2, [big, little], strict=True)
+        self.assertEqual(message.encode({'Big': 15, 'Little': 0}), b'\x03\xc0')
+        self.assertEqual(message.encode({'Big': 0, 'Little': 4095}), b'\xfc\x3f')
+
+        for start in (1, 2):
+            with self.subTest(start=start), self.assertRaisesRegex(Error, 'overlapping'):
+                Message(1, 'M', 2, [big, Signal('Little', start, 13)], strict=True)
 
     def test_strict_multiplexer(self):
         # Signals not overlapping.
@@ -6035,7 +7044,49 @@ BO_ 287 Message01: 1 Vector__XXX
                  pdu_format=0,
                  pdu_specific=0,
                  source_address=256,
-                 message='Expected source address 0..255, but got 256.')
+                 message='Expected source address 0..255, but got 256.'),
+            Data(priority=-1,
+                 reserved=0,
+                 data_page=0,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 source_address=0,
+                 message='Expected priority 0..7, but got -1.'),
+            Data(priority=0,
+                 reserved=-1,
+                 data_page=0,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 source_address=0,
+                 message='Expected reserved 0..1, but got -1.'),
+            Data(priority=0,
+                 reserved=0,
+                 data_page=-1,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 source_address=0,
+                 message='Expected data page 0..1, but got -1.'),
+            Data(priority=0,
+                 reserved=0,
+                 data_page=0,
+                 pdu_format=-1,
+                 pdu_specific=0,
+                 source_address=0,
+                 message='Expected PDU format 0..255, but got -1.'),
+            Data(priority=0,
+                 reserved=0,
+                 data_page=0,
+                 pdu_format=0,
+                 pdu_specific=-1,
+                 source_address=0,
+                 message='Expected PDU specific 0..255, but got -1.'),
+            Data(priority=0,
+                 reserved=0,
+                 data_page=0,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 source_address=-1,
+                 message='Expected source address 0..255, but got -1.')
         ]
 
         for data in datas:
@@ -6129,7 +7180,27 @@ BO_ 287 Message01: 1 Vector__XXX
                  pdu_format=0xef,
                  pdu_specific=1,
                  message=('Expected PDU specific 0 when PDU format is 0..239, '
-                          'but got 1.'))
+                          'but got 1.')),
+            Data(reserved=-1,
+                 data_page=0,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 message='Expected reserved 0..1, but got -1.'),
+            Data(reserved=0,
+                 data_page=-1,
+                 pdu_format=0,
+                 pdu_specific=0,
+                 message='Expected data page 0..1, but got -1.'),
+            Data(reserved=0,
+                 data_page=0,
+                 pdu_format=-1,
+                 pdu_specific=1,
+                 message='Expected PDU format 0..255, but got -1.'),
+            Data(reserved=0,
+                 data_page=0,
+                 pdu_format=0xf0,
+                 pdu_specific=-1,
+                 message='Expected PDU specific 0..255, but got -1.')
         ]
 
         for data in datas:
@@ -7266,6 +8337,18 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(selectors, ['OneToContainThemAll_selector1',
                                      'OneToContainThemAll_selector2'])
 
+    def test_arxml_without_packages(self):
+        db = arxml.load_string('<AUTOSAR xmlns="http://autosar.org/schema/r4.0"/>')
+        self.assertEqual((db.buses, db.nodes, db.messages), ([], [], []))
+
+    def test_arxml_pdu_group_without_direction(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        tag = '<COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>'
+        reference = arxml.load_string(xml)
+        db = arxml.load_string(xml.replace(tag, ''))
+        self.assertTrue(any(m.senders for m in reference.messages if not m.autosar.is_nm))
+        self.assertFalse(any(m.senders for m in db.messages if not m.autosar.is_nm))
+
     def test_arxml_package_requires_name(self):
         for name in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
             xml = (f'<AUTOSAR xmlns="http://autosar.org/schema/r4.0">'
@@ -7310,6 +8393,31 @@ BO_ 287 Message01: 1 Vector__XXX
                 with self.subTest(path=path, text=text), self.assertRaises(ParseError):
                     arxml.load_string(xml.replace(f'>{path}</', f'>{text}</', 1))
 
+    def test_arxml_blank_optional_integer(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'BAUDRATE'):
+            arxml.load_string(xml.replace('<BAUDRATE>500000', '<BAUDRATE>  '))
+
+    def test_arxml_missing_frame_or_signal_length(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'no associated FRAME'):
+            arxml.load_string(xml.replace('<FRAME-REF DEST="CAN-FRAME">/CanFrame/Message1</FRAME-REF>', ''))
+        with self.assertRaisesRegex(ParseError, "Signal 'signal1' does not specify a length"):
+            arxml.load_string(xml.replace('<LENGTH>3</LENGTH>', ''))
+
+    def test_arxml_invalid_pdu_references(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ParseError, 'Missing required ARXML child .*PAYLOAD'):
+            arxml.load_string(re.sub(r'<PAYLOAD-REF [^>]*>[^<]*</PAYLOAD-REF>', '', xml))
+        with self.assertRaisesRegex(ParseError, 'Dangling static PDU reference'):
+            arxml.load_string(xml.replace('/ISignalIPdu/multiplexed_message_static</I-PDU-REF>',
+                                          '/ISignalIPdu/missing</I-PDU-REF>'))
+
+    def test_arxml_pdu_without_length(self):
+        xml = Path('tests/files/arxml/system-float-limits-missing-compu-scale-4.2.arxml').read_text(encoding='utf-8')
+        db = arxml.load_string(xml.replace('<LENGTH>2</LENGTH>', '', 1))
+        self.assertEqual(db.messages[0].length, 2)
+
     def test_system_arxml_traversal(self):
         with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
             cantools.database.load_file(
@@ -7329,7 +8437,7 @@ BO_ 287 Message01: 1 Vector__XXX
         # test multiple child node matches
         children1 = loader._get_arxml_children(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         childen1_short_names = \
-            [x.find("ns:SHORT-NAME", loader._xml_namespaces).text for x in children1]
+            [loader._get_text(x, "SHORT-NAME") for x in children1]
 
         self.assertEqual(childen1_short_names,
                          [
@@ -7358,7 +8466,7 @@ BO_ 287 Message01: 1 Vector__XXX
         with self.assertRaises(ParseError) as cm:
             loader._get_arxml_children(loader._root, ["AR-PACKAGES", "AR-PACKAGE"])
         self.assertEqual(str(cm.exception),
-                         "Encountered a a non-unique child node of type AR-PACKAGE which ought to be unique")
+                         "Encountered a non-unique child node of type AR-PACKAGE which ought to be unique")
 
         # test the reference cache
         foo = loader._follow_arxml_reference(loader._root, "/CanFrame/Message1", "CAN-FRAME")
@@ -7367,8 +8475,397 @@ BO_ 287 Message01: 1 Vector__XXX
 
         # test non-unique location while assuming that it is unique
         with self.assertRaises(ParseError) as cm:
-            loader._get_unique_arxml_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
+            loader._get_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
         self.assertEqual(str(cm.exception), "['AR-PACKAGES', '*AR-PACKAGE'] does not resolve into a unique node")
+
+    def test_arxml_3_signal_types(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra_types = """
+          <SW-BASE-TYPE><SHORT-NAME>Signed</SHORT-NAME><BASE-TYPE-SIZE>3</BASE-TYPE-SIZE><BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>Alias</SHORT-NAME><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/Signed</BASE-TYPE-REF></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>IEEE32</SHORT-NAME><BASE-TYPE-ENCODING>IEEE754</BASE-TYPE-ENCODING></SW-BASE-TYPE>
+          <SW-BASE-TYPE><SHORT-NAME>NoEnc</SHORT-NAME></SW-BASE-TYPE>
+          <INTEGER-TYPE><SHORT-NAME>SignedViaBase</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/Alias</BASE-TYPE-REF></SW-DATA-DEF-PROPS></INTEGER-TYPE>
+          <REAL-TYPE><SHORT-NAME>FloatViaBase</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/IEEE32</BASE-TYPE-REF></SW-DATA-DEF-PROPS><ENCODING>SINGLE</ENCODING></REAL-TYPE>
+          <INTEGER-TYPE><SHORT-NAME>SignedViaLimit</SHORT-NAME><SW-DATA-DEF-PROPS><BASE-TYPE-REF DEST="SW-BASE-TYPE">/DataTypes/NoEnc</BASE-TYPE-REF></SW-DATA-DEF-PROPS><LOWER-LIMIT>-4</LOWER-LIMIT><UPPER-LIMIT>3</UPPER-LIMIT></INTEGER-TYPE>
+          <REAL-TYPE><SHORT-NAME>FloatViaReal</SHORT-NAME><ENCODING>SINGLE</ENCODING></REAL-TYPE>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>Initial</SHORT-NAME>
+            <VALUE><REAL-LITERAL><SHORT-NAME>literal</SHORT-NAME><VALUE>1.25</VALUE></REAL-LITERAL></VALUE>
+          </CONSTANT-SPECIFICATION>
+"""
+        xml = xml.replace('<ELEMENTS>', '<ELEMENTS>' + extra_types, 1)
+        for dest, dt, expected in (
+            ('INTEGER-TYPE', '/DataTypes/SignedViaBase', (True, False)),
+            ('REAL-TYPE', '/DataTypes/FloatViaBase', (False, True)),
+            ('INTEGER-TYPE', '/DataTypes/SignedViaLimit', (True, False)),
+            ('REAL-TYPE', '/DataTypes/FloatViaReal', (False, True)),
+        ):
+            with self.subTest(data_type=dt):
+                case = xml.replace(
+                    '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/Movement</DATA-TYPE-REF>',
+                    f'<DATA-TYPE-REF DEST="{dest}">{dt}</DATA-TYPE-REF>',
+                    1,
+                )
+                if dt == '/DataTypes/SignedViaBase':
+                    case = re.sub(r'(MovementStop/literal</INIT-VALUE-REF>)\s*<LENGTH>3</LENGTH>', r'\1', case)
+                if dest == 'REAL-TYPE':
+                    case = re.sub(
+                        r'<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/MovementStop/literal</INIT-VALUE-REF>'
+                        r'\s*<LENGTH>3</LENGTH>',
+                        '<INIT-VALUE-REF DEST="REAL-LITERAL">/DataTypes/Initial/literal</INIT-VALUE-REF>'
+                        '<LENGTH>32</LENGTH>',
+                        case,
+                    )
+                    case = case.replace('<START-POSITION>21</START-POSITION>', '<START-POSITION>24</START-POSITION>')
+                    case = case.replace('<FRAME-LENGTH>3</FRAME-LENGTH>', '<FRAME-LENGTH>7</FRAME-LENGTH>')
+                    case = re.sub(r'<LENGTH>3</LENGTH>(?=\s*<I-PDU-TIMING-SPECIFICATION>)',
+                                  '<LENGTH>7</LENGTH>', case)
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                sig = msg.get_signal_by_name('Movement')
+                self.assertEqual((sig.is_signed, sig.is_float), expected)
+                if sig.is_float:
+                    self.assertEqual(sig.raw_initial, 1.25)
+                    self.assertEqual(msg.decode(bytes.fromhex('0000000000a03f'))['Movement'], 1.25)
+                else:
+                    self.assertEqual(msg.decode(bytes.fromhex('0000e0'))['Movement'], -1)
+
+    def test_arxml_3_unit_and_data_constr(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra = """
+          <UNIT><SHORT-NAME>Celsius</SHORT-NAME><DISPLAY-NAME>degC</DISPLAY-NAME></UNIT>
+          <DATA-CONSTR>
+            <SHORT-NAME>PhysLimits</SHORT-NAME>
+            <DATA-CONSTR-RULES>
+              <DATA-CONSTR-RULE>
+                <PHYS-CONSTRS>
+                  <LOWER-LIMIT>-40</LOWER-LIMIT>
+                  <UPPER-LIMIT>85</UPPER-LIMIT>
+                </PHYS-CONSTRS>
+              </DATA-CONSTR-RULE>
+            </DATA-CONSTR-RULES>
+          </DATA-CONSTR>
+          <INTEGER-TYPE>
+            <SHORT-NAME>TempType</SHORT-NAME>
+            <SW-DATA-DEF-PROPS>
+              <DATA-CONSTR-REF DEST="DATA-CONSTR">/DataTypes/PhysLimits</DATA-CONSTR-REF>
+              <UNIT-REF DEST="UNIT">/DataTypes/Celsius</UNIT-REF>
+            </SW-DATA-DEF-PROPS>
+          </INTEGER-TYPE>
+"""
+        xml = xml.replace('<ELEMENTS>', '<ELEMENTS>' + extra, 1).replace(
+            '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/Movement</DATA-TYPE-REF>',
+            '<DATA-TYPE-REF DEST="INTEGER-TYPE">/DataTypes/TempType</DATA-TYPE-REF>',
+            1,
+        )
+        unit_ref = '<UNIT-REF DEST="UNIT">/DataTypes/Celsius</UNIT-REF>'
+        via_constraint = xml.replace(unit_ref, '').replace('</PHYS-CONSTRS>', unit_ref + '</PHYS-CONSTRS>')
+        for case in (xml, via_constraint):
+            msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+            sig = msg.get_signal_by_name('Movement')
+            self.assertEqual(sig.unit, 'degC')
+            self.assertEqual(sig.minimum, -40)
+            self.assertEqual(sig.maximum, 85)
+
+    def test_arxml_3_internal_limits_supplement_linear_scale(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<ELEMENTS>', """<ELEMENTS>
+          <DATA-CONSTR>
+            <SHORT-NAME>Limits</SHORT-NAME>
+            <DATA-CONSTR-RULES>
+              <DATA-CONSTR-RULE>
+                <INTERNAL-CONSTRS>
+                  <LOWER-LIMIT>1</LOWER-LIMIT>
+                  <UPPER-LIMIT>2</UPPER-LIMIT>
+                </INTERNAL-CONSTRS>
+              </DATA-CONSTR-RULE>
+            </DATA-CONSTR-RULES>
+          </DATA-CONSTR>""", 1).replace(
+            '</COMPU-METHOD-REF>',
+            '</COMPU-METHOD-REF><DATA-CONSTR-REF DEST="DATA-CONSTR">/DataTypes/Limits</DATA-CONSTR-REF>',
+            1,
+        ).replace('<UPPER-LIMIT>3</UPPER-LIMIT>', '', 1)
+        for numerator, expected in ((10, (10, 15)), (-10, (5, 10))):
+            with self.subTest(numerator=numerator):
+                case = xml.replace('<V>10</V>', f'<V>{numerator}</V>', 1)
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                sig = msg.get_signal_by_name('Movement')
+                self.assertEqual((sig.minimum, sig.maximum), expected)
+
+    def test_arxml_3_constant_reference_init_value(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        extra = """
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>ConstInit</SHORT-NAME>
+            <VALUE>
+              <INTEGER-LITERAL>
+                <SHORT-NAME>Lit</SHORT-NAME>
+                <VALUE>5</VALUE>
+              </INTEGER-LITERAL>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>Alias</SHORT-NAME>
+            <VALUE>
+              <CONSTANT-REFERENCE>
+                <SHORT-NAME>Ref</SHORT-NAME>
+                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstInit</CONSTANT-REF>
+              </CONSTANT-REFERENCE>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+          <CONSTANT-SPECIFICATION>
+            <SHORT-NAME>ConstRefWrap</SHORT-NAME>
+            <VALUE>
+              <CONSTANT-REFERENCE>
+                <SHORT-NAME>RefInit</SHORT-NAME>
+                <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/Alias</CONSTANT-REF>
+              </CONSTANT-REFERENCE>
+            </VALUE>
+          </CONSTANT-SPECIFICATION>
+"""
+        xml = re.sub(
+            r'(<SHORT-NAME>Constants</SHORT-NAME>\s*<ELEMENTS>)',
+            r'\1' + extra,
+            xml,
+            count=1,
+        ).replace(
+            '<INIT-VALUE-REF DEST="INTEGER-LITERAL">/Constants/Integer7/literal</INIT-VALUE-REF>',
+            '<INIT-VALUE-REF DEST="CONSTANT-REFERENCE">/Constants/ConstRefWrap/RefInit</INIT-VALUE-REF>',
+            1,
+        )
+        sig = cantools.database.load_string(xml, 'arxml').get_message_by_name('Multiplexed').get_signal_by_name('Hello')
+        self.assertEqual(sig.raw_initial, 5)
+        with self.assertRaisesRegex(ParseError, 'Circular CONSTANT-REFERENCE'):
+            arxml.load_string(xml.replace('/Constants/ConstInit', '/Constants/ConstRefWrap'))
+
+    def test_arxml_4_chained_constant_reference_init_value(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        constants = """
+    <AR-PACKAGE>
+      <SHORT-NAME>Constants</SHORT-NAME>
+      <ELEMENTS>
+        <CONSTANT-SPECIFICATION>
+          <SHORT-NAME>ConstWrap</SHORT-NAME>
+          <VALUE-SPEC>
+            <CONSTANT-REFERENCE>
+              <CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstLeaf</CONSTANT-REF>
+            </CONSTANT-REFERENCE>
+          </VALUE-SPEC>
+        </CONSTANT-SPECIFICATION>
+        <CONSTANT-SPECIFICATION>
+          <SHORT-NAME>ConstLeaf</SHORT-NAME>
+          <VALUE-SPEC>
+            <NUMERICAL-VALUE-SPECIFICATION>
+              <VALUE>3</VALUE>
+            </NUMERICAL-VALUE-SPECIFICATION>
+          </VALUE-SPEC>
+        </CONSTANT-SPECIFICATION>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>"""
+        xml = xml.replace('</AR-PACKAGES>', constants, 1).replace(
+            '<LENGTH>3</LENGTH>',
+            '<INIT-VALUE><CONSTANT-REFERENCE>'
+            '<CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Constants/ConstWrap</CONSTANT-REF>'
+            '</CONSTANT-REFERENCE></INIT-VALUE>'
+            '<LENGTH>3</LENGTH>',
+            1,
+        )
+        sig = arxml.load_string(xml).messages[0].signals[0]
+        self.assertEqual(sig.raw_initial, 3)
+        with self.assertRaisesRegex(ParseError, 'Circular CONSTANT-REFERENCE'):
+            arxml.load_string(xml.replace('/Constants/ConstLeaf', '/Constants/ConstWrap'))
+
+    def test_arxml_3_nested_pdu_groups(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        groups = """
+    <AR-PACKAGE>
+      <SHORT-NAME>PduGroups</SHORT-NAME>
+      <ELEMENTS>
+        <I-PDU-GROUP>
+          <SHORT-NAME>OuterRx</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-PDU-GROUPS-REFS>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/MidRx</CONTAINED-I-PDU-GROUPS-REF>
+          </CONTAINED-I-PDU-GROUPS-REFS>
+        </I-PDU-GROUP>
+        <I-PDU-GROUP>
+          <SHORT-NAME>MidRx</SHORT-NAME>
+          <CONTAINED-I-PDU-GROUPS-REFS>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/InnerRx</CONTAINED-I-PDU-GROUPS-REF>
+            <CONTAINED-I-PDU-GROUPS-REF DEST="I-PDU-GROUP">/PduGroups/OuterRx</CONTAINED-I-PDU-GROUPS-REF>
+          </CONTAINED-I-PDU-GROUPS-REFS>
+        </I-PDU-GROUP>
+        <I-PDU-GROUP>
+          <SHORT-NAME>InnerRx</SHORT-NAME>
+          <I-PDU-REFS>
+            <I-PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</I-PDU-REF>
+          </I-PDU-REFS>
+        </I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </TOP-LEVEL-PACKAGES>"""
+        xml = xml.replace('</TOP-LEVEL-PACKAGES>', groups, 1).replace(
+            '</ECU-INSTANCE>',
+            '<ASSOCIATED-I-PDU-GROUP-REFS>'
+            '<ASSOCIATED-I-PDU-GROUP-REF DEST="I-PDU-GROUP">/PduGroups/InnerRx</ASSOCIATED-I-PDU-GROUP-REF>'
+            '<ASSOCIATED-I-PDU-GROUP-REF DEST="I-PDU-GROUP">/PduGroups/OuterRx</ASSOCIATED-I-PDU-GROUP-REF>'
+            '</ASSOCIATED-I-PDU-GROUP-REFS></ECU-INSTANCE>',
+            1,
+        )
+        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
+        self.assertEqual(msg.receivers, {'Driver'})
+
+    def test_arxml_4_nested_pdu_groups(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        extra = """
+    <AR-PACKAGE>
+      <SHORT-NAME>PduGroups</SHORT-NAME>
+      <ELEMENTS>
+        <ECU-INSTANCE>
+          <SHORT-NAME>TxEcu</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxOuter</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>RxEcu</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxInner</ASSOCIATED-COM-I-PDU-GROUP-REF>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxOuter</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxOuter</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxMid</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxMid</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxInner</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/TxOuter</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxInner</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/ISignalIPdu/message1</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxOuter</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxMid</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxMid</SHORT-NAME>
+          <CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+            <CONTAINED-I-SIGNAL-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/PduGroups/RxInner</CONTAINED-I-SIGNAL-I-PDU-GROUP-REF>
+          </CONTAINED-I-SIGNAL-I-PDU-GROUP-REFS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxInner</SHORT-NAME>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/ISignalIPdu/message1</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>"""
+        msg = arxml.load_string(xml.replace('</AR-PACKAGES>', extra, 1)).messages[0]
+        self.assertEqual(msg.senders, ['TxEcu'])
+        self.assertEqual(msg.receivers, {'RxEcu'})
+        self.assertEqual(msg.signals[0].receivers, ['RxEcu'])
+
+    def test_arxml_3_pdu_triggering_timing_requirement(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '/Frames/Status</FRAME-REF>',
+            '/Frames/Status</FRAME-REF>'
+            '<I-PDU-TRIGGERING-REFS>'
+            '<I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">'
+            '/Network/CanCluster/Network/Network/PT_Other'
+            '</I-PDU-TRIGGERING-REF>'
+            '<I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">'
+            '/Network/CanCluster/Network/Network/PT_Status'
+            '</I-PDU-TRIGGERING-REF>'
+            '</I-PDU-TRIGGERING-REFS>',
+            1,
+        ).replace(
+            '</FRAME-TRIGGERINGSS>',
+            '</FRAME-TRIGGERINGSS>'
+            '<I-PDU-TRIGGERINGS>'
+            '<I-PDU-TRIGGERING>'
+            '<SHORT-NAME>PT_Other</SHORT-NAME>'
+            '<I-PDU-REF DEST="MULTIPLEXED-I-PDU">/Network/CanCluster/CAN/PDUs/Multiplexed</I-PDU-REF>'
+            '<TIMING-REQUIREMENT>'
+            '<CYCLIC-TIMING><REPEATING-TIME><VALUE>0.1</VALUE></REPEATING-TIME></CYCLIC-TIMING>'
+            '</TIMING-REQUIREMENT>'
+            '</I-PDU-TRIGGERING>'
+            '<I-PDU-TRIGGERING>'
+            '<SHORT-NAME>PT_Status</SHORT-NAME>'
+            '<I-PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</I-PDU-REF>'
+            '<TIMING-REQUIREMENT>'
+            '<CYCLIC-TIMING><REPEATING-TIME><VALUE>0.25</VALUE></REPEATING-TIME></CYCLIC-TIMING>'
+            '</TIMING-REQUIREMENT>'
+            '</I-PDU-TRIGGERING>'
+            '</I-PDU-TRIGGERINGS>',
+            1,
+        )
+        self.assertEqual(cantools.database.load_string(xml, 'arxml').get_message_by_name('Status').cycle_time, 500)
+        xml = re.sub(r'<I-PDU-TIMING-SPECIFICATION>.*?</I-PDU-TIMING-SPECIFICATION>', '', xml, flags=re.DOTALL)
+        msg = cantools.database.load_string(xml, 'arxml').get_message_by_name('Status')
+        self.assertEqual(msg.cycle_time, 250)
+
+    def test_arxml_3_general_purpose_pdus(self):
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml = re.sub(
+            r'<END-TO-END-PROTECTION-SET[^>]*>.*?</END-TO-END-PROTECTION-SET>',
+            '',
+            xml,
+            flags=re.DOTALL,
+        )
+        for tag, body in (
+            ('USER-DEFINED-PDU', '<SHORT-NAME>Status</SHORT-NAME><CDD-TYPE>Custom</CDD-TYPE>'),
+            ('DCM-I-PDU', '<SHORT-NAME>Status</SHORT-NAME><LENGTH>64</LENGTH>'),
+        ):
+            with self.subTest(tag=tag):
+                case = re.sub(
+                    r'<SIGNAL-I-PDU[^>]*>\s*<SHORT-NAME>Status</SHORT-NAME>.*?</SIGNAL-I-PDU>',
+                    f'<{tag}>{body}</{tag}>',
+                    xml,
+                    count=1,
+                    flags=re.DOTALL,
+                ).replace(
+                    '<PDU-REF DEST="SIGNAL-I-PDU">/Network/CanCluster/CAN/PDUs/Status</PDU-REF>',
+                    f'<PDU-REF DEST="{tag}">/Network/CanCluster/CAN/PDUs/Status</PDU-REF>',
+                    1,
+                )
+                msg = cantools.database.load_string(case, 'arxml').get_message_by_name('Status')
+                self.assertTrue(msg.autosar.is_general_purpose)
+
+    def test_arxml_4_general_purpose_pdus(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        for tag in ('USER-DEFINED-PDU', 'DCM-I-PDU'):
+            with self.subTest(tag=tag):
+                case = re.sub(
+                    r'<I-SIGNAL-I-PDU>.*?</I-SIGNAL-I-PDU>',
+                    f'<{tag}><SHORT-NAME>message1</SHORT-NAME><LENGTH>6</LENGTH></{tag}>',
+                    xml, flags=re.DOTALL,
+                ).replace('DEST="I-SIGNAL-I-PDU"', f'DEST="{tag}"')
+                msg = arxml.load_string(case).messages[0]
+                self.assertTrue(msg.autosar.is_general_purpose)
 
     def test_no_compu_method_category_arxml(self):
         db = cantools.database.load_file('tests/files/arxml/compu_method_no_category.arxml')
@@ -7544,6 +9041,82 @@ BO_ 287 Message01: 1 Vector__XXX
             str(cm.exception),
             'ARXML: "Expected 1 denominator value for linear scaling, but got 0."')
 
+    def test_arxml_scaling_in_network_representation(self):
+        xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<V>1.0</V>', '<V>0.5</V>').replace('<DISPLAY-NAME>NoUnit<', '<DISPLAY-NAME>rpm<')
+        # only the I-signals refer to the compu methods
+        xml = re.sub(r'(?s)<PHYSICAL-PROPS>.*?</PHYSICAL-PROPS>', '', xml)
+        variants = {
+            'system signal without properties': xml,
+            'no system signal': re.sub('<SYSTEM-SIGNAL-REF .*?</SYSTEM-SIGNAL-REF>', '', xml),
+            'no category': xml.replace('<CATEGORY>LINEAR</CATEGORY>', ''),
+            'empty coefficient': xml.replace('</COMPU-DENOMINATOR>', '<V/></COMPU-DENOMINATOR>'),
+        }
+        for name, variant in variants.items():
+            with self.subTest(name):
+                signal = arxml.load_string(variant).messages[0].signals[0]
+                self.assertEqual((signal.scale, signal.offset), (0.5, 0.0))
+                self.assertEqual((signal.minimum, signal.maximum), (0.0, 63.5))
+                self.assertEqual(signal.unit, 'rpm')
+                self.assertIsNone(signal.choices)
+
+        no_limit = re.sub('<LOWER-LIMIT .*?</LOWER-LIMIT>', '<LOWER-LIMIT/>', xml)
+        signal = arxml.load_string(no_limit).messages[0].signals[0]
+        self.assertEqual((signal.minimum, signal.maximum), (None, 63.5))
+
+    def test_arxml_compu_methods_without_category(self):
+        def load_scaling(text):
+            return [(s.name, s.scale, s.offset, s.minimum, s.maximum, s.choices)
+                    for m in arxml.load_string(text).messages for s in m.signals]
+
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        without_category = re.sub(
+            '<CATEGORY>(LINEAR|TEXTTABLE|SCALE_LINEAR_AND_TEXTTABLE)</CATEGORY>', '', xml)
+        self.assertNotEqual(without_category, xml)
+        self.assertEqual(load_scaling(without_category), load_scaling(xml))
+
+    def test_arxml_rejects_multiple_linear_scales(self):
+        xml = Path('tests/files/arxml/system-missing-rational-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<COMPU-SCALES>', '<COMPU-SCALES><COMPU-SCALE/>')
+        for category in ('LINEAR', 'SCALE_LINEAR_AND_TEXTTABLE'):
+            with self.subTest(category=category), self.assertRaisesRegex(
+                    ParseError, f'Multiple linear scales are not supported for {category}'):
+                arxml.load_string(xml.replace('>LINEAR<', f'>{category}<'))
+
+    def test_arxml_texttable_ignores_fractional_value(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<LOWER-LIMIT>3</LOWER-LIMIT>', '<LOWER-LIMIT>3.5</LOWER-LIMIT>', 1)
+        xml = xml.replace('<UPPER-LIMIT>3</UPPER-LIMIT>', '<UPPER-LIMIT>3.5</UPPER-LIMIT>', 1)
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = arxml.load_string(xml)
+        self.assertTrue(any('INVALID_SELECTION' in line for line in logs.output))
+        selector = next(s for m in db.messages for s in m.signals
+                        if s.name == 'MultiplexedMessage_selector1')
+        self.assertEqual(dict(selector.choices), {0: 'SELECT_HELLO', 1: 'SELECT_WORLD'})
+
+    def test_arxml_texttable_ignores_blank_labels(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<VT>one</VT>', '<VT/>').replace('<VT>zero</VT>', '<VT>  </VT>')
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = arxml.load_string(xml)
+        self.assertTrue(any('empty label' in line for line in logs.output))
+        signals = {s.name: s for m in db.messages for s in m.signals}
+        self.assertEqual(dict(signals['signal4'].choices), {2: 'two'})
+        self.assertEqual(signals['signal6'].raw_to_scaled(0), 0)
+        self.assertEqual(signals['signal6'].raw_to_scaled(1), 0.1)
+
+    def test_arxml_mixed_scale_ignores_fractional_choice(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        prefix, category, mixed = xml.partition('<CATEGORY>SCALE_LINEAR_AND_TEXTTABLE</CATEGORY>')
+        mixed = mixed.replace('>0</LOWER-LIMIT>', '>0.5</LOWER-LIMIT>', 1)
+        mixed = mixed.replace('>0</UPPER-LIMIT>', '>0.5</UPPER-LIMIT>', 1)
+        with self.assertLogs('cantools', 'WARNING') as logs:
+            db = arxml.load_string(prefix + category + mixed)
+        self.assertTrue(any('non-integer enumeration value 0.5' in line for line in logs.output))
+        signal = next(s for m in db.messages for s in m.signals if s.name == 'signal6')
+        self.assertFalse(signal.choices)
+        self.assertEqual(signal.raw_to_scaled(1), 0.1)
+
     def test_system_missing_rational_arxml(self):
         db = cantools.database.load_file(
             'tests/files/arxml/system-missing-rational-4.2.arxml')
@@ -7650,6 +9223,26 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual([(s.name, s.byte_order) for m in db.messages for s in m.signals],
                          [(s.name, s.byte_order) for m in reference.messages for s in m.signals])
 
+    def test_opaque_start_position_arxml(self):
+        # the position of an opaque signal is bit 0 of its first byte
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        system, count = re.subn(
+            r'(?s)(/ISignal/message1_SeqCounter</I-SIGNAL-REF>\s*<PACKING-BYTE-ORDER>)MOST-SIGNIFICANT-BYTE-LAST',
+            r'\1OPAQUE', xml)
+        self.assertEqual(count, 1)
+        message = cantools.database.load_string(system, 'arxml').get_message_by_name('Message1')
+        signal = message.get_signal_by_name('message1_SeqCounter')
+        self.assertEqual((signal.start, signal.length, signal.byte_order), (7, 16, 'big_endian'))
+        self.assertEqual(message.decode(b'\x12\x34' + bytes(message.length - 2))[signal.name], 0x1234)
+
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        ecu_extract, count = re.subn(
+            r'(?s)(ComBitPosition</DEFINITION-REF>\s*<VALUE>16</VALUE>.{,900}?)LITTLE_ENDIAN',
+            r'\1OPAQUE', xml)
+        self.assertEqual(count, 1)
+        signal = cantools.database.load_string(ecu_extract, 'arxml').messages[0].signals[1]
+        self.assertEqual((signal.start, signal.length, signal.byte_order), (23, 32, 'big_endian'))
+
     def test_ecu_extract_missing_message_name(self):
         xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
         for replacement in ('', '<SHORT-NAME/>', '<SHORT-NAME>  </SHORT-NAME>'):
@@ -7672,6 +9265,790 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual([m.name for m in db.messages], ['Message1', 'Message2', 'Message3'])
         with self.assertRaisesRegex(ParseError, 'ns:VALUE'):
             arxml.load_string(xml.replace('<VALUE>SEND</VALUE>', '<VALUE/>', 1))
+
+    def test_arxml_can_fd_frame_support(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        rx = '<CAN-FRAME-RX-BEHAVIOR>CAN-20</CAN-FRAME-RX-BEHAVIOR>'
+        tx = '<CAN-FRAME-TX-BEHAVIOR>CAN-20</CAN-FRAME-TX-BEHAVIOR>'
+        legacy = '<CAN-FD-FRAME-SUPPORT>true</CAN-FD-FRAME-SUPPORT>'
+        xml = xml.replace(rx, legacy + rx, 1)
+        for omitted in ('', rx, tx):
+            with self.subTest(omitted=omitted):
+                source = xml.replace(omitted, '') if omitted else xml
+                self.assertFalse(cantools.database.load_string(source, 'arxml').messages[0].is_fd)
+        source = xml.replace(rx, '').replace(tx, '')
+        self.assertTrue(cantools.database.load_string(source, 'arxml').messages[0].is_fd)
+
+    def test_arxml_secoc_props_in_secure_communication_props(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '<AUTHENTICATION-PROPS-REF DEST="SECURE-COMMUNICATION-AUTHENTICATION-PROPS">/SecOCProps/S/KnockKnock</AUTHENTICATION-PROPS-REF>\n'
+            '          <FRESHNESS-PROPS-REF DEST="SECURE-COMMUNICATION-FRESHNESS-PROPS">/SecOCProps/S/SmellyCheese</FRESHNESS-PROPS-REF>',
+            '',
+            1,
+        )
+        xml = xml.replace(
+            '<DATA-ID>1337</DATA-ID>',
+            '<AUTH-ALGORITHM>CMAC-AES-128</AUTH-ALGORITHM>'
+            '<AUTH-INFO-TX-LENGTH>10</AUTH-INFO-TX-LENGTH>'
+            '<DATA-ID>1337</DATA-ID>'
+            '<FRESHNESS-VALUE-LENGTH>32</FRESHNESS-VALUE-LENGTH>'
+            '<FRESHNESS-VALUE-TX-LENGTH>6</FRESHNESS-VALUE-TX-LENGTH>',
+            1,
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        secoc = db.get_message_by_name('Message3').autosar.secoc
+        self.assertEqual(secoc.auth_algorithm_name, 'CMAC-AES-128')
+        self.assertEqual(secoc.auth_tx_bit_length, 10)
+        self.assertEqual(secoc.freshness_bit_length, 32)
+        self.assertEqual(secoc.freshness_tx_bit_length, 6)
+
+    def test_arxml_secoc_references_take_precedence(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '<SHORT-NAME>KnockKnock</SHORT-NAME>',
+            '<SHORT-NAME>KnockKnock</SHORT-NAME><AUTH-ALGORITHM>CMAC</AUTH-ALGORITHM>',
+        ).replace(
+            '<DATA-ID>1337</DATA-ID>',
+            '<AUTH-ALGORITHM>Legacy</AUTH-ALGORITHM>'
+            '<AUTH-INFO-TX-LENGTH>8</AUTH-INFO-TX-LENGTH>'
+            '<DATA-ID>1337</DATA-ID>'
+            '<FRESHNESS-VALUE-LENGTH>16</FRESHNESS-VALUE-LENGTH>'
+            '<FRESHNESS-VALUE-TX-LENGTH>4</FRESHNESS-VALUE-TX-LENGTH>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        secoc = db.get_message_by_name('Message3').autosar.secoc
+        self.assertEqual(secoc.auth_algorithm_name, 'CMAC')
+        self.assertEqual(secoc.auth_tx_bit_length, 10)
+        self.assertEqual(secoc.freshness_bit_length, 32)
+        self.assertEqual(secoc.freshness_tx_bit_length, 6)
+
+    def test_arxml_transmission_mode_false_timing(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('TRANSMISSION-MODE-TRUE-TIMING', 'TRANSMISSION-MODE-FALSE-TIMING')
+        db = cantools.database.load_string(xml.replace('>ALWAYS<', '>NEVER<'), 'arxml')
+        self.assertEqual(db.messages[0].cycle_time, 200)
+
+        xml = xml.replace(
+            '</TRANSMISSION-MODE-DECLARATION>',
+            '<TRANSMISSION-MODE-TRUE-TIMING><EVENT-CONTROLLED-TIMING>'
+            '<NUMBER-OF-REPETITIONS>0</NUMBER-OF-REPETITIONS>'
+            '</EVENT-CONTROLLED-TIMING></TRANSMISSION-MODE-TRUE-TIMING>'
+            '</TRANSMISSION-MODE-DECLARATION>',
+        )
+        self.assertIsNone(cantools.database.load_string(xml, 'arxml').messages[0].cycle_time)
+
+        xml_ar3 = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        xml_ar3 = xml_ar3.replace(
+            '<CYCLIC-TIMING>',
+            '<TRANSMISSION-MODE-DECLARATION><TRANSMISSION-MODE-FALSE-TIMING><CYCLIC-TIMING>',
+            1,
+        ).replace(
+            '</CYCLIC-TIMING>',
+            '</CYCLIC-TIMING></TRANSMISSION-MODE-FALSE-TIMING></TRANSMISSION-MODE-DECLARATION>',
+            1,
+        )
+        self.assertEqual(
+            cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time,
+            500,
+        )
+        xml_ar3 = xml_ar3.replace(
+            '</TRANSMISSION-MODE-DECLARATION>',
+            '<TRANSMISSION-MODE-TRUE-TIMING><EVENT-CONTROLLED-TIMING/>'
+            '</TRANSMISSION-MODE-TRUE-TIMING></TRANSMISSION-MODE-DECLARATION>',
+        )
+        self.assertIsNone(
+            cantools.database.load_string(xml_ar3, 'arxml').get_message_by_name('Status').cycle_time
+        )
+
+    def test_arxml_network_representation_scale_linear(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        ref = '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>'
+        xml = xml.replace(ref, '').replace('</BASE-TYPE-REF>', '</BASE-TYPE-REF>' + ref)
+        xml = xml.replace('<BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>', '')
+        xml = xml.replace(
+            '<COMPU-INTERNAL-TO-PHYS>\n            <COMPU-SCALES/>\n          </COMPU-INTERNAL-TO-PHYS>',
+            '<CATEGORY>SCALE_LINEAR</CATEGORY>'
+            '<UNIT-REF DEST="UNIT">/Semantics/U_MY_SIGNAL</UNIT-REF>'
+            '<COMPU-INTERNAL-TO-PHYS><COMPU-SCALES><COMPU-SCALE>'
+            '<COMPU-RATIONAL-COEFFS>'
+            '<COMPU-NUMERATOR><V>10</V><V>2</V></COMPU-NUMERATOR>'
+            '<COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>'
+            '</COMPU-RATIONAL-COEFFS>'
+            '</COMPU-SCALE></COMPU-SCALES></COMPU-INTERNAL-TO-PHYS>',
+        )
+        xml = xml.replace(
+            '</COMPU-METHOD>',
+            '</COMPU-METHOD>'
+            '<UNIT><SHORT-NAME>U_MY_SIGNAL</SHORT-NAME>'
+            '<LONG-NAME><L-4 L="EN">rpm</L-4></LONG-NAME></UNIT>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        sig = db.messages[0].signals[0]
+        self.assertEqual(sig.scale, 2.0)
+        self.assertEqual(sig.offset, 10.0)
+        self.assertEqual(sig.unit, 'rpm')
+        self.assertFalse(sig.is_signed)
+        self.assertFalse(sig.is_float)
+
+    def test_arxml_compu_method_rat_func_and_identical(self):
+        base_xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        placeholder = '<COMPU-INTERNAL-TO-PHYS>\n            <COMPU-SCALES/>\n          </COMPU-INTERNAL-TO-PHYS>'
+
+        # Linear RAT_FUNC with trailing-zero denominator [2, 0]
+        xml_linear = base_xml.replace(
+            placeholder,
+            '<CATEGORY>RAT_FUNC</CATEGORY>'
+            '<COMPU-INTERNAL-TO-PHYS><COMPU-SCALES><COMPU-SCALE>'
+            '<COMPU-RATIONAL-COEFFS>'
+            '<COMPU-NUMERATOR><V>10</V><V>4</V><V>0</V></COMPU-NUMERATOR>'
+            '<COMPU-DENOMINATOR><V>2</V><V>0</V></COMPU-DENOMINATOR>'
+            '</COMPU-RATIONAL-COEFFS>'
+            '</COMPU-SCALE></COMPU-SCALES></COMPU-INTERNAL-TO-PHYS>',
+        )
+        sig = cantools.database.load_string(xml_linear, 'arxml').messages[0].signals[0]
+        self.assertEqual(sig.scale, 2.0)
+        self.assertEqual(sig.offset, 5.0)
+
+        piecewise = xml_linear.replace('</COMPU-SCALES>', '<COMPU-SCALE/></COMPU-SCALES>')
+        for variant in (
+            xml_linear.replace('<V>2</V><V>0</V>', '<V>0</V><V>2</V>'),
+            xml_linear.replace('<V>4</V><V>0</V>', '<V>4</V><V>1</V>'),
+            piecewise,
+            piecewise.replace('RAT_FUNC', 'SCALE_LINEAR'),
+        ):
+            with self.subTest(xml=variant), self.assertLogs('cantools.database.can.formats.arxml', 'WARNING'):
+                sig = arxml.load_string(variant).messages[0].signals[0]
+                self.assertEqual((sig.scale, sig.offset), (1, 0))
+
+        # IDENTICAL category
+        xml_ident = base_xml.replace(placeholder, '<CATEGORY>IDENTICAL</CATEGORY>')
+        sig_id = cantools.database.load_string(xml_ident, 'arxml').messages[0].signals[0]
+        self.assertEqual(sig_id.scale, 1)
+        self.assertEqual(sig_id.offset, 0)
+
+    def test_arxml_multiplexed_without_repeated_selector(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        selector = "{*}I-SIGNAL-TO-I-PDU-MAPPING[{*}SHORT-NAME='multiplexed_message_selector']"
+        for mappings in root.findall('.//{*}I-SIGNAL-TO-PDU-MAPPINGS'):
+            for mapping in mappings.findall(selector):
+                mappings.remove(mapping)
+
+        def load_mux():
+            xml = ElementTree.tostring(root, encoding='unicode')
+            return cantools.database.load_string(xml, 'arxml').get_message_by_name('MultiplexedMessage')
+
+        msg = load_mux()
+        self.assertIn('Hello', msg.decode(bytes(msg.length)))
+        self.assertIn('World1', msg.decode(b'\x40' + bytes(msg.length - 1)))
+
+        mux = root.find('.//{*}MULTIPLEXED-I-PDU')
+        root.find(".//{*}CAN-FRAME[{*}SHORT-NAME='MultiplexedMessage']/{*}FRAME-LENGTH").text = '3'
+        order = ElementTree.Element('{http://autosar.org/schema/r4.0}SELECTOR-FIELD-BYTE-ORDER')
+        order.text = 'OPAQUE'
+        mux.insert(list(mux).index(mux.find('{*}SELECTOR-FIELD-LENGTH')), order)
+        mux.find('{*}SELECTOR-FIELD-START-POSITION').text = '16'
+        mux.find('{*}SELECTOR-FIELD-LENGTH').text = '8'
+        msg = load_mux()
+        self.assertIn('World1', msg.decode(b'\x00\x00\x01'))
+
+    def test_arxml_container_triggering_header_id_override(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        # Remove message2's PDU-level HEADER-ID-SHORT-HEADER before adding triggering-level props.
+        xml = xml.replace('<HEADER-ID-SHORT-HEADER>0x1D2E3F</HEADER-ID-SHORT-HEADER>', '', 1)
+        # Add triggering-level override for message1 (which keeps its PDU-level header ID)
+        # and triggering-level header ID for message2 (which no longer has a PDU-level one).
+        xml = xml.replace(
+            '<CONTAINED-PDU-TRIGGERING-REFS>',
+            '<CONTAINED-I-PDU-TRIGGERING-PROPSS>'
+            '<CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-PDU-TRIGGERING-REF DEST="PDU-TRIGGERING">/Cluster/Cluster0/Pch0/message1_triggering</CONTAINED-PDU-TRIGGERING-REF>'
+            '<HEADER-ID-SHORT-HEADER>9001</HEADER-ID-SHORT-HEADER>'
+            '</CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-I-PDU-PROPS>'
+            '<CONTAINED-PDU-TRIGGERING-REF DEST="PDU-TRIGGERING">/Cluster/Cluster0/Pch0/message2_triggering</CONTAINED-PDU-TRIGGERING-REF>'
+            '<HEADER-ID-SHORT-HEADER>9002</HEADER-ID-SHORT-HEADER>'
+            '</CONTAINED-I-PDU-PROPS>'
+            '</CONTAINED-I-PDU-TRIGGERING-PROPSS>'
+            '<CONTAINED-PDU-TRIGGERING-REFS>',
+            1,
+        )
+
+        db = cantools.database.load_string(xml, 'arxml')
+        container = db.get_message_by_name('OneToContainThemAll')
+        self.assertEqual(len(container.contained_messages), 5)
+        self.assertEqual(container.get_contained_message_by_name('message1').header_id, 9001)
+        self.assertEqual(container.get_contained_message_by_name('message2').header_id, 9002)
+
+        # R26-11 no longer needs the separate list of triggerings.
+        xml = re.sub(r'(?s)<CONTAINED-PDU-TRIGGERING-REFS>.*?</CONTAINED-PDU-TRIGGERING-REFS>', '', xml)
+        xml = xml.replace('<HEADER-ID-SHORT-HEADER>9001</HEADER-ID-SHORT-HEADER>', '')
+        container = cantools.database.load_string(xml, 'arxml').get_message_by_name('OneToContainThemAll')
+        self.assertEqual([(m.name, m.header_id) for m in container.contained_messages],
+                         [('message1', 0x0a0b0c), ('message2', 9002)])
+
+    def test_arxml_invalid_value_constant_ref_and_multilang_unit(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace(
+            '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>',
+            '<COMPU-METHOD-REF DEST="COMPU-METHOD">/Semantics/CM_MY_SIGNAL</COMPU-METHOD-REF>'
+            '<INVALID-VALUE><CONSTANT-REFERENCE>'
+            '<CONSTANT-REF DEST="CONSTANT-SPECIFICATION">/Semantics/C_INV</CONSTANT-REF>'
+            '</CONSTANT-REFERENCE></INVALID-VALUE>'
+            '<UNIT-REF DEST="UNIT">/Semantics/U_MULTI</UNIT-REF>',
+        )
+        xml = xml.replace(
+            '</COMPU-METHOD>',
+            '</COMPU-METHOD>'
+            '<CONSTANT-SPECIFICATION><SHORT-NAME>C_INV</SHORT-NAME>'
+            '<VALUE-SPEC><NUMERICAL-VALUE-SPECIFICATION><VALUE>1</VALUE>'
+            '</NUMERICAL-VALUE-SPECIFICATION></VALUE-SPEC>'
+            '</CONSTANT-SPECIFICATION>'
+            '<UNIT><SHORT-NAME>U_MULTI</SHORT-NAME>'
+            '<LONG-NAME><L-4 L="DE">Umdrehungen</L-4><L-4 L="EN">rpm</L-4></LONG-NAME>'
+            '</UNIT>',
+        )
+        db = cantools.database.load_string(xml, 'arxml')
+        sig = db.messages[0].signals[0]
+        self.assertEqual(sig.raw_invalid, 1)
+        self.assertEqual(sig.unit, 'rpm')
+
+        xml = xml.replace('>NONE</BASE-TYPE-ENCODING>', '>IEEE754</BASE-TYPE-ENCODING>')
+        xml = xml.replace('<LENGTH>1</LENGTH>', '<LENGTH>32</LENGTH>')
+        xml = xml.replace('<BASE-TYPE-SIZE>1', '<BASE-TYPE-SIZE>32')
+        xml = xml.replace('<START-POSITION>15', '<START-POSITION>0')
+        xml = xml.replace('<VALUE>1</VALUE>', '<VALUE>1.25</VALUE>')
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].raw_invalid, 1.25)
+
+    def _arxml_with_ports(self):
+        xml = Path('tests/files/arxml/system-float-values.arxml').read_text(encoding='utf-8')
+        # Remove ASSOCIATED-COM-I-PDU-GROUP-REFS and change one I-SIGNAL-PORT to IN
+        start = xml.index('<ASSOCIATED-COM-I-PDU-GROUP-REFS>')
+        end = xml.index('</ASSOCIATED-COM-I-PDU-GROUP-REFS>') + len('</ASSOCIATED-COM-I-PDU-GROUP-REFS>')
+        xml = xml[:start] + xml[end:]
+        xml = xml.replace(
+            '<SHORT-NAME>Message_1</SHORT-NAME>\n                      <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>',
+            '<SHORT-NAME>Message_1</SHORT-NAME>\n                      <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>',
+            1,
+        )
+        return xml
+
+    def test_arxml_3_signal_port_and_pdu_port_senders_receivers(self):
+        xml = """<?xml version="1.0" encoding="utf-8"?>
+<AUTOSAR xmlns="http://autosar.org/3.2.3">
+  <TOP-LEVEL-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Cluster</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-CLUSTER>
+          <SHORT-NAME>Bus1</SHORT-NAME>
+          <PHYSICAL-CHANNELS>
+            <PHYSICAL-CHANNEL>
+              <SHORT-NAME>Ch1</SHORT-NAME>
+              <FRAME-TRIGGERINGSS>
+                <CAN-FRAME-TRIGGERING>
+                  <SHORT-NAME>FT1</SHORT-NAME>
+                  <FRAME-REF DEST="FRAME">/Frames/F1</FRAME-REF>
+                  <I-PDU-TRIGGERING-REFS>
+                    <I-PDU-TRIGGERING-REF DEST="I-PDU-TRIGGERING">/Cluster/Bus1/Ch1/PT1</I-PDU-TRIGGERING-REF>
+                  </I-PDU-TRIGGERING-REFS>
+                  <CAN-ADDRESSING-MODE>STANDARD</CAN-ADDRESSING-MODE>
+                  <IDENTIFIER>10</IDENTIFIER>
+                </CAN-FRAME-TRIGGERING>
+              </FRAME-TRIGGERINGSS>
+              <I-PDU-TRIGGERINGS>
+                <I-PDU-TRIGGERING>
+                  <SHORT-NAME>PT1</SHORT-NAME>
+                  <I-PDU-PORT-REFS>
+                    <I-PDU-PORT-REF DEST="I-PDU-PORT">/ECUs/EcuTx/Conn/PduOut</I-PDU-PORT-REF>
+                    <I-PDU-PORT-REF DEST="I-PDU-PORT">/ECUs/EcuPduRx/Conn/PduIn</I-PDU-PORT-REF>
+                  </I-PDU-PORT-REFS>
+                  <I-PDU-REF DEST="SIGNAL-I-PDU">/PDUs/P1</I-PDU-REF>
+                  <I-SIGNAL-TRIGGERING-REFS>
+                    <I-SIGNAL-TRIGGERING-REF DEST="I-SIGNAL-TRIGGERING">/Cluster/Bus1/Ch1/ST1</I-SIGNAL-TRIGGERING-REF>
+                  </I-SIGNAL-TRIGGERING-REFS>
+                </I-PDU-TRIGGERING>
+              </I-PDU-TRIGGERINGS>
+              <I-SIGNAL-TRIGGERINGS>
+                <I-SIGNAL-TRIGGERING>
+                  <SHORT-NAME>ST1</SHORT-NAME>
+                  <I-SIGNAL-PORT-REFS>
+                    <I-SIGNAL-PORT-REF DEST="SIGNAL-PORT">/ECUs/EcuSigRx/Conn/SigIn</I-SIGNAL-PORT-REF>
+                  </I-SIGNAL-PORT-REFS>
+                  <SIGNAL-REF DEST="I-SIGNAL">/ISignals/S1</SIGNAL-REF>
+                </I-SIGNAL-TRIGGERING>
+              </I-SIGNAL-TRIGGERINGS>
+            </PHYSICAL-CHANNEL>
+          </PHYSICAL-CHANNELS>
+          <SPEED>500000</SPEED>
+        </CAN-CLUSTER>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>ECUs</SHORT-NAME>
+      <ELEMENTS>
+        <ECU-INSTANCE>
+          <SHORT-NAME>EcuTx</SHORT-NAME>
+          <CONNECTORS>
+            <COMMUNICATION-CONNECTOR>
+              <SHORT-NAME>Conn</SHORT-NAME>
+              <ECU-COMM-PORT-INSTANCES>
+                <I-PDU-PORT>
+                  <SHORT-NAME>PduOut</SHORT-NAME>
+                  <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+                </I-PDU-PORT>
+              </ECU-COMM-PORT-INSTANCES>
+            </COMMUNICATION-CONNECTOR>
+          </CONNECTORS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>EcuPduRx</SHORT-NAME>
+          <CONNECTORS>
+            <COMMUNICATION-CONNECTOR>
+              <SHORT-NAME>Conn</SHORT-NAME>
+              <ECU-COMM-PORT-INSTANCES>
+                <I-PDU-PORT>
+                  <SHORT-NAME>PduIn</SHORT-NAME>
+                  <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+                </I-PDU-PORT>
+              </ECU-COMM-PORT-INSTANCES>
+            </COMMUNICATION-CONNECTOR>
+          </CONNECTORS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>EcuSigRx</SHORT-NAME>
+          <CONNECTORS>
+            <COMMUNICATION-CONNECTOR>
+              <SHORT-NAME>Conn</SHORT-NAME>
+              <ECU-COMM-PORT-INSTANCES>
+                <SIGNAL-PORT>
+                  <SHORT-NAME>SigIn</SHORT-NAME>
+                  <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+                </SIGNAL-PORT>
+              </ECU-COMM-PORT-INSTANCES>
+            </COMMUNICATION-CONNECTOR>
+          </CONNECTORS>
+        </ECU-INSTANCE>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Frames</SHORT-NAME>
+      <ELEMENTS>
+        <FRAME>
+          <SHORT-NAME>F1</SHORT-NAME>
+          <FRAME-LENGTH>2</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <SHORT-NAME>M1</SHORT-NAME>
+              <PDU-REF DEST="SIGNAL-I-PDU">/PDUs/P1</PDU-REF>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </FRAME>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>PDUs</SHORT-NAME>
+      <ELEMENTS>
+        <SIGNAL-I-PDU>
+          <SHORT-NAME>P1</SHORT-NAME>
+          <LENGTH>16</LENGTH>
+          <SIGNAL-TO-PDU-MAPPINGS>
+            <I-SIGNAL-TO-I-PDU-MAPPING>
+              <SHORT-NAME>Map1</SHORT-NAME>
+              <PACKING-BYTE-ORDER>MOST-SIGNIFICANT-BYTE-LAST</PACKING-BYTE-ORDER>
+              <SIGNAL-REF DEST="I-SIGNAL">/ISignals/S1</SIGNAL-REF>
+              <START-POSITION>0</START-POSITION>
+            </I-SIGNAL-TO-I-PDU-MAPPING>
+            <I-SIGNAL-TO-I-PDU-MAPPING>
+              <SHORT-NAME>Map2</SHORT-NAME>
+              <PACKING-BYTE-ORDER>MOST-SIGNIFICANT-BYTE-LAST</PACKING-BYTE-ORDER>
+              <SIGNAL-REF DEST="I-SIGNAL">/ISignals/S2</SIGNAL-REF>
+              <START-POSITION>8</START-POSITION>
+            </I-SIGNAL-TO-I-PDU-MAPPING>
+          </SIGNAL-TO-PDU-MAPPINGS>
+        </SIGNAL-I-PDU>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>ISignals</SHORT-NAME>
+      <ELEMENTS>
+        <I-SIGNAL>
+          <SHORT-NAME>S1</SHORT-NAME>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/SysSignals/Sys1</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+        <I-SIGNAL>
+          <SHORT-NAME>S2</SHORT-NAME>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/SysSignals/Sys2</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>SysSignals</SHORT-NAME>
+      <ELEMENTS>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>Sys1</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+        </SYSTEM-SIGNAL>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>Sys2</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+        </SYSTEM-SIGNAL>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </TOP-LEVEL-PACKAGES>
+</AUTOSAR>
+"""
+        db = cantools.database.load_string(xml, 'arxml')
+        msg = db.get_message_by_name('F1')
+        self.assertEqual(msg.senders, ['EcuTx'])
+        self.assertEqual(msg.get_signal_by_name('S1').receivers, ['EcuSigRx'])
+        self.assertEqual(msg.get_signal_by_name('S2').receivers, ['EcuPduRx'])
+
+    def test_arxml_frame_port_and_signal_port_senders_receivers(self):
+        xml = self._arxml_with_ports()
+        db = cantools.database.load_string(xml, 'arxml')
+        msg = db.messages[0]
+        self.assertEqual(msg.senders, ['IDCM_A'])
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+        self.assertEqual(msg.get_signal_by_name('IMessage_2').receivers, [])
+
+        xml = re.sub('<PDU-TO-FRAME-MAPPINGS>.*?</PDU-TO-FRAME-MAPPINGS>', '', xml, flags=re.DOTALL)
+        msg = cantools.database.load_string(xml, 'arxml').messages[0]
+        self.assertEqual(msg.signals, [])
+        self.assertEqual(msg.senders, ['IDCM_A'])
+
+        # Whitespace-only ECU SHORT-NAME must not produce empty sender/receiver names.
+        blank_ecu = self._arxml_with_ports().replace(
+            '<SHORT-NAME>IDCM_A</SHORT-NAME>', '<SHORT-NAME>   </SHORT-NAME>', 1
+        ).replace('/IDCM_A/', '/')
+        msg = cantools.database.load_string(blank_ecu, 'arxml').messages[0]
+        self.assertEqual(msg.senders, [])
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
+        # Container frame IN FRAME-PORT fallback propagates to contained message signals.
+        container_xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        container_xml = container_xml.replace(
+            '<SHORT-NAME>Guard</SHORT-NAME>',
+            '<SHORT-NAME>Guard</SHORT-NAME><CONNECTORS><CAN-COMMUNICATION-CONNECTOR>'
+            '<SHORT-NAME>Conn</SHORT-NAME><ECU-COMM-PORT-INSTANCES>'
+            '<FRAME-PORT><SHORT-NAME>RxContainer</SHORT-NAME>'
+            '<COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION></FRAME-PORT>'
+            '</ECU-COMM-PORT-INSTANCES></CAN-COMMUNICATION-CONNECTOR></CONNECTORS>',
+            1,
+        ).replace(
+            '<FRAME-REF DEST="CAN-FRAME">/CanFrame/OneToContainThemAll</FRAME-REF>',
+            '<FRAME-PORT-REFS><FRAME-PORT-REF DEST="FRAME-PORT">'
+            '/ECU/Guard/Conn/RxContainer</FRAME-PORT-REF></FRAME-PORT-REFS>'
+            '<FRAME-REF DEST="CAN-FRAME">/CanFrame/OneToContainThemAll</FRAME-REF>',
+            1,
+        )
+        container = cantools.database.load_string(container_xml, 'arxml').get_message_by_name(
+            'OneToContainThemAll'
+        )
+        self.assertTrue(
+            all('Guard' in s.receivers for c in container.contained_messages for s in c.signals)
+        )
+
+    def test_arxml_4_pdu_ports_without_frame_ports(self):
+        root = ElementTree.fromstring(self._arxml_with_ports())
+        frame = root.find('.//{*}CAN-FRAME-TRIGGERING')
+        frame.remove(frame.find('{*}FRAME-PORT-REFS'))
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.senders, ['IDCM_A'])
+        root.find('.//{*}I-PDU-PORT/{*}COMMUNICATION-DIRECTION').text = 'IN'
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.senders, [])
+        self.assertEqual(msg.get_signal_by_name('IMessage_2').receivers, ['IDCM_A'])
+
+    def test_arxml_signal_port_channel_isolation(self):
+        root = ElementTree.fromstring(self._arxml_with_ports())
+        channels = root.find('.//{*}PHYSICAL-CHANNELS')
+        other = deepcopy(channels[0])
+        other.find('{*}SHORT-NAME').text = 'Other'
+        other.find('.//{*}IDENTIFIER').text = '219'
+        other.remove(other.find('{*}I-SIGNAL-TRIGGERINGS'))
+        other.remove(other.find('{*}PDU-TRIGGERINGS'))
+        frame = other.find('.//{*}CAN-FRAME-TRIGGERING')
+        frame.remove(frame.find('{*}PDU-TRIGGERINGS'))
+        channels.append(other)
+        messages = arxml.SystemLoader(root, strict=True).load().messages
+        self.assertEqual(messages[0].get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+        self.assertEqual(messages[1].get_signal_by_name('IMessage_1').receivers, [])
+
+    def test_arxml_signal_port_triggering_scope(self):
+        root = ElementTree.fromstring(self._arxml_with_ports())
+        links = root.find('.//{*}PDU-TRIGGERING/{*}I-SIGNAL-TRIGGERINGS')
+        links.remove(links[0])
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
+        # A broken link must not import unrelated triggerings from this channel.
+        links[0][0].text = '/Missing'
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
+        # Without explicit links, fall back to triggerings on this channel.
+        links.clear()
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+
+        root.find('.//{*}CAN-FRAME-TRIGGERING//{*}PDU-TRIGGERING-REF').text = '/Missing'
+        msg = arxml.SystemLoader(root, strict=True).load().messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, [])
+
+    def test_arxml_signal_group_port(self):
+        xml = self._arxml_with_ports()
+        ref = '<I-SIGNAL-REF DEST="I-SIGNAL">/Communication/Signals/IMessage_1</I-SIGNAL-REF>'
+        before, after = xml.rsplit(ref, 1)
+        xml = before + (
+            '<I-SIGNAL-GROUP-REF DEST="I-SIGNAL-GROUP">/Communication/Signals/Pair</I-SIGNAL-GROUP-REF>'
+        ) + after
+        xml = xml.replace(
+            '<I-SIGNAL UUID=',
+            '<I-SIGNAL-GROUP><SHORT-NAME>Pair</SHORT-NAME><I-SIGNAL-REFS>'
+            f'{ref}<I-SIGNAL-REF DEST="I-SIGNAL">/Communication/Signals/IMessage_2</I-SIGNAL-REF>'
+            '</I-SIGNAL-REFS></I-SIGNAL-GROUP><I-SIGNAL UUID=',
+            1,
+        )
+        msg = cantools.database.load_string(xml, 'arxml').messages[0]
+        self.assertEqual(msg.get_signal_by_name('IMessage_1').receivers, ['IDCM_A'])
+        self.assertEqual(msg.get_signal_by_name('IMessage_2').receivers, ['IDCM_A'])
+
+    def test_ecu_extract_fd_can_and_sint64(self):
+        xml = Path('tests/files/arxml/ecu-extract-4.2.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<VALUE>STANDARD_CAN</VALUE>', '<VALUE>EXTENDED_FD_CAN</VALUE>', 1)
+        xml = xml.replace('<VALUE>EXTENDED_CAN</VALUE>', '<VALUE>STANDARD_FD_CAN</VALUE>', 1)
+        xml = xml.replace('<VALUE>STANDARD_CAN</VALUE>', '<VALUE>EXTENDED_NO_FD_CAN</VALUE>', 1)
+        xml = xml.replace('<VALUE>UINT8</VALUE>', '<VALUE>SINT64</VALUE>', 1)
+        db = cantools.database.load_string(xml, 'arxml')
+        self.assertTrue(db.messages[0].is_extended_frame)
+        self.assertTrue(db.messages[0].is_fd)
+        self.assertTrue(db.messages[0].get_signal_by_name('Signal1').is_signed)
+        self.assertFalse(db.messages[1].is_extended_frame)
+        self.assertTrue(db.messages[1].is_fd)
+        self.assertTrue(db.messages[2].is_extended_frame)
+        self.assertFalse(db.messages[2].is_fd)
+
+    def test_message_receiver_compatibility(self):
+        msg = Message(5, 'Demo', 8, [], None, None, 'big_endian', 0, None,
+                      ['TX'], 'cyclic', 100)
+        self.assertEqual(msg.send_type, 'cyclic')
+        self.assertEqual(msg.cycle_time, 100)
+        self.assertEqual(msg.receivers, set())
+        msg.message_receivers.add('RX')
+        container = Message(6, 'Container', 16, [], contained_messages=[msg],
+                            receivers=('Other',))
+        self.assertEqual(container.receivers, {'RX', 'Other'})
+        msg.message_receivers.remove('RX')
+        self.assertEqual(container.receivers, {'Other'})
+
+    def test_message_receiver_single_name(self):
+        msg = Message(1, 'Diag', 1, [], receivers='RX')
+        self.assertEqual(msg.receivers, {'RX'})
+
+    def test_dbc_message_receiver_name_collisions(self):
+        prefix = 'A' * 32
+        long_name = prefix + '_Long'
+        inherited = Message(1, 'Inherited', 1, [Signal('Data', 0, 8)],
+                            receivers=[prefix, long_name])
+        explicit = Message(2, 'Explicit', 1, [Signal('Data', 0, 8, receivers=['Sig-Rx'])],
+                           receivers=['Sig_Rx'])
+        db = cantools.database.Database(messages=[inherited, explicit],
+                                        nodes=[cantools.database.Node(long_name)])
+        reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        self.assertEqual(reloaded.get_message_by_name('Inherited').receivers, {prefix, long_name})
+        self.assertEqual(reloaded.get_message_by_name('Explicit').receivers, {'Sig_Rx'})
+        self.assertEqual(explicit.message_receivers, {'Sig_Rx'})
+
+    def test_dbc_message_receivers_export_fallback(self):
+        signals = [
+            Signal('Inherited', 0, 8),
+            Signal('Explicit', 8, 8, receivers=['SigRx']),
+        ]
+        msg = Message(0x10, 'Diag', 2, signals, receivers={'Msg-Rx', 'MsgRx2'})
+        db = cantools.database.Database(messages=[msg])
+
+        dbc_reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        dbc_msg = dbc_reloaded.get_message_by_name('Diag')
+        self.assertEqual(
+            dbc_msg.get_signal_by_name('Inherited').receivers, ['MsgRx2', 'Msg_Rx']
+        )
+        self.assertEqual(dbc_msg.get_signal_by_name('Explicit').receivers, ['SigRx'])
+
+    def test_kcd_message_receivers_export_fallback(self):
+        signals = [
+            Signal('Inherited', 0, 8),
+            Signal('Explicit', 8, 8, receivers=['SigRx']),
+        ]
+        msg = Message(0x10, 'Diag', 2, signals, receivers={'Msg-Rx', 'MsgRx2'})
+        db = cantools.database.Database(messages=[msg])
+
+        kcd_reloaded = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+        kcd_msg = kcd_reloaded.get_message_by_name('Diag')
+        self.assertEqual(
+            kcd_msg.get_signal_by_name('Inherited').receivers, ['Msg-Rx', 'MsgRx2']
+        )
+        self.assertEqual(kcd_msg.get_signal_by_name('Explicit').receivers, ['SigRx'])
+
+    def test_arxml_signal_less_message_receivers(self):
+        xml = """<?xml version="1.0" encoding="utf-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Cluster</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-CLUSTER>
+          <SHORT-NAME>Bus</SHORT-NAME>
+          <CAN-CLUSTER-VARIANTS>
+            <CAN-CLUSTER-CONDITIONAL>
+              <PHYSICAL-CHANNELS>
+                <CAN-PHYSICAL-CHANNEL>
+                  <SHORT-NAME>Ch</SHORT-NAME>
+                  <FRAME-TRIGGERINGS>
+                    <CAN-FRAME-TRIGGERING>
+                      <SHORT-NAME>FT_Diag</SHORT-NAME>
+                      <FRAME-REF DEST="CAN-FRAME">/Frames/DiagFrame</FRAME-REF>
+                      <IDENTIFIER>100</IDENTIFIER>
+                    </CAN-FRAME-TRIGGERING>
+                  </FRAME-TRIGGERINGS>
+                </CAN-PHYSICAL-CHANNEL>
+              </PHYSICAL-CHANNELS>
+            </CAN-CLUSTER-CONDITIONAL>
+          </CAN-CLUSTER-VARIANTS>
+        </CAN-CLUSTER>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Frames</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-FRAME>
+          <SHORT-NAME>DiagFrame</SHORT-NAME>
+          <FRAME-LENGTH>8</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <SHORT-NAME>Map</SHORT-NAME>
+              <PDU-REF DEST="I-SIGNAL-I-PDU">/Pdus/DiagPdu</PDU-REF>
+              <START-POSITION>0</START-POSITION>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </CAN-FRAME>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Pdus</SHORT-NAME>
+      <ELEMENTS>
+        <I-SIGNAL-I-PDU>
+          <SHORT-NAME>DiagPdu</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+        </I-SIGNAL-I-PDU>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>TxGroup</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/Pdus/DiagPdu</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+        <I-SIGNAL-I-PDU-GROUP>
+          <SHORT-NAME>RxGroup</SHORT-NAME>
+          <COMMUNICATION-DIRECTION>IN</COMMUNICATION-DIRECTION>
+          <I-SIGNAL-I-PDUS>
+            <I-SIGNAL-I-PDU-REF-CONDITIONAL>
+              <I-SIGNAL-I-PDU-REF DEST="I-SIGNAL-I-PDU">/Pdus/DiagPdu</I-SIGNAL-I-PDU-REF>
+            </I-SIGNAL-I-PDU-REF-CONDITIONAL>
+          </I-SIGNAL-I-PDUS>
+        </I-SIGNAL-I-PDU-GROUP>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Ecus</SHORT-NAME>
+      <ELEMENTS>
+        <ECU-INSTANCE>
+          <SHORT-NAME>TX_ECU</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/Pdus/TxGroup</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+        <ECU-INSTANCE>
+          <SHORT-NAME>RX_ECU</SHORT-NAME>
+          <ASSOCIATED-COM-I-PDU-GROUP-REFS>
+            <ASSOCIATED-COM-I-PDU-GROUP-REF DEST="I-SIGNAL-I-PDU-GROUP">/Pdus/RxGroup</ASSOCIATED-COM-I-PDU-GROUP-REF>
+          </ASSOCIATED-COM-I-PDU-GROUP-REFS>
+        </ECU-INSTANCE>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>"""
+        db = cantools.database.load_string(xml, 'arxml')
+        msg = db.get_message_by_name('DiagFrame')
+        self.assertEqual(msg.signals, [])
+        self.assertEqual(msg.senders, ['TX_ECU'])
+        self.assertEqual(msg.receivers, {'RX_ECU'})
+
+    def test_arxml_mixed_addressing_mode(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<CAN-ADDRESSING-MODE>STANDARD</CAN-ADDRESSING-MODE>',
+                          '<CAN-ADDRESSING-MODE>MIXED</CAN-ADDRESSING-MODE>')
+        db_std = cantools.database.load_string(xml, 'arxml')
+        mixed = db_std.messages[0]
+        self.assertFalse(mixed.is_extended_frame)
+        self.assertIs(db_std.get_message_by_frame_id(1520), mixed)
+        self.assertIs(db_std.get_message_by_frame_id(1520, force_extended_id=True), mixed)
+        values = {mixed.signals[0].name: 1}
+        data = db_std.encode_message(1520, values)
+        self.assertEqual(db_std.decode_message(1520, data, force_extended_id=True), values)
+
+        db_ext = cantools.database.load_string(
+            xml.replace('<IDENTIFIER>1520</IDENTIFIER>', '<IDENTIFIER>4096</IDENTIFIER>'),
+            'arxml',
+        )
+        self.assertTrue(db_ext.messages[0].is_extended_frame)
+        self.assertIs(db_ext.get_message_by_frame_id(4096), db_ext.messages[0])
+        masked = cantools.database.Database(messages=db_ext.messages, frame_id_mask=0x7ff)
+        with self.assertRaises(KeyError):
+            masked.get_message_by_frame_id(0)
+
+    def test_arxml_mixed_addressing_prefers_explicit_format(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        mixed = arxml.load_string(xml.replace('>STANDARD<', '>MIXED<')).messages[0]
+        for extended, mixed_first in product((False, True), repeat=2):
+            with self.subTest(extended=extended, mixed_first=mixed_first):
+                explicit = Message(mixed.frame_id, 'Explicit', 8, [], is_extended_frame=extended)
+                messages = [mixed, explicit] if mixed_first else [explicit, mixed]
+                db = cantools.database.Database(messages=messages, frame_id_mask=0x7ff)
+                self.assertIs(db.get_message_by_frame_id(mixed.frame_id, extended), explicit)
+                self.assertIs(db.get_message_by_frame_id(mixed.frame_id, not extended), mixed)
+                self.assertIs(db.get_message_by_name(mixed.name), mixed)
+
+    def test_arxml_can_frame_rx_behavior_any_no_warning(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml_any = xml.replace('<CAN-FRAME-RX-BEHAVIOR>CAN-20</CAN-FRAME-RX-BEHAVIOR>',
+                              '<CAN-FRAME-RX-BEHAVIOR>ANY</CAN-FRAME-RX-BEHAVIOR>')
+        with self.assertNoLogs('cantools.database.can.formats.arxml', level='WARNING'):
+            db = cantools.database.load_string(xml_any, 'arxml')
+        self.assertFalse(db.messages[0].is_fd)
+
+        # RX-only frame with RX-BEHAVIOR=ANY should still consult CAN-FD-FRAME-SUPPORT.
+        xml_rx_only_fd = xml_any.replace(
+            '<CAN-FRAME-TX-BEHAVIOR>CAN-20</CAN-FRAME-TX-BEHAVIOR>',
+            '<CAN-FD-FRAME-SUPPORT>1</CAN-FD-FRAME-SUPPORT>',
+        )
+        db_fd = cantools.database.load_string(xml_rx_only_fd, 'arxml')
+        self.assertTrue(db_fd.messages[0].is_fd)
+
+    def test_arxml_signal_length_base_type_size_fallback(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        xml = xml.replace('<BASE-TYPE-SIZE>1', '<BASE-TYPE-SIZE>8')
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].length, 1)
+        xml = xml.replace('<LENGTH>1</LENGTH>', '', 1)
+        self.assertEqual(arxml.load_string(xml).messages[0].signals[0].length, 8)
+
+        # A physical base type alone cannot determine the wire layout.
+        ref = '<BASE-TYPE-REF DEST="SW-BASE-TYPE">/BaseType/BT_MY_SIGNAL</BASE-TYPE-REF>'
+        xml = xml.replace(ref, '').replace('<COMPU-METHOD-REF', ref + '<COMPU-METHOD-REF')
+        with self.assertRaisesRegex(ParseError, 'does not specify a length'):
+            arxml.load_string(xml)
 
     def test_ecu_extract_arxml(self):
         db = cantools.database.Database()
@@ -7855,6 +10232,7 @@ BO_ 287 Message01: 1 Vector__XXX
         db = cantools.database.load_file(filename)
         message = db.get_message_by_frame_id(1)
         self.assertEqual(message.senders, ['FOO', 'BAR', 'FIE'])
+        self.assertIn('BO_ 1 ' + message.name + f': {message.length} FOO\r\n', db.as_dbc_string())
         self.assert_dbc_dump(db, filename)
 
     def test_issue_168_upper_case_file_extension(self):
@@ -7944,6 +10322,46 @@ BO_ 287 Message01: 1 Vector__XXX
         db = cantools.database.load_file(filename)
         self.assert_dbc_dump(db, filename_dumped)
 
+    def test_dbc_shared_receiver_list_with_long_node_name(self):
+        long_name = 'A' * 33
+        receivers = [long_name]
+        messages = [Message(i, f'Msg{i}', 1, [Signal('Data', 0, 8, receivers=receivers)])
+                    for i in (1, 2)]
+        db = cantools.database.Database(messages=messages,
+                                        nodes=[cantools.database.Node(long_name)])
+        reloaded = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+        for message in reloaded.messages:
+            self.assertEqual(message.signals[0].receivers, [long_name])
+        self.assertEqual(receivers, [long_name])
+
+    def test_long_node_references(self):
+        short_name = 'PowertrainControlModuleWithAVery'
+        long_name = short_name + 'LongName'
+        dbc = f'''VERSION ""
+BS_:
+BU_: ECU Gateway
+BO_ 101 GearData: 8 Gateway
+ SG_ Gear : 0|8@1+ (1,0) [0|0] "" ECU
+EV_ Mode: 0 [0|1] "" 0 1 DUMMY_NODE_VECTOR0 ECU,Gateway;
+BA_DEF_ BU_ "SystemNodeLongSymbol" STRING ;
+BA_DEF_REL_ BU_BO_REL_ "RxTimeout" INT 0 65535;
+BA_DEF_DEF_ "SystemNodeLongSymbol" "";
+BA_DEF_DEF_REL_ "RxTimeout" 0;
+BA_ "SystemNodeLongSymbol" BU_ ECU "{long_name}";
+BA_REL_ "RxTimeout" BU_BO_REL_ ECU 101 500;
+'''
+        db = cantools.database.load_string(dbc, 'dbc')
+        for shorten, name in [(True, short_name), (False, long_name)]:
+            dumped = db.as_dbc_string(shorten_long_names=shorten)
+            self.assertIn(f'BU_: {name} Gateway', dumped)
+            self.assertIn(f'BA_REL_ "RxTimeout" BU_BO_REL_ {name} 101 500;', dumped)
+            self.assertIn(f'DUMMY_NODE_VECTOR0 {name},Gateway;', dumped)
+            reloaded = cantools.database.load_string(dumped, 'dbc')
+            relations = reloaded.dbc.relation_attributes.node_message_relations
+            self.assertEqual(relations[101][long_name]['RxTimeout'].value, 500)
+            self.assertEqual(reloaded.dbc.environment_variables['Mode'].access_nodes,
+                             [long_name, 'Gateway'])
+
     def test_issue_784_ba_rel_uses_shortened_signal_name(self):
         """Test that BA_REL_ entries use the shortened signal name."""
 
@@ -7951,6 +10369,7 @@ BO_ 287 Message01: 1 Vector__XXX
         db = cantools.database.load_file(filename)
         dumped = db.as_dbc_string()
 
+        self.assertIn('BU_: ECU2_123456789012345678901234567 ECU1', dumped)
         self.assertIn(
             'BA_REL_ "SigTimeoutTime" BU_SG_REL_ '
             'ECU2_123456789012345678901234567 SG_ 82 '
@@ -7961,6 +10380,75 @@ BO_ 287 Message01: 1 Vector__XXX
             'ECU2_123456789012345678901234567 SG_ 82 '
             'signal_1_12345678901234567890124 6000;',
             dumped)
+
+    def test_dbc_long_multiplexer_name(self):
+        """Test that the multiplexed signals of a multiplexer with a long
+        name are decoded.
+
+        """
+
+        short_name = 'Multiplexer_123456789_123456789_'
+        long_name = short_name + '123456789'
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ {short_name} M : 0|8@1+ (1,0) [0|255] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+BA_DEF_ SG_ "SystemSignalLongSymbol" STRING ;
+BA_DEF_DEF_ "SystemSignalLongSymbol" "";
+BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
+'''
+        mux_values = (f'SG_MUL_VAL_ 100 A {short_name} 1-1, 3-4;\n'
+                      f'SG_MUL_VAL_ 100 B {short_name} 2-2;\n')
+
+        # without and with extended multiplexing
+        for extended, ids in [(False, [1]), (True, [1, 3, 4])]:
+            db = cantools.database.load_string(
+                dbc + (mux_values if extended else ''),
+                database_format='dbc')
+            dumped = db.as_dbc_string()
+            self.assertEqual(
+                f'SG_MUL_VAL_ 100 A {short_name} 1-1, 3-4;' in dumped,
+                extended)
+
+            for database in [db, cantools.database.load_string(dumped)]:
+                message = database.messages[0]
+                self.assertEqual(
+                    message.get_signal_by_name('A').multiplexer_signal,
+                    long_name)
+
+                for mux_id in ids:
+                    data = bytes([mux_id, 7]) + bytes(6)
+                    decoded = message.decode(data)
+                    self.assertEqual(decoded, {long_name: mux_id, 'A': 7})
+                    self.assertEqual(message.encode(decoded), data)
+
+    def test_dbc_long_nested_multiplexer_name(self):
+        """Test that SG_MUL_VAL_ refers to shortened multiplexer names."""
+
+        db = cantools.database.load_file('tests/files/dbc/multiplex_2.dbc')
+        message = db.get_message_by_name('Extended')
+        data = b'\x00\x00\x00\x00\x01\x00\x00\x00'
+        expected = message.decode(data)
+        self.assertEqual(message.get_signal_by_name('S2').multiplexer_signal, 'S1')
+
+        long_name = 'S1' + 40 * '_'
+        for signal in message.signals:
+            if signal.name == 'S1':
+                signal.name = long_name
+            if signal.multiplexer_signal == 'S1':
+                signal.multiplexer_signal = long_name
+        db.refresh()
+        expected[long_name] = expected.pop('S1')
+
+        dumped = db.as_dbc_string()
+        self.assertIn(f' S2 {long_name[:32]} 0-0;', dumped)
+
+        message = cantools.database.load_string(dumped).get_message_by_name('Extended')
+        self.assertEqual(message.decode(data), expected)
 
     def test_database_version(self):
         # default value if db created from scratch (map None to ''):
@@ -8054,6 +10542,18 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(signal_group.name, 'Empty_Signal_Group')
         self.assertEqual(signal_group.repetitions, 1)
         self.assertEqual(signal_group.signal_names, [])
+
+    def test_dbc_dump_signal_group_with_unknown_signal(self):
+        db = cantools.database.load_string(
+            'BO_ 1 Msg: 8 Vector__XXX\n'
+            ' SG_ Sig : 0|8@1+ (1,0) [0|0] "" Vector__XXX\n'
+            '\n'
+            'SIG_GROUP_ 1 Group 1 : Sig Missing;\n',
+            'dbc')
+
+        db = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+
+        self.assertEqual(db.messages[0].signal_groups[0].signal_names, ['Sig'])
 
     def test_dbc_issue_199_more_than_11_bits_standard_frame_id(self):
         filename = 'tests/files/dbc/issue_199.dbc'
@@ -8160,6 +10660,9 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assert_dbc_dump(
             db,
             'tests/files/dbc/issue_184_extended_mux_cascaded_dumped.dbc')
+
+        # a multiplexer which is itself multiplexed has both markers
+        self.assertIn(' SG_ muxed_A_2_MUX_B m2M : ', db.as_dbc_string())
 
     def test_database_comment(self):
         filename = 'tests/files/dbc/bus_comment.dbc'
@@ -8272,6 +10775,18 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(definition.default_value, 'MyVar')
         self.assert_dbc_dump(db, filename)
 
+    def test_message_receivers_reparse_legacy_cache(self):
+        filename = 'tests/files/dbc/motohawk.dbc'
+        legacy = cantools.database.load_file(filename)
+        del legacy.messages[0]._receivers
+        legacy_key = ('dbc', 'cp1252', None, False, True,
+                      cantools.database.utils.sort_signals_by_start_bit,
+                      filename, os.path.getmtime(filename), 'database-comments')
+        with cantools.database.diskcache.Cache(self.cache_dir) as cache:
+            cache[legacy_key] = legacy
+        db = cantools.database.load_file(filename, cache_dir=self.cache_dir)
+        self.assertEqual(db.messages[0].receivers, {'FOO', 'PCM1'})
+
     def test_database_comment_reparses_legacy_cache(self):
         filename = 'tests/files/dbc/bus_comment.dbc'
         legacy = cantools.database.load_file(filename)
@@ -8320,6 +10835,38 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(sig.choices[0], 'DRIVER_HEARTBEAT_cmd_NOOP')
         self.assertEqual(sig.choices[1], 'DRIVER_HEARTBEAT_cmd_SYNC')
         self.assertEqual(sig.choices[2], 'DRIVER_HEARTBEAT_cmd_REBOOT')
+
+    def test_encode_pruned_choices(self):
+        db = cantools.database.load_file('tests/files/dbc/socialledge.dbc',
+                                         prune_choices=True)
+        msg = db.get_message_by_name('DRIVER_HEARTBEAT')
+
+        self.assertEqual(msg.decode(b'\x01'), {'DRIVER_HEARTBEAT_cmd': 'SYNC'})
+        self.assertEqual(msg.encode({'DRIVER_HEARTBEAT_cmd': 'SYNC'}), b'\x01')
+
+    def test_prune_shared_choices(self):
+        # Signals of a SYM file that use the same enum share its choices.
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            'Title="Test"\n'
+            '{ENUMS}\n'
+            'Enum=Status(1="Msg_Sig_U32_Not_Available")\n'
+            '{SIGNALS}\n'
+            'Sig=Signal1 unsigned 8 /e:Status\n'
+            'Sig=Signal2 unsigned 8 /e:Status\n'
+            '{SEND}\n'
+            '[Message1]\n'
+            'ID=001h\n'
+            'Len=2\n'
+            'Sig=Signal1 0\n'
+            'Sig=Signal2 8\n',
+            database_format='sym',
+            prune_choices=True)
+        msg = db.get_message_by_name('Message1')
+        values = {'Signal1': 'Not_Available', 'Signal2': 'Not_Available'}
+
+        self.assertEqual(msg.decode(b'\x01\x01'), values)
+        self.assertEqual(msg.encode(values), b'\x01\x01')
 
     @unittest.mock.patch.dict(os.environ, {'CANTOOLS_CACHE_DIR': 'tests/cache_dir'})
     def test_cache_env_var(self):
@@ -9164,6 +11711,276 @@ BO_ 287 Message01: 1 Vector__XXX
 
         diff = "\n".join(map(str, expected_db._differences(dumped_db)))
         self.assertTrue(len(diff) == 0, diff)
+
+    def test_node_comment_setter(self):
+        node = cantools.database.Node('ECU1')
+        self.assertIsNone(node.comment)
+        self.assertIsNone(node.comments)
+
+        node.comment = 'Main ECU'
+        self.assertEqual(node.comment, 'Main ECU')
+        self.assertEqual(node.comments, {None: 'Main ECU'})
+        self.assertEqual(repr(node), "node('ECU1', 'Main ECU')")
+        self.assertFalse(hasattr(node, '_comment'))
+
+        db = cantools.database.Database(nodes=[node])
+        self.assertIn('CM_ BU_ ECU1 "Main ECU";', db.as_dbc_string())
+
+        # Overwrite existing multilingual comments.
+        multi = cantools.database.Node(
+            'ECU2', {'EN': 'English', 'DE': 'Deutsch'}
+        )
+        multi.comment = 'Updated'
+        self.assertEqual(multi.comment, 'Updated')
+        self.assertEqual(multi.comments, {None: 'Updated'})
+
+        # Empty string is preserved as a comment.
+        node.comment = ''
+        self.assertEqual(node.comment, '')
+        self.assertEqual(node.comments, {None: ''})
+
+        # Setting None clears the comment.
+        node.comment = None
+        self.assertIsNone(node.comment)
+        self.assertIsNone(node.comments)
+        self.assertEqual(repr(node), "node('ECU1', None)")
+        self.assertNotIn('CM_ BU_ ECU1', db.as_dbc_string())
+
+    def test_dbc_frame_format_out_of_range(self):
+        for value in (-1, 16):
+            string = ('BO_ 1 M: 8 Vector__XXX\n'
+                      'BA_DEF_ BO_ "VFrameFormat" INT 0 15;\n'
+                      'BA_DEF_DEF_ "VFrameFormat" 0;\n'
+                      f'BA_ "VFrameFormat" BO_ 1 {value};\n')
+
+            with self.assertRaises(UnsupportedDatabaseFormatError) as cm:
+                cantools.database.load_string(string, database_format='dbc')
+
+            self.assertIn('is out of range', str(cm.exception))
+
+    def test_dbc_comment_on_last_line_without_newline(self):
+        db = cantools.database.load_string(
+            'VERSION "1.0"\nBO_ 1 M: 8 Vector__XXX\n// end', database_format='dbc')
+
+        self.assertEqual(db.version, '1.0')
+        self.assertEqual([message.name for message in db.messages], ['M'])
+
+    def test_arxml_pdu_message_index_dedup_and_order(self):
+        """Ensure _build_pdu_message_index deduplicates PDU paths per message
+        and keeps top-level messages before contained messages.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        loader = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None)
+
+        top_spec = AutosarMessageSpecifics()
+        top_spec._pdu_paths = ['/P/Shared', '/P/Shared']
+        top_msg = cantools.database.can.Message(
+            frame_id=0x10, name='Top', length=8, signals=[], autosar_specifics=top_spec
+        )
+
+        contained_spec = AutosarMessageSpecifics()
+        contained_spec._pdu_paths = ['/P/Shared', '/P/OnlyChild', '/P/OnlyChild']
+        contained_msg = cantools.database.can.Message(
+            frame_id=1, header_id=0x20, name='Child', length=8, signals=[],
+            autosar_specifics=contained_spec,
+        )
+        container_spec = AutosarMessageSpecifics()
+        container_spec._pdu_paths = ['/P/Container']
+        container_msg = cantools.database.can.Message(
+            frame_id=0x11, name='Container', length=16, signals=[],
+            contained_messages=[contained_msg], autosar_specifics=container_spec,
+        )
+
+        loader._build_pdu_message_index([container_msg, top_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/Shared'], [top_msg, contained_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/OnlyChild'], [contained_msg])
+        self.assertSequenceEqual(loader._pdu_path_to_messages['/P/Container'], [container_msg])
+
+    def test_arxml_late_short_name_package(self):
+        base_xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+
+        # Move SHORT-NAME after ELEMENTS in first AR-PACKAGE with whitespace text -> must raise.
+        root = ElementTree.fromstring(base_xml)
+        pkg = root.find('.//{*}AR-PACKAGE')
+        sn = pkg.find('{*}SHORT-NAME')
+        orig_name = sn.text
+        pkg.remove(sn)
+        sn.text = '   '
+        pkg.append(sn)
+        with self.assertRaises(ParseError):
+            cantools.database.can.formats.arxml.load_string(
+                ElementTree.tostring(root, encoding='unicode')
+            )
+
+        # Valid late SHORT-NAME must still load cleanly.
+        sn.text = orig_name
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        self.assertIsNotNone(db.get_message_by_name('MY_MESSAGE_XIX_MY_CLUSTER'))
+
+    def test_arxml_lazy_unnamed_node_relative_reference(self):
+        """Ensure unnamed XML elements are omitted from _node_to_arxml_path
+        until a relative reference triggers lazy population.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/schema/r4.0}'
+        const_ref = root.find(f'.//{ns}CONSTANT-REFERENCE')
+        self.assertIsNotNone(const_ref)
+
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        self.assertNotIn(const_ref, loader._node_to_arxml_path)
+
+        resolved = loader._get_absolute_arxml_path(const_ref, 'BooleanFalse')
+        self.assertIn(const_ref, loader._node_to_arxml_path)
+        self.assertEqual(resolved, '/Constants/BooleanFalse')
+
+        db = loader.load()
+        self.assertGreater(len(db.messages), 0)
+
+    def test_arxml_absolute_references_keep_sparse_index(self):
+        root = ElementTree.parse('tests/files/arxml/compu_method_no_category.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        db = loader.load()
+        self.assertEqual(db.messages[0].autosar.pdu_paths, ['/PDU/MY_MESSAGE_XIX_MY_CLUSTER'])
+        pdu_ref = root.find('.//{*}PDU-REF')
+        self.assertIsNotNone(pdu_ref)
+        self.assertNotIn(pdu_ref, loader._node_to_arxml_path)
+
+    def test_arxml_literal_init_value_lookup(self):
+        root = ElementTree.parse('tests/files/arxml/compu_method_no_category.arxml').getroot()
+        signal = root.find('.//{*}I-SIGNAL')
+        init = signal.find('{*}INIT-VALUE')
+        # Only literal wrappers count, and empty ones have no value specification.
+        signal.insert(0, ElementTree.Element(init.tag + '-REF'))
+        signal.insert(1, ElementTree.Element(init.tag))
+        init.find('.//{*}VALUE').text = '1'
+        db = SystemLoader(root, strict=True, sort_signals=None).load()
+        self.assertEqual(db.messages[0].signals[0].raw_initial, 1)
+
+    def test_arxml_shared_compu_method_choices_isolated(self):
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/schema/r4.0}'
+        cm_with_vt = next(
+            cm.find(f'{ns}SHORT-NAME').text
+            for cm in root.findall(f'.//{ns}COMPU-METHOD')
+            if cm.find(f'.//{ns}VT') is not None
+        )
+        cm_refs = root.findall(f'.//{ns}COMPU-METHOD-REF')
+        target_cm = next(ref.text for ref in cm_refs if ref.text.endswith(f'/{cm_with_vt}'))
+
+        for ref in cm_refs:
+            ref.text = target_cm
+
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        sigs_with_choices = [s for m in db.messages for s in m.signals if s.choices]
+        self.assertGreaterEqual(len(sigs_with_choices), 2)
+        first_key = next(iter(sigs_with_choices[0].choices))
+        sigs_with_choices[0].choices[first_key].comments['EN'] = 'mutated'
+        self.assertNotEqual(
+            sigs_with_choices[1].choices[first_key].comments.get('EN'),
+            'mutated',
+        )
+
+    def test_arxml3_shared_base_type_without_encoding_not_cached(self):
+        """Ensure AUTOSAR 3 signals sharing a SW-BASE-TYPE without
+        BASE-TYPE-ENCODING still fall back to their own DATA-TYPE signedness.
+        """
+        xml = Path('tests/files/arxml/system-3.2.3.arxml').read_text(encoding='utf-8')
+        root = ElementTree.fromstring(xml)
+        ns = '{http://autosar.org/3.2.3}'
+
+        data_types_elems = next(
+            pkg.find(f'{ns}ELEMENTS')
+            for pkg in root.findall(f'.//{ns}AR-PACKAGE')
+            if pkg.find(f'{ns}SHORT-NAME').text == 'DataTypes'
+        )
+        shared_bt = ElementTree.SubElement(data_types_elems, f'{ns}SW-BASE-TYPE')
+        ElementTree.SubElement(shared_bt, f'{ns}SHORT-NAME').text = 'SharedBase'
+
+        for dt_name, lower in (('Movement', '0'), ('Position', '-4')):
+            dt = next(
+                el for el in data_types_elems.findall(f'{ns}INTEGER-TYPE')
+                if el.find(f'{ns}SHORT-NAME').text == dt_name
+            )
+            props = dt.find(f'{ns}SW-DATA-DEF-PROPS')
+            bt_ref = ElementTree.SubElement(
+                props, f'{ns}BASE-TYPE-REF', {'DEST': 'SW-BASE-TYPE'}
+            )
+            bt_ref.text = '/DataTypes/SharedBase'
+            dt.find(f'{ns}LOWER-LIMIT').text = lower
+
+        db = cantools.database.load_string(ElementTree.tostring(root, encoding='unicode'), 'arxml')
+        sigs = {s.name: s for m in db.messages for s in m.signals}
+        self.assertFalse(sigs['Movement'].is_signed)
+        self.assertTrue(sigs['Position'].is_signed)
+
+    def test_arxml_loader_reuse_after_mutating_choices(self):
+        """Ensure reusing a SystemLoader after mutating choices from an earlier
+        load() does not leak mutations into subsequent load() results.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        loader = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None)
+
+        db1 = loader.load()
+        sig1 = next(s for m in db1.messages for s in m.signals if s.choices)
+        first_key = next(iter(sig1.choices))
+        sig1.choices[first_key].comments['EN'] = 'mutated'
+
+        db2 = loader.load()
+        sig2 = next(s for m in db2.messages for s in m.signals if s.name == sig1.name)
+        self.assertNotEqual(sig2.choices[first_key].comments.get('EN'), 'mutated')
+
+    def test_arxml_loader_reloads_signal_metadata(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+
+        def load_signals():
+            return {s.name: s for m in loader.load().messages for s in m.signals}
+
+        first = load_signals()
+        self.assertEqual(first['signal1'].unit, 'm')
+        self.assertTrue(first['signal2'].is_signed)
+        root.find(".//{*}UNIT[{*}SHORT-NAME='meters']/{*}DISPLAY-NAME").text = 'cm'
+        root.find(".//{*}SW-BASE-TYPE[{*}SHORT-NAME='S16']/{*}BASE-TYPE-ENCODING").text = 'NONE'
+        second = load_signals()
+        self.assertEqual(second['signal1'].unit, 'cm')
+        self.assertFalse(second['signal2'].is_signed)
+
+    def test_arxml_loader_releases_messages_on_success_and_failure(self):
+        root = ElementTree.parse('tests/files/arxml/system-4.2.arxml').getroot()
+        loader = SystemLoader(root, strict=True, sort_signals=None)
+        with (
+            unittest.mock.patch.object(loader, '_load_e2e_properties', side_effect=ParseError('E2E')),
+            self.assertRaisesRegex(ParseError, 'E2E'),
+        ):
+            loader.load()
+        self.assertFalse(loader._pdu_path_to_messages)
+        self.assertTrue(loader.load().messages)
+        self.assertFalse(loader._pdu_path_to_messages)
+
+    def test_arxml_value_spec_with_xml_comment(self):
+        """Ensure XML comments before value specifications are skipped when
+        the ElementTree was parsed with insert_comments=True.
+        """
+        xml = Path('tests/files/arxml/system-4.2.arxml').read_text(encoding='utf-8')
+        self.assertIn('<INIT-VALUE>', xml)
+        xml_with_comment = xml.replace('<INIT-VALUE>', '<INIT-VALUE><!-- init comment -->', 1)
+
+        parser = ElementTree.XMLParser(
+            target=ElementTree.TreeBuilder(insert_comments=True)
+        )
+        root_with_comment = ElementTree.fromstring(xml_with_comment, parser=parser)
+        db_with_comment = SystemLoader(root_with_comment, strict=True, sort_signals=None).load()
+        db_plain = SystemLoader(ElementTree.fromstring(xml), strict=True, sort_signals=None).load()
+
+        initials_with_comment = {
+            s.name: s.raw_initial for m in db_with_comment.messages for s in m.signals
+        }
+        initials_plain = {
+            s.name: s.raw_initial for m in db_plain.messages for s in m.signals
+        }
+        self.assertEqual(initials_with_comment, initials_plain)
 
 # This file is not '__main__' when executed via 'python setup.py3
 # test'.

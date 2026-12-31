@@ -1,5 +1,6 @@
 # The tester module.
 
+import logging
 import math
 import queue
 import time
@@ -12,6 +13,8 @@ from cantools.database.can.message import Message as MessageCls
 from cantools.database.can.message import SignalTreeType
 
 from .errors import Error
+
+LOGGER = logging.getLogger(__name__)
 
 
 class DecodedMessage:
@@ -77,6 +80,29 @@ def invert_signal_tree(tree: SignalTreeType) -> dict:
     """
     return _invert_signal_tree(tree)
 
+def _get_multiplexer_ids(
+        tree: SignalTreeType,
+        multiplexer_ids: dict[str, set[int]] | None = None
+) -> dict[str, set[int]]:
+    """Return a mapping of multiplexers to their valid ids, including the
+    ones without any signals.
+
+    """
+
+    if multiplexer_ids is None:
+        multiplexer_ids = {}
+
+    for node in tree:
+        if isinstance(node, Mapping):
+            for name, branches in node.items():
+                multiplexer_ids.setdefault(name, set()).update(branches)
+
+                for branch in branches.values():
+                    _get_multiplexer_ids(branch, multiplexer_ids)
+
+    return multiplexer_ids
+
+
 class Listener(can.Listener):
 
     def __init__(self, database, messages, input_queue, on_message):
@@ -84,17 +110,20 @@ class Listener(can.Listener):
         self._messages = messages
         self._input_queue = input_queue
         self._on_message = on_message
+        # Only accept messages of the tested bus. Another bus of the database
+        # may use the same frame id, so the database cannot be queried directly.
+        self._frame_id_to_message = {}
+        for message in messages.values():
+            database._index_frame_id(self._frame_id_to_message, message.database)
 
     def on_message_received(self, msg):
         if msg.is_error_frame or msg.is_remote_frame:
             return
 
-        try:
-            database_message = self._database.get_message_by_frame_id(msg.arbitration_id, msg.is_extended_id)
-        except KeyError:
-            return
+        key = self._database._masked_frame_id(msg.arbitration_id, msg.is_extended_id)
+        database_message = self._frame_id_to_message.get(key)
 
-        if database_message.name not in self._messages:
+        if database_message is None:
             return
 
         message = self._messages[database_message.name]
@@ -102,10 +131,19 @@ class Listener(can.Listener):
         if not message.enabled:
             return
 
-        decoded = DecodedMessage(database_message.name,
-                                 database_message.decode(msg.data,
-                                                         message.decode_choices,
-                                                         message.scaling))
+        try:
+            signals = database_message.decode(msg.data,
+                                              message.decode_choices,
+                                              message.scaling)
+        except Error as e:
+            # An exception here would stop the notifier thread, after
+            # which no messages are received at all.
+            LOGGER.warning("Ignoring undecodable message '%s': %s",
+                           database_message.name,
+                           e)
+            return
+
+        decoded = DecodedMessage(database_message.name, signals)
 
         if self._on_message:
             self._on_message(decoded)
@@ -126,7 +164,6 @@ class Message(UserDict):
                  strict: bool = True) -> None:
         super().__init__()
         self.database = database
-        self._mplex_map = invert_signal_tree(database.signal_tree)
         self._can_bus = can_bus
         self._input_queue = input_queue
         self.decode_choices = decode_choices
@@ -142,7 +179,8 @@ class Message(UserDict):
 
     @property
     def periodic(self):
-        return self.database.cycle_time is not None
+        # A cycle time of 0 means that the message is not sent cyclically.
+        return bool(self.database.cycle_time)
 
     def __getitem__(self, signal_name):
         return self.data[signal_name]
@@ -150,8 +188,7 @@ class Message(UserDict):
     def __setitem__(self, signal_name, value):
         if signal_name not in self._signal_names:
             raise KeyError(signal_name)
-        self.data[signal_name] = value
-        self._update_can_message()
+        self._set_signal_values({signal_name: value})
 
     def update(self, signals):
         s = dict(signals)
@@ -159,8 +196,19 @@ class Message(UserDict):
         if new_signal_names:
             raise KeyError(repr(new_signal_names))
 
-        self.data.update(s)
-        self._update_can_message()
+        self._set_signal_values(s)
+
+    def _set_signal_values(self, signals):
+        previous_values = self.data.copy()
+        self.data.update(signals)
+
+        try:
+            self._update_can_message()
+        except Exception:
+            # Keep the old values, as a value which cannot be encoded
+            # would make all later updates fail.
+            self.data = previous_values
+            raise
 
     def send(self, signals=None):
         if signals is not None:
@@ -224,10 +272,9 @@ class Message(UserDict):
                 self._input_list.append(message)
 
             if timeout is not None:
-                remaining_time = end_time - time.time()
-
-                if remaining_time <= 0:
-                    return
+                # Messages which are already in the queue were received in
+                # time, so look at all of them even after the deadline.
+                remaining_time = max(0, end_time - time.time())
 
     def _filter_expected_message(self, message, signals):
         if message.name == self.database.name and all(
@@ -269,25 +316,60 @@ class Message(UserDict):
     def _prepare_initial_signal_values(self):
         initial_sig_values = {}
 
-        # Choose a valid set of mux settings
+        # Choose a valid set of mux settings, which select signals
         mplex_settings = {}
-        for m0 in reversed(self._mplex_map.values()):
+        for m0 in reversed(invert_signal_tree(self.database.signal_tree).values()):
             for m1 in m0:
                 mplex_settings.update(m1)
 
+        multiplexer_ids = _get_multiplexer_ids(self.database.signal_tree)
+
         for signal in self.database.signals:
             initial = signal.initial if self.scaling else signal.raw_initial
+            valid_ids = multiplexer_ids.get(signal.name, set())
+            if initial is not None and valid_ids and signal.raw_initial not in valid_ids:
+                LOGGER.warning("Ignoring initial value %s of multiplexer '%s' in message '%s', "
+                               "as it is not a valid multiplexer id",
+                               signal.raw_initial,
+                               signal.name,
+                               self.database.name)
+                initial = None
             if initial is not None:
                 # Use the declared initial value in the encoder's units.
                 initial_sig_values[signal.name] = initial
             elif signal.is_multiplexer:
-                raw = mplex_settings.get(signal.name, 0)
+                raw = self._default_multiplexer_id(
+                    signal, valid_ids, mplex_settings.get(signal.name))
                 initial_sig_values[signal.name] = (
                     signal.conversion.raw_to_scaled(raw, decode_choices=False)
                     if self.scaling else raw)
             else:
                 initial_sig_values[signal.name] = self._default_signal_value(signal)
         return initial_sig_values
+
+    def _default_multiplexer_id(self, signal, valid_ids, preferred_id):
+        """Get the preferred raw multiplexer id if there is one and it is in the
+        range of the signal, otherwise the lowest valid one in this range.
+
+        """
+
+        # Compare like the encoder does.
+        tolerance = abs(signal.conversion.scale) * 1e-6
+
+        def is_in_range(multiplexer_id):
+            value = signal.conversion.raw_to_scaled(multiplexer_id, decode_choices=False)
+            return ((signal.minimum is None or value >= signal.minimum - tolerance)
+                    and (signal.maximum is None or value <= signal.maximum + tolerance))
+
+        candidates = sorted(valid_ids)
+        if preferred_id is not None:
+            candidates.insert(0, preferred_id)
+
+        for candidate in candidates:
+            if is_in_range(candidate):
+                return candidate
+
+        return candidates[0] if candidates else 0
 
     def _default_signal_value(self, signal):
         """Get 0 if the signal can take it, otherwise its lowest value, or its
@@ -342,6 +424,9 @@ class Tester:
     `can_bus` a CAN bus object, normally created using the python-can
     package.
 
+    Container messages are not supported. They are left out of
+    :attr:`messages` and ignored when they are received.
+
     The `on_message` callback is called for every successfully decoded
     received message. It is called with one argument, an
     :class:`~cantools.tester.DecodedMessage` instance.
@@ -395,7 +480,9 @@ class Tester:
             raise Error(f"expected bus name in {bus_names}, but got '{bus_name}'")
 
         for message in database.messages:
-            if message.bus_name == bus_name:
+            # Only messages of the chosen bus are used. A container message is left
+            # out, as it carries other messages instead of signals.
+            if message.bus_name == bus_name and not message.is_container:
                 self._messages[message.name] = Message(message,
                                                        can_bus,
                                                        self._input_list,
@@ -464,7 +551,7 @@ class Tester:
 
     def enable(self, message_name):
         """Enable given message `message_name` and start sending it if its
-        periodic and the tester is running.
+        periodic, not sent by the DUT and the tester is running.
 
         >>> tester.enable('PeriodicMessage1')
 
@@ -472,6 +559,9 @@ class Tester:
 
         message = self._messages[message_name]
         message.enabled = True
+
+        if self._dut_name and self._dut_name in message.database.senders:
+            return
 
         if self._is_running and message.periodic:
             message.send_periodic_start()
@@ -506,7 +596,8 @@ class Tester:
                timeout=None,
                discard_other_messages=True):
         """Expect given message `message_name` and signal values `signals`
-        within `timeout` seconds.
+        within `timeout` seconds. Messages which have already been
+        received are always checked, even if `timeout` is ``0``.
 
         Give `signals` as ``None`` to expect any signal values.
 

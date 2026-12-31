@@ -18,9 +18,9 @@ if TYPE_CHECKING:
 
 
 class Formats(NamedTuple):
-    # One codec per layer of mutually non-overlapping signals. These
-    # lists have exactly one entry if the message does not contain
-    # overlapping signals.
+    # One codec per layer of mutually non-overlapping signals. Empty
+    # layers are omitted, so these lists have at most one entry per
+    # byte order if the message does not contain overlapping signals.
     big_endian_layers: list[CompiledFormatDict]
     little_endian_layers: list[CompiledFormatDict]
     padding_mask: int

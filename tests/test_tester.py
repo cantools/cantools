@@ -1,13 +1,15 @@
 import struct
 import time
 import unittest
+from pathlib import Path
 from queue import Empty, Queue
+from unittest.mock import patch
 
 import can
 from parameterized import parameterized
 
 import cantools
-from cantools.database.can import Message, Signal
+from cantools.database.can import Bus, Database, Message, Signal
 from cantools.database.conversion import BaseConversion
 
 
@@ -114,6 +116,34 @@ class CanToolsTesterTest(unittest.TestCase):
         self.assertEqual(tester.messages['Message2'],
                          {'Signal1': 1, 'Signal2': 3, 'Signal3': 7})
 
+    def test_rejected_value_is_not_stored(self):
+        """Test that a value which cannot be encoded does not replace the old
+        one, so that other signals can still be modified afterwards.
+
+        """
+
+        signals = [
+            Signal('Limited', 0, 8, minimum=0, maximum=10),
+            Signal('Other', 8, 8)
+        ]
+        database = cantools.database.can.Database(
+            [Message(0x1, 'Message', 2, signals)])
+        can_bus = CanBus()
+        tester = cantools.tester.Tester(None, database, can_bus)
+        message = tester.messages['Message']
+
+        with self.assertRaises(cantools.database.EncodeError):
+            message['Limited'] = 11
+
+        with self.assertRaises(cantools.database.EncodeError):
+            message.update({'Limited': 11, 'Other': 1})
+
+        self.assertEqual(message, {'Limited': 0, 'Other': 0})
+
+        message['Other'] = 2
+        message.send()
+        self.assertEqual(can_bus.wait_for_send().data, b'\x00\x02')
+
     def test_enable_disable(self):
         """Test enable and disable functionality for a periodic message.
 
@@ -137,6 +167,40 @@ class CanToolsTesterTest(unittest.TestCase):
 
         tester.disable('PeriodicMessage1')
         can_bus.wait_for_periodic_stop()
+
+        tester.stop()
+
+    def test_enable_does_not_send_dut_message(self):
+        """Test that enabling a message which is sent by the DUT does not make
+        the tester send it.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        tester.start()
+        tester.disable('PeriodicMessage1')
+        tester.enable('PeriodicMessage1')
+
+        with self.assertRaises(Empty):
+            can_bus.wait_for_send_periodic(timeout=0.05)
+
+        tester.stop()
+
+    def test_cycle_time_zero_is_not_periodic(self):
+        """Test that a message with a cycle time of 0 is not sent
+        periodically.
+
+        """
+
+        tester, can_bus = setup_tester('Node2')
+        tester.messages['PeriodicMessage1'].database.cycle_time = 0
+
+        tester.start()
+        tester.enable('PeriodicMessage1')
+
+        with self.assertRaises(Empty):
+            can_bus.wait_for_send_periodic(timeout=0.05)
 
         tester.stop()
 
@@ -223,6 +287,34 @@ class CanToolsTesterTest(unittest.TestCase):
         self.assertIsNone(message)
 
         tester.stop()
+
+    @parameterized.expand([(True, ), (False, )])
+    def test_expect_finds_queued_message(self, discard_other_messages):
+        """Test that a message which has already been received is found
+        behind other messages, even if there is no time left to wait.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x01\x00\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x102, is_extended_id=False, data=b'\x02\x00\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x03\x04'))
+        deadline = time.monotonic() + 2
+        while tester._input_queue.qsize() < 3 and time.monotonic() < deadline:
+            time.sleep(0.001)
+
+        message = tester.expect('Message1',
+                                timeout=0.0,
+                                discard_other_messages=discard_other_messages)
+        self.assertEqual(message, {'Signal1': 3, 'Signal2': 4})
+
+        # The messages in front of it are only kept on request.
+        message = tester.expect('Message2', timeout=0.0)
+        if discard_other_messages:
+            self.assertIsNone(message)
+        else:
+            self.assertEqual(message, {'Signal1': 1, 'Signal2': 0, 'Signal3': 0})
 
     def test_flush_input(self):
         """Test the flush_input method.
@@ -407,6 +499,100 @@ class CanToolsTesterTest(unittest.TestCase):
         tester.stop()
 
 
+class UndecodableFrameTest(unittest.TestCase):
+
+    def test_reception_continues(self):
+        """Test that a frame which cannot be decoded is ignored, and that
+        later frames are still received.
+
+        """
+
+        tester, can_bus = setup_tester('Node1')
+
+        # Too short.
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00'))
+        can_bus.input_message(can.Message(arbitration_id=0x101, is_extended_id=False, data=b'\x00\x01'))
+
+        self.assertEqual(tester.expect('Message1', timeout=2),
+                         {'Signal1': 0, 'Signal2': 1})
+
+
+class ContainerMessageTest(unittest.TestCase):
+
+    def test_container_message_is_left_out(self):
+        """The other messages of a database with a container message can be
+        sent and received.
+
+        """
+
+        contained = Message(frame_id=0, name='Contained', length=1, header_id=1,
+                            signals=[Signal('Signal1', 0, 8)])
+        database = Database([
+            Message(frame_id=1, name='Container', length=64, is_fd=True, cycle_time=10,
+                    signals=[], contained_messages=[contained]),
+            Message(frame_id=2, name='Plain', length=1, signals=[Signal('Signal2', 0, 8)])
+        ])
+        can_bus = CanBus()
+        tester = cantools.tester.Tester(None, database, can_bus)
+        tester.start()
+
+        self.assertEqual(list(tester.messages), ['Plain'])
+        tester.send('Plain', {'Signal2': 5})
+        self.assertEqual(can_bus.wait_for_send().data, b'\x05')
+
+        can_bus.input_message(can.Message(arbitration_id=1, is_extended_id=False, is_fd=True,
+                                          data=b'\x00\x00\x01\x01\x07'))
+        can_bus.input_message(can.Message(arbitration_id=2, is_extended_id=False,
+                                          data=b'\x06'))
+        self.assertEqual(tester.expect('Plain', timeout=2), {'Signal2': 6})
+        tester.stop()
+
+
+class SharedFrameIdTest(unittest.TestCase):
+
+    def test_mixed_addressing(self):
+        xml = Path('tests/files/arxml/compu_method_no_category.arxml').read_text(encoding='utf-8')
+        db = cantools.database.load_string(xml.replace('>STANDARD<', '>MIXED<'), 'arxml')
+        message = db.messages[0]
+        bus = CanBus()
+        tester = cantools.tester.Tester(None, db, bus, message.bus_name)
+        try:
+            values = {message.signals[0].name: 1}
+            tester.send(message.name, values)
+            sent = bus.wait_for_send()
+            self.assertFalse(sent.is_extended_id)
+            for extended in (False, True):
+                bus.input_message(can.Message(arbitration_id=message.frame_id,
+                                              is_extended_id=extended, data=sent.data))
+                self.assertEqual(tester.expect(message.name, timeout=2), values)
+        finally:
+            tester.stop()
+
+    def test_frame_id_used_on_another_bus(self):
+        """A message of another bus with the same frame id does not hide the
+        one of the tested bus.
+
+        """
+
+        database = Database(
+            messages=[
+                Message(frame_id=1, name='Wanted', length=1, bus_name='Bus1',
+                        signals=[Signal('Signal1', 0, 8)]),
+                Message(frame_id=1, name='Other', length=1, bus_name='Bus2',
+                        signals=[Signal('Signal2', 0, 8)])
+            ],
+            buses=[Bus('Bus1'), Bus('Bus2')])
+        can_bus = CanBus()
+        tester = cantools.tester.Tester(None, database, can_bus, 'Bus1')
+
+        can_bus.input_message(can.Message(arbitration_id=1,
+                                          is_extended_id=False,
+                                          data=b'\x05'))
+
+        self.assertEqual(tester.expect('Wanted', timeout=2), {'Signal1': 5})
+        tester.stop()
+
+
 class InitialValuesTest(unittest.TestCase):
 
     def make_message(self, signal, scaling, decode_choices=False):
@@ -565,6 +751,79 @@ BO_ 100 Msg: 8 Node
                 bytes(message._can_message.data), scaling=scaling)
             self.assertEqual(decoded.keys(), {'Mux', signal}, name)
             self.assertEqual(decoded[signal], 9, name)
+
+
+    @parameterized.expand([
+        (f'{initial}_{scaling}', initial, scaling)
+        for initial in (0, 1, 2, 7)
+        for scaling in (False, True)
+    ])
+    def test_initial_value_of_multiplexer(self, name, initial, scaling):
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ (2,10) [0|1000] "" Node
+ SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node
+ SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node
+
+BA_DEF_ SG_ "GenSigStartValue" INT 0 255;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_ "GenSigStartValue" SG_ 100 Mux {initial};
+'''
+        database = cantools.database.load_string(dbc, database_format='dbc')
+        self.assertEqual(database.messages[0].get_signal_by_name('Mux').raw_initial, initial)
+        message = cantools.tester.Message(
+            database.messages[0], CanBus(), [], Queue(), False, scaling, False)
+
+        # there are no signals for the multiplexer ids 0 and 7
+        self.assertEqual(message._can_message.data[0], initial if initial in (1, 2) else 1, name)
+
+    @staticmethod
+    def _load_multiplexed_message(initial, signals):
+        signal_a = ' SG_ A m1 : 8|8@1+ (1,0) [0|255] "" Node\n' if signals else ''
+        signal_b = ' SG_ B m2 : 8|8@1+ (1,0) [0|255] "" Node\n' if signals else ''
+        dbc = f'''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 8 Node
+ SG_ Mux M : 0|8@1+ (1,0) [2|255] "" Node
+{signal_a}{signal_b}
+BA_DEF_ SG_ "GenSigStartValue" INT 0 255;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_ "GenSigStartValue" SG_ 100 Mux {initial};
+VAL_ 100 Mux 4 "Empty" 5 "Other" ;
+'''
+        database = cantools.database.load_string(dbc, database_format='dbc')
+        return database.messages[0]
+
+    @parameterized.expand([
+        # the id 4 only exists as a choice, without any signals
+        ('valid', 4, True, 4, False),
+        # the id 1 is valid, but below the minimum
+        ('invalid', 7, True, 2, True),
+        ('valid_without_signals', 4, False, 4, False),
+        ('invalid_without_signals', 7, False, 4, True),
+    ])
+    def test_initial_value_of_multiplexer_with_empty_branch(
+            self, name, initial, signals, expected, is_warning_expected):
+        database_message = self._load_multiplexed_message(initial, signals)
+
+        for scaling in (False, True):
+            with patch.object(cantools.tester.LOGGER, 'warning') as warning:
+                message = cantools.tester.Message(
+                    database_message, CanBus(), [], Queue(), False, scaling, False)
+
+            self.assertEqual(message._can_message.data[0], expected, name)
+            self.assertEqual(warning.called, is_warning_expected, name)
+
+    def test_nested_multiplexers(self):
+        # the initial value of the multiplexer S11 is 2, but only 3 and 5 are used
+        database = cantools.database.load_file('tests/files/dbc/multiplex_2.dbc')
+        tester = cantools.tester.Tester('', database, CanBus(), 'foo')
+        self.assertEqual(tester.messages['ExtendedTypes']['S11'], 3)
 
 
 if __name__ == '__main__':

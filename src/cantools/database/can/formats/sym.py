@@ -2,6 +2,7 @@
 
 import collections
 import logging
+import math
 import re
 from collections import OrderedDict as odict
 from collections.abc import Callable
@@ -122,7 +123,7 @@ class SymParser60(Parser):
 
         token_specs = [
             ('SKIP',               r'[ \r\n\t]+'),
-            ('COMMENT',            r'//.*?\n'),
+            ('COMMENT',            r'//.*?(?:\n|\Z)'),
             ('HEXNUMBER',          r'-?\d+\.?[0-9A-F]*([eE][+-]?\d+)?(h)'),
             ('NUMBER',             r'-?\d+(\.\d+)?([eE][+-]?\d+)?'),
             ('STRING',             re_string),
@@ -204,7 +205,7 @@ class SymParser60(Parser):
         sig_min = Sequence('/min:', 'NUMBER')
         sig_max = Sequence('/max:', 'NUMBER')
         sig_spn = Sequence('/spn:', 'NUMBER')
-        sig_default = Sequence('/d:', choice('NUMBER', 'WORD'))
+        sig_default = Sequence('/d:', choice('NUMBER', hex_number, 'WORD'))
         sig_long_name = Sequence('/ln:', 'STRING')
         sig_enum = Sequence('/e:', word)
         sig_places = Sequence('/p:', 'NUMBER')
@@ -256,7 +257,9 @@ class SymParser60(Parser):
                               Sequence('Color', '=', hex_number),
                               variable,
                               Sequence('Sig', '=', Any(), 'NUMBER'),
-                              Sequence('Type', '=', Any()))))
+                              Sequence('Type', '=', Any()),
+                              # Bare comments are grouped under '/' in the dict.
+                              'COMMENT')))
 
         enums = Sequence('{ENUMS}', ZeroOrMore(choice(enum, 'COMMENT')))
         signals = Sequence('{SIGNALS}', ZeroOrMore(choice(signal, 'COMMENT')))
@@ -275,7 +278,8 @@ class SymParser60(Parser):
                            ZeroOrMore(choice(unique_variables,
                                              float_decimal_places,
                                              title,
-                                             bit_rate_switch)),
+                                             bit_rate_switch,
+                                             'COMMENT')),
                            ZeroOrMore(section))
 
         return grammar
@@ -370,6 +374,7 @@ def _load_signal_attributes(tokens, enum, enums, minimum, maximum, spn):
     factor = 1
     offset = 0
     unit = None
+    default = None
 
     for item in tokens:
         if isinstance(item, list):
@@ -387,6 +392,8 @@ def _load_signal_attributes(tokens, enum, enums, minimum, maximum, spn):
                 enum = _get_enum(enums, value)
             elif key == '/spn:':
                 spn = parse_int(value, 'the SPN')
+            elif key == '/d:':
+                default = _load_default(value)
             else:
                 LOGGER.debug("Ignoring unsupported message attribute '%s'.", key)
         elif item.startswith('/u:"'):
@@ -396,7 +403,35 @@ def _load_signal_attributes(tokens, enum, enums, minimum, maximum, spn):
         else:
             raise ParseError(f'Internal error {item}.')
 
-    return unit, factor, offset, enum, minimum, maximum, spn
+    return unit, factor, offset, enum, minimum, maximum, spn, default
+
+
+def _load_default(value):
+    """Return a SYM /d: default value as a number, or None if it is not one."""
+    try:
+        if re.fullmatch(r'-?[0-9A-F]+h', value):
+            default = int(value[:-1], 16)
+        else:
+            default = num(value)
+    except (ValueError, ParseError):
+        LOGGER.debug("Ignoring non-numeric default value '%s'.", value)
+        return None
+
+    if not math.isfinite(default):
+        LOGGER.debug("Ignoring non-finite default value '%s'.", value)
+        return None
+
+    return default
+
+
+def _default_to_raw(default, conversion):
+    """Convert a SYM /d: default value, which is a physical value, to a raw one."""
+    if default is None:
+        return None
+    if conversion.scale == 0:
+        LOGGER.debug("Ignoring default value %s of a signal with factor 0.", default)
+        return None
+    return conversion.scaled_to_raw(default)
 
 
 def _load_signal(tokens, enums):
@@ -426,7 +461,7 @@ def _load_signal(tokens, enums):
         comment = _load_comment(tokens[8][0])
 
     # The rest.
-    unit, factor, offset, enum, minimum, maximum, spn = _load_signal_attributes(
+    unit, factor, offset, enum, minimum, maximum, spn, default = _load_signal_attributes(
         tokens[7],
         enum,
         enums,
@@ -453,7 +488,8 @@ def _load_signal(tokens, enums):
                   unit=unit,
                   comment=comment,
                   is_multiplexer=False,
-                  spn=spn)
+                  spn=spn,
+                  raw_initial=_default_to_raw(default, conversion))
 
 
 def _load_signals(tokens, enums):
@@ -502,7 +538,8 @@ def _load_message_signal(tokens,
                   is_multiplexer=signal.is_multiplexer,
                   multiplexer_ids=multiplexer_ids,
                   multiplexer_signal=multiplexer_signal,
-                  spn=signal.spn)
+                  spn=signal.spn,
+                  raw_initial=signal.raw_initial)
 
 def _convert_start(start, byte_order):
     if byte_order == 'big_endian':
@@ -540,7 +577,7 @@ def _load_message_variable(tokens,
         comment = _load_comment(tokens[9][0])
 
     # The rest.
-    unit, factor, offset, enum, minimum, maximum, spn = _load_signal_attributes(
+    unit, factor, offset, enum, minimum, maximum, spn, default = _load_signal_attributes(
         tokens[8],
         enum,
         enums,
@@ -571,7 +608,8 @@ def _load_message_variable(tokens,
                   is_multiplexer=False,
                   multiplexer_ids=multiplexer_ids,
                   multiplexer_signal=multiplexer_signal,
-                  spn=spn)
+                  spn=spn,
+                  raw_initial=_default_to_raw(default, conversion))
 
 
 def _load_message_signals_inner(message_tokens,
@@ -592,6 +630,26 @@ def _load_message_signals_inner(message_tokens,
                                multiplexer_ids)
         for variable in message_tokens[3].get('Var', [])
     ]
+
+
+def _mux_branch_tokens(message_tokens, message_section_tokens):
+    """The multiplexer branches of a message: the same-named sections
+    without an ID that directly follow it. A same-named section with
+    an ID is a separate message, even if it is multiplexed too, and
+    the branches after it belong to that message.
+
+    """
+    branches = []
+    following = False
+    for tokens in message_section_tokens:
+        if tokens is message_tokens:
+            following = True
+        elif following:
+            if tokens[1] != message_tokens[1] or 'ID' in tokens[3]:
+                break
+            branches.append(tokens)
+
+    return branches
 
 
 def _load_muxed_message_signals(message_tokens,
@@ -641,21 +699,21 @@ def _load_muxed_message_signals(message_tokens,
                                           multiplexer_signal,
                                           multiplexer_ids)
 
-    for tokens in message_section_tokens:
-        if tokens[1] == message_tokens[1] and tokens != message_tokens:
-            try:
-                mux_tokens = tokens[3]['Mux'][0]
-            except KeyError:
-                raise ParseError(
-                    f"Missing Mux entry in a definition of the multiplexed "
-                    f"message '{tokens[1]}'.") from None
+    for tokens in _mux_branch_tokens(message_tokens,
+                                     message_section_tokens):
+        try:
+            mux_tokens = tokens[3]['Mux'][0]
+        except KeyError:
+            raise ParseError(
+                f"Missing Mux entry in a definition of the multiplexed "
+                f"message '{tokens[1]}'.") from None
 
-            multiplexer_ids = get_mutliplexer_ids(mux_tokens)
-            result += _load_message_signals_inner(tokens,
-                                                  signals,
-                                                  enums,
-                                                  multiplexer_signal,
-                                                  multiplexer_ids)
+        multiplexer_ids = get_mutliplexer_ids(mux_tokens)
+        result += _load_message_signals_inner(tokens,
+                                              signals,
+                                              enums,
+                                              multiplexer_signal,
+                                              multiplexer_ids)
 
     # The multiplexer signal is the first one and has no multiplexer ids.
     return [result[0], *merge_repeated_signals(result[1:])]
@@ -711,10 +769,9 @@ def _load_message_length(message_tokens, message_section_tokens):
 
     # Each section of a multiplexed message may state its own length, and
     # the message has to be long enough for the longest one.
-    for tokens in message_section_tokens:
-        if (tokens[1] == message_tokens[1]
-                and 'ID' not in tokens[3]
-                and 'Len' in tokens[3]):
+    for tokens in _mux_branch_tokens(message_tokens,
+                                     message_section_tokens):
+        if 'Len' in tokens[3]:
             length = max(length,
                          parse_int(tokens[3]['Len'][0][2],
                                    f"the length of message '{name}'"))
@@ -848,7 +905,11 @@ def _get_enum_name(signal: Signal) -> str:
     signal name, plus the letter 'E', since the cantools database doesn't
     store enum names, unlike the SYM file
     """
-    return f'{_get_signal_name(signal).replace(" ", "_").replace("/", "_")[:MAX_SIGNAL_NAME_LENGTH - 1]}E'
+    # Enum names are unquoted identifiers, unlike signal names.
+    name = re.sub(r'[^0-9A-Za-z_]', '_', _get_signal_name(signal))
+    if name[:1].isdecimal():
+        name = '_' + name
+    return name[:MAX_SIGNAL_NAME_LENGTH - 1] + 'E'
 
 class _SymSignals:
     """Decides where each signal of a database is defined in a SYM file.
@@ -871,9 +932,15 @@ class _SymSignals:
         for message in database.messages:
             signals = sort_signals(message.signals) if sort_signals else message.signals
             names: set[str] = set()
+            written_names: dict[str, str] = {}
 
             for signal in signals:
-                name = _get_unique_signal_name(signal, names)
+                # Signals in different multiplexer branches of a message
+                # may share a name, and are written with the same name.
+                name = written_names.get(signal.name)
+                if name is None:
+                    name = _get_unique_signal_name(signal, names)
+                    written_names[signal.name] = name
                 self._names[id(signal)] = name
                 shared = self.shared.setdefault(name, signal)
 
@@ -1002,6 +1069,11 @@ def _dump_signal_attributes(signal: Signal, enum_name: str) -> str:
         signal_str += f' /min:{signal.minimum}'
     if signal.spn and signal.spn != 0:
         signal_str += f' /spn:{signal.spn}'
+    if signal.raw_initial is not None:
+        default = signal.conversion.raw_to_scaled(signal.raw_initial, decode_choices=False)
+        # SYM has no way to write inf or nan as a default value.
+        if isinstance(default, (int, float)) and math.isfinite(default):
+            signal_str += f' /d:{default}'
     if signal.choices:
         signal_str += f' /e:{enum_name}'
     if signal.comment:
@@ -1013,14 +1085,14 @@ def _dump_signal(signal: Signal, sym_signals: _SymSignals) -> str:
     # Example:
     # Sig=alt_current unsigned 16 /u:A /f:0.05 /o:-1600 /max:1676.75 /d:0 // Alternator Current
     enum_name = sym_signals.enum_name(signal) if signal.choices else ''
-    return (f'Sig="{sym_signals.name(signal)}" {_dump_signal_type(signal)}'
+    return (f'Sig={_dump_string(sym_signals.name(signal))} {_dump_signal_type(signal)}'
             + _dump_signal_attributes(signal, enum_name))
 
 def _dump_variable(signal: Signal, sym_signals: _SymSignals) -> str:
     # Example:
     # Var=alt_current unsigned 0,16 /u:A /f:0.05 /o:-1600
     enum_name = sym_signals.enum_name(signal) if signal.choices else ''
-    variable_str = (f'Var="{sym_signals.name(signal)}" {_get_signal_type(signal)} '
+    variable_str = (f'Var={_dump_string(sym_signals.name(signal))} {_get_signal_type(signal)} '
                     f'{_convert_start(signal.start, signal.byte_order)},{signal.length}')
     if signal.byte_order == 'big_endian':
         variable_str += ' -m'
@@ -1070,7 +1142,9 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         frame_id_newline = '\n'
         if message.comment is not None:
             comment = _dump_comment(message.comment)
-    message_str = f'["{message.name}"]\n{frame_id}{frame_id_range}{comment}{frame_id_newline}{extended}Len={message.length}\n'
+    message_str = (f'[{_dump_string(message.name)}]\n'
+                   f'{frame_id}{frame_id_range}{comment}{frame_id_newline}'
+                   f'{extended}Len={message.length}\n')
     if message.cycle_time:
         message_str += f'CycleTime={message.cycle_time}\n'
     if multiplexer_id is not None and multiplexer_signal is not None:
@@ -1086,7 +1160,9 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         multiplexer_signal_name = multiplexer_signal.name
         if not multiplexer_signal_name:
             raise ValueError(f"The name of the multiplexer signal with ID {hex_multiplexer_id} is empty. The database is corrupt.")
-        mux_str = f'Mux="{multiplexer_signal_name}" {_convert_start(multiplexer_signal.start, multiplexer_signal.byte_order)},{multiplexer_signal.length} {hex_multiplexer_id}h {m_flag}'
+        start = _convert_start(multiplexer_signal.start, multiplexer_signal.byte_order)
+        mux_str = (f'Mux={_dump_string(multiplexer_signal_name)} '
+                   f'{start},{multiplexer_signal.length} {hex_multiplexer_id}h {m_flag}')
         if multiplexer_signal.comment:
             # The loader reads the multiplexer signal's comment from the
             # Mux line, not from its entry in {SIGNALS}.
@@ -1096,8 +1172,65 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         if sym_signals.is_variable(signal):
             message_str += _dump_variable(signal, sym_signals) + '\n'
         else:
-            message_str += f'Sig="{sym_signals.name(signal)}" {_convert_start(signal.start, signal.byte_order)}\n'
+            start = _convert_start(signal.start, signal.byte_order)
+            message_str += f'Sig={_dump_string(sym_signals.name(signal))} {start}\n'
     return message_str
+
+def _dump_one_message(message: Message, sym_signals: _SymSignals,
+                      min_frame_id: int, max_frame_id: int | None) -> list[str]:
+    message_dumps = []
+    if message.is_multiplexed():
+        # _dump_messages() allows one multiplexer per message, so one
+        # pass sorts the signals into the multiplexer, the signals of each
+        # multiplexer id and the non-multiplexed signals. Signals in
+        # different branches may share a name, so they are not looked up
+        # by name.
+        multiplexer_signal: Signal | None = None
+        signals_by_multiplexer_id: dict[int, list[Signal]] = {}
+        non_multiplexed_signals: list[Signal] = []
+        for signal in message.signals:
+            if signal.is_multiplexer:
+                multiplexer_signal = signal
+            elif signal.multiplexer_ids is not None:
+                for multiplexer_id in signal.multiplexer_ids:
+                    signals_by_multiplexer_id.setdefault(multiplexer_id, []).append(signal)
+            elif signal.multiplexer_signal is None:
+                non_multiplexed_signals.append(signal)
+
+        for signal_tree_signal in message.signal_tree:
+            if isinstance(signal_tree_signal, collections.abc.Mapping):
+                _signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
+                is_first_message = True
+                # The signal tree also lists multiplexer ids without
+                # signals, which are written as empty Mux= blocks.
+                for multiplexer_id in multiplexed_signals:
+                    message_dumps.append(_dump_message(message, signals_by_multiplexer_id.get(multiplexer_id, []) + non_multiplexed_signals, sym_signals,
+                                                       min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, multiplexer_signal))
+                    is_first_message = False
+    else:
+        message_dumps.append(_dump_message(message, message.signals, sym_signals, min_frame_id, max_frame_id))
+
+    return message_dumps
+
+def _message_section(message: Message) -> str:
+    if message.senders == [SEND_MESSAGE_SENDER]:
+        return '{SEND}'
+    elif message.senders == [RECEIVE_MESSAGE_SENDER]:
+        return '{RECEIVE}'
+    else:
+        return '{SENDRECEIVE}'
+
+def _same_message_definition(message: Message, other: Message,
+                             sym_signals: _SymSignals) -> bool:
+    """True if writing only ``message`` with a frame id range covering
+    ``other`` would not change what loading the file back gives for
+    ``other``: both render to the same SYM text (apart from the frame
+    id) in the same section.
+
+    """
+    return (_message_section(message) == _message_section(other)
+            and _dump_one_message(message, sym_signals, 0, None)
+            == _dump_one_message(other, sym_signals, 0, None))
 
 def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
     # The loader reads one Mux= signal per message, so independent or
@@ -1115,62 +1248,60 @@ def _dump_messages(database: InternalDatabase, sym_signals: _SymSignals) -> str:
                                  f"{signal.length} bits floating point signal, which cannot "
                                  "be written to SYM.")
 
-    send_messages = []
-    receive_messages = []
-    send_receive_messages = []
-    message_name: str
+    sections: dict[str, list[str]] = {'{SEND}': [],
+                                      '{RECEIVE}': [],
+                                      '{SENDRECEIVE}': []}
     messages_with_name: Iterator[Message]
-    for message_name, messages_with_name in groupby(sorted(database.messages, key=lambda m: m.name), key=lambda m: m.name):
-        message_dumps = []
+    for _message_name, messages_with_name in groupby(sorted(database.messages, key=lambda m: m.name), key=lambda m: m.name):
         # Cantools represents SYM CAN ID range with multiple messages - need to dedup multiple cantools messages
         # into a single message with a CAN ID range
-        messages_with_name_list = list(messages_with_name)
-        num_messages_with_name = len(messages_with_name_list)
-        if num_messages_with_name == 1:
-            message = messages_with_name_list[0]
-            min_frame_id = message.frame_id
-            max_frame_id = None
+        messages_with_name_list = sorted(messages_with_name,
+                                         key=lambda m: m.frame_id)
+        message = messages_with_name_list[0]
+        min_frame_id = message.frame_id
+        max_frame_id = messages_with_name_list[-1].frame_id
+        entries: list[tuple[Message, int, int | None]]
+        if (len(messages_with_name_list) > 1
+                and max_frame_id - min_frame_id + 1 == len(messages_with_name_list)
+                and all(_same_message_definition(message, other, sym_signals)
+                        for other in messages_with_name_list)):
+            entries = [(message, min_frame_id, max_frame_id)]
         else:
-            message = min(messages_with_name_list, key=lambda m: m.frame_id)
-            min_frame_id = message.frame_id
-            max_frame_id = max(messages_with_name_list, key=lambda m: m.frame_id).frame_id
-            frame_id_range = max_frame_id - min_frame_id + 1
-            if frame_id_range != num_messages_with_name:
-                raise ValueError(f'Expected {frame_id_range} messages with name {message_name} - given {num_messages_with_name}')
+            # An id range loads back as copies of the first message, so
+            # messages that share a name but not a definition (or whose
+            # ids are not consecutive) are written one by one instead of
+            # silently losing the differing ones.
+            entries = [(separate, separate.frame_id, None)
+                       for separate in messages_with_name_list]
 
-        if message.is_multiplexed():
-            non_multiplexed_signals = []
-            # Store all non-multiplexed signals first
-            for signal_tree_signal in message.signal_tree:
-                if not isinstance(signal_tree_signal, collections.abc.Mapping):
-                    non_multiplexed_signals.append(signal_tree_signal)
+        for entry_message, entry_min, entry_max in entries:
+            if entry_message.is_multiplexed():
+                # SYM has no syntax for an unconditional signal in a
+                # multiplexed message; _dump_one_message() repeats the
+                # non-multiplexed signals from the signal tree in every
+                # Mux= block, so loading the file back makes them
+                # conditional on the written multiplexer ids. That is
+                # the standard PCAN representation and works for every
+                # defined id, but the change of meaning should not be
+                # silent.
+                unconditional = [
+                    signal_name
+                    for signal_name in entry_message.signal_tree
+                    if not isinstance(signal_name, collections.abc.Mapping)]
+                if unconditional:
+                    LOGGER.warning(
+                        "Message '%s' has unconditional signal(s) %s "
+                        "alongside a multiplexer. SYM cannot represent "
+                        "that, so they are repeated in every Mux= block "
+                        "and load back as conditional on the written "
+                        "multiplexer ids.",
+                        entry_message.name, ', '.join(unconditional))
+            sections[_message_section(entry_message)].extend(
+                _dump_one_message(entry_message, sym_signals,
+                                  entry_min, entry_max))
 
-            for signal_tree_signal in message.signal_tree:
-                if isinstance(signal_tree_signal, collections.abc.Mapping):
-                    signal_name, multiplexed_signals = next(iter(signal_tree_signal.items()))
-                    is_first_message = True
-                    for multiplexer_id, signals_for_multiplexer in multiplexed_signals.items():
-                        message_dumps.append(_dump_message(message, [message.get_signal_by_name(s) for s in signals_for_multiplexer] + [message.get_signal_by_name(s) for s in non_multiplexed_signals], sym_signals,
-                                                           min_frame_id if is_first_message else None, max_frame_id, multiplexer_id, message.get_signal_by_name(signal_name)))
-                        is_first_message = False
-        else:
-            message_dumps.append(_dump_message(message, message.signals, sym_signals, min_frame_id, max_frame_id))
-
-        if message.senders == [SEND_MESSAGE_SENDER]:
-            send_messages.extend(message_dumps)
-        elif message.senders == [RECEIVE_MESSAGE_SENDER]:
-            receive_messages.extend(message_dumps)
-        else:
-            send_receive_messages.extend(message_dumps)
-
-    messages_dump = ''
-    if send_messages:
-        messages_dump += '{SEND}\n' + '\n'.join(send_messages) + '\n'
-    if receive_messages:
-        messages_dump += '{RECEIVE}\n' + '\n'.join(receive_messages) + '\n'
-    if send_receive_messages:
-        messages_dump += '{SENDRECEIVE}\n' + '\n'.join(send_receive_messages) + '\n'
-    return messages_dump
+    return ''.join(f'{section}\n' + '\n'.join(dumps) + '\n'
+                   for section, dumps in sections.items() if dumps)
 
 def dump_string(database: InternalDatabase, *, sort_signals:type_sort_signals=SORT_SIGNALS_DEFAULT) -> str:
     """Format given database in SYM file format.

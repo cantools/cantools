@@ -6,6 +6,22 @@ from .dbc_attribute_definition import (
 )
 
 
+def escape_string(text: str) -> str:
+    """Return `text` as it goes between the double quotes of a DBC string.
+
+    The DBC parser only unescapes quotes, not backslashes. A backslash at
+    the end of `text` would escape the closing quote, and the file could not
+    be loaded again, so such a text is refused.
+
+    """
+    if text.endswith('\\'):
+        raise ValueError(
+            f'Cannot write "{text}" to a DBC file, because it ends with a '
+            f'backslash, which would escape the closing double quote.')
+
+    return text.replace('"', '\\"')
+
+
 class DbcAttribute(Generic[DbcAttributeValueTypeVar]):
     """An attribute that can be associated with nodes/messages/signals.
 
@@ -43,8 +59,7 @@ class DbcAttribute(Generic[DbcAttributeValueTypeVar]):
 
         """
         if self.definition.type_name == "STRING":
-            # The DBC parser only unescapes quotes, not backslashes.
-            value = str(self._value).replace('"', '\\"')
+            value = escape_string(str(self._value))
             return f'"{value}"'
 
         return f'{self._value}'

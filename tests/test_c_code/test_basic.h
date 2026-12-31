@@ -14,6 +14,7 @@ void test_floating_point_message2(void);
 void test_floating_point_16_message1(void);
 void test_floating_point_16_rounding(void);
 void test_signed_message64(void);
+void test_exact_integers(void);
 void test_signed_message33(void);
 void test_signed_message32(void);
 void test_signed_message64big(void);

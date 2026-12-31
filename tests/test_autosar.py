@@ -210,5 +210,40 @@ class CanToolsAutosarTest(unittest.TestCase):
                                                                    snake_auth,
                                                                    0xdccc))
 
+    def test_autosar4_secoc_without_freshness(self):
+        """Like profile 2 of AUTOSAR SecOC (24Bit-CMAC-No-FV)."""
+        with open('tests/files/arxml/system-4.2.arxml', encoding='utf-8') as fin:
+            arxml = fin.read()
+
+        without_lengths = ''.join(line for line in arxml.splitlines(keepends=True)
+                                  if 'FRESHNESS-VALUE-' not in line)
+        zero_lengths = arxml.replace(
+            '<FRESHNESS-VALUE-LENGTH>32<', '<FRESHNESS-VALUE-LENGTH>0<').replace(
+            '<FRESHNESS-VALUE-TX-LENGTH>6<', '<FRESHNESS-VALUE-TX-LENGTH>0<')
+
+        for text in [without_lengths, zero_lengths]:
+            db = cantools.database.load_string(text, 'arxml')
+            dbmsg = db.get_message_by_name('Message3')
+            self.assertFalse(dbmsg.autosar.secoc.freshness_bit_length)
+
+            calls = []
+
+            def authenticator(msg, auth_data, freshness_value, calls=calls):
+                calls.append(auth_data)
+                return b'\xff\xff'
+
+            payload = b'\x01\x02\x03\x04\x00\x00'
+            encoded = cantools.autosar.apply_authenticator(payload,
+                                                           dbmsg,
+                                                           authenticator,
+                                                           0)
+            # the data ID 1337 and the payload
+            self.assertEqual(calls, [b'\x05\x39\x01\x02\x03\x04'])
+            self.assertEqual(encoded, b'\x01\x02\x03\x04\xff\xc0')
+            self.assertTrue(cantools.autosar.verify_authenticator(encoded,
+                                                                  dbmsg,
+                                                                  authenticator,
+                                                                  0))
+
 if __name__ == '__main__':
     unittest.main()

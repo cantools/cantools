@@ -1,3 +1,4 @@
+import codecs
 import functools
 import io
 import os
@@ -23,6 +24,8 @@ except ImportError:
 import cantools
 import cantools.database
 from cantools.database.can.c_source import generate
+from cantools.subparsers.__utils__ import format_container_message
+from cantools.subparsers.dump import _dump_can_message
 
 
 def with_fake_screen_width(screen_width):
@@ -248,6 +251,25 @@ IO_DEBUG(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_decode_remote_frames(self):
+        """Remote frames are printed like in the input, as they have no data to decode."""
+        lines = [
+            '  vcan0  1F0   [8]  remote request\n',
+            ' (015.052211)  vcan0  1F0   [0]  remote request\n',
+            '(1579857014.345944) vcan0 1F0#R8\n',
+        ]
+
+        for line in lines:
+            for options in [[], ['--single-line'], ['--no-strict']]:
+                with self.subTest(line=line, options=options):
+                    argv = ['cantools', 'decode', *options, 'tests/files/dbc/motohawk.dbc']
+                    stdout = StringIO()
+
+                    with patch('sys.stdin', StringIO(line)), patch('sys.stdout', stdout), patch('sys.argv', argv):
+                        cantools._main()
+
+                    self.assertEqual(stdout.getvalue(), line)
+
     def test_decode_bus_databases_same_frame_id(self):
         def make_database(name):
             return cantools.database.Database(messages=[
@@ -466,6 +488,73 @@ IO_DEBUG(
                     output = raw.getvalue().decode(encoding)
                     self.assertIn(f'Gap: 16 {unit}', output)
                     self.assertIn('Speed: 32 km/h', output)
+
+    def test_decode_stdout_error_handlers(self):
+        """Undecodable bytes of the input are printed unchanged and
+        characters which the output encoding lacks are escaped, unless
+        the user has chosen another error handler.
+
+        """
+        dbc = (
+            'VERSION ""\n\nNS_ :\n\nBS_:\n\nBU_: N\n\n'
+            'BO_ 1 M: 8 N\n'
+            ' SG_ Gap : 0|16@1+ (1,0) [0|0] "µm" N\n')
+        frame = b'  vcan0  001   [8]  10 00 00 00 00 00 00 00'
+
+        # Python uses "surrogateescape" on Windows, in UTF-8 mode and in
+        # the C and POSIX locales.
+        datas = [
+            ('cp932', 'surrogateescape', b'\x81', b'\\xb5m'),
+            ('cp1252', 'surrogateescape', b'\x81', b'\xb5m'),
+            ('ascii', 'surrogateescape', b'\x81', b'\\xb5m'),
+            ('utf-8', 'surrogateescape', b'\x81', b'\xc2\xb5m'),
+            ('ascii', 'strict', b'\\udc81', b'\\xb5m'),
+            ('ascii', 'replace', b'?', b'?m'),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            infile = Path(tmpdir) / 'unit.dbc'
+            infile.write_text(dbc, encoding='utf-8')
+            argv = ['cantools', 'decode', '-e', 'utf-8', '-s', str(infile)]
+
+            for encoding, errors, comment, unit in datas:
+                with self.subTest(encoding=encoding, errors=errors):
+                    raw = io.BytesIO()
+                    stdin = io.TextIOWrapper(
+                        io.BytesIO(b'# \x81\n' + frame + b'\n'),
+                        encoding=encoding, errors='surrogateescape')
+                    stdout = io.TextIOWrapper(
+                        raw, encoding=encoding, errors=errors)
+
+                    with patch('sys.stdin', stdin), \
+                         patch('sys.stdout', stdout), \
+                         patch('sys.argv', argv):
+                        cantools._main()
+
+                    stdout.flush()
+                    self.assertEqual(
+                        raw.getvalue().splitlines(),
+                        [b'# ' + comment,
+                         frame + b' :: M(Gap: 16 ' + unit + b')'])
+
+    def test_escape_unencodable(self):
+        """Undecodable bytes and characters which the output encoding
+        lacks can be next to each other.
+
+        """
+        codecs.register_error('cantools.test',
+                              cantools._escape_unencodable)
+
+        datas = [
+            ('\udc80µ', b'\x80\\xb5'),
+            ('µ\udcff', b'\\xb5\xff'),
+            ('a\udc81\udc82µ€\udc83b', b'a\x81\x82\\xb5\\u20ac\x83b'),
+        ]
+
+        for text, expected in datas:
+            with self.subTest(text=ascii(text)):
+                self.assertEqual(text.encode('ascii', 'cantools.test'),
+                                 expected)
 
     def test_single_line_decode(self):
         argv = [
@@ -947,6 +1036,25 @@ BATTERY_VT(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_decode_container_unpacks_once(self):
+        db = cantools.database.load_file('tests/files/arxml/system-4.2.arxml')
+        message = db.get_message_by_name('OneToContainThemAll')
+        data = b'\n\x0b\x0c\t{\x00\xc8\x01\x04V\x0eI@'
+
+        for single_line in (True, False):
+            with (self.subTest(single_line=single_line),
+                  patch.object(message,
+                               'unpack_container',
+                               wraps=message.unpack_container) as unpack):
+                format_container_message(message,
+                                         data,
+                                         decode_choices=True,
+                                         single_line=single_line,
+                                         allow_truncated=False,
+                                         allow_excess=True)
+                unpack.assert_called_once_with(data,
+                                               allow_truncated=False)
+
     def test_dump(self):
         argv = [
             'cantools',
@@ -964,6 +1072,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1034,6 +1143,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        PCM1
+  Receivers:      FOO and PCM1
   Layout:
 
                           Bit
@@ -1111,6 +1221,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1187,6 +1298,16 @@ BATTERY_VT(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_dump_preserves_senders(self):
+        message = cantools.database.Message(42, 'Diag', 8, [])
+        with patch('sys.stdout', StringIO()) as stdout:
+            _dump_can_message(message)
+            self.assertEqual(message.senders, [])
+            message.senders.extend(['Z', 'A'])
+            _dump_can_message(message)
+        self.assertIn('  Senders:        Z and A\n', stdout.getvalue())
+        self.assertEqual(message.senders, ['Z', 'A'])
+
     def test_dump_no_sender(self):
         argv = [
             'cantools',
@@ -1205,6 +1326,7 @@ BATTERY_VT(
   Length:         1 bytes
   Cycle time:     - ms
   Senders:        -
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1249,6 +1371,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node0
+  Receivers:      -
   Layout:
 
                           Bit
@@ -1331,6 +1454,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node1
+  Receivers:      Node2
   Layout:
 
                           Bit
@@ -1373,6 +1497,7 @@ BATTERY_VT(
   Length:         8 bytes
   Cycle time:     - ms
   Senders:        Node2
+  Receivers:      Node1
   Layout:
 
                           Bit
@@ -1525,6 +1650,80 @@ BATTERY_VT(
                 self.assertFalse((tmpdir / fuzzer_c).exists())
                 self.assertFalse((tmpdir / fuzzer_mk).exists())
 
+    def test_generate_c_source_exact_integers(self):
+        # Include both sides of the former 24- and 53-bit cutoffs.
+        signals = {
+            'sample_delta': 'int8_t',
+            'sample_value': 'uint32_t',
+            'sample_index': 'uint32_t',
+            'timestamp_time': 'uint64_t',
+            'sequence_number': 'uint64_t',
+            'position_ticks': 'int64_t',
+            'counter_count': 'uint64_t',
+        }
+        for options, legacy_type in [
+            ([], None),
+            (['--use-float'], None),
+            (['--no-exact-integers'], 'double'),
+            (['--use-float', '--no-exact-integers'], 'float'),
+        ]:
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as tmpdir:
+                argv = ['cantools', 'generate_c_source', *options, '-o', tmpdir,
+                        'tests/files/dbc/exact_integers.dbc']
+                with patch('sys.argv', argv):
+                    cantools._main()
+
+                header = (Path(tmpdir) / 'exact_integers.h').read_text()
+                for signal, raw_type in signals.items():
+                    name = f'exact_integers_{signal}'
+                    physical_type = legacy_type or raw_type
+                    self.assertIn(f'{raw_type} {name}_encode({physical_type} value);', header)
+                    self.assertIn(f'{physical_type} {name}_decode({raw_type} value);', header)
+                    self.assertIn(f'{name}_is_in_phys_range({physical_type} value);', header)
+
+    def test_generate_c_source_receiver_fallback(self):
+        signals = [
+            cantools.database.Signal('Data', 0, 8),
+            cantools.database.Signal('Other', 8, 8, receivers=['OtherNode']),
+        ]
+        message = cantools.database.Message(42, 'Diag', 2, signals, receivers=['RX'])
+        database = cantools.database.Database(messages=[message])
+        header, source, _, _ = generate(
+            database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name='RX')
+        self.assertIn('dst_p->data =', source)
+        self.assertNotIn('dst_p->other =', source)
+        for code in (header, source):
+            self.assertIn('bus_diag_data_decode(', code)
+            self.assertNotIn('bus_diag_other_decode(', code)
+
+    def test_generate_c_source_message_receiver_mux(self):
+        for receivers in (['Other'], []):
+            with self.subTest(receivers=receivers):
+                signals = [
+                    cantools.database.Signal('Mux', 0, 8, is_multiplexer=True, receivers=['Other']),
+                    cantools.database.Signal('Data', 8, 8, multiplexer_signal='Mux',
+                                             multiplexer_ids=[1], receivers=receivers),
+                ]
+                message = cantools.database.Message(42, 'Diag', 2, signals, receivers=['RX'])
+                database = cantools.database.Database(messages=[message])
+                _, source, _, _ = generate(
+                    database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name='RX')
+                self.assertIn('bus_diag_unpack(', source)
+                self.assertEqual('dst_p->mux =' in source, not receivers)
+                self.assertEqual('dst_p->data =' in source, not receivers)
+
+    def test_generate_c_source_message_receiver(self):
+        message = cantools.database.Message(42, 'Diag', 8, [], receivers=['RX'])
+        database = cantools.database.Database(messages=[message])
+        for node in ('RX', 'Other'):
+            with self.subTest(node=node):
+                header, source, _, _ = generate(
+                    database, 'bus', 'bus.h', 'bus.c', 'fuzzer.c', node_name=node)
+                self.assertEqual('BUS_DIAG_FRAME_ID' in header, node == 'RX')
+                for code in (header, source):
+                    self.assertEqual('bus_diag_unpack(' in code, node == 'RX')
+                    self.assertNotIn('bus_diag_pack(', code)
+
     def test_generate_c_source_comment_delimiters(self):
         database = cantools.database.load_file('tests/files/dbc/motohawk.dbc')
         message = database.get_message_by_name('ExampleMessage')
@@ -1618,8 +1817,8 @@ BATTERY_VT(
         self.assertIn('dst_p->size = (int8_t)size__;', source)
 
         # Function and macro names keep the plain signal name.
-        self.assertIn('uint8_t kw_frame_default_encode(double value);', header)
-        self.assertIn('int16_t kw_frame_return_encode(double value);', header)
+        self.assertIn('uint8_t kw_frame_default_encode(uint8_t value);', header)
+        self.assertIn('int16_t kw_frame_return_encode(int16_t value);', header)
         self.assertIn('#define KW_FRAME_SWITCH_NAME "Switch"', header)
 
     def test_generate_c_source_no_signal_encode_decode(self):
@@ -1939,15 +2138,15 @@ BATTERY_VT(
 
             # declaration in .h
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(double value);',
+                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(uint8_t value);',
                 h_content
             )
 
-            # signal with min and max
+            # The unsigned argument already enforces the lower bound of zero.
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(double value)\n'
+                'bool is_in_phys_range_test_message_signal_with_both_is_in_phys_range(uint8_t value)\n'
                 '{\n'
-                '    return ((value >= 0.0) && (value <= 100.0));\n'
+                '    return (value <= 100u);\n'
                 '}',
                 c_content
             )
@@ -1963,7 +2162,7 @@ BATTERY_VT(
 
             # signal with no bounds — must generate true and suppress unused parameter warning
             self.assertIn(
-                'bool is_in_phys_range_test_message_signal_no_bounds_is_in_phys_range(double value)\n'
+                'bool is_in_phys_range_test_message_signal_no_bounds_is_in_phys_range(uint8_t value)\n'
                 '{\n'
                 '    (void)value;\n\n'
                 '    return (true);\n'
@@ -2075,7 +2274,7 @@ BATTERY_VT(
         self.assertIn('* Range: ..-50 (150.. -)', header)
 
     def test_generate_c_source_is_in_phys_range_use_float(self):
-        """Test that is_in_phys_range() uses float literals when --use-float is specified."""
+        """Check float literals for scaled and legacy unscaled signals."""
         with tempfile.TemporaryDirectory() as _tmpdir:
             tmpdir = Path(_tmpdir)
 
@@ -2083,6 +2282,7 @@ BATTERY_VT(
                 'cantools',
                 'generate_c_source',
                 '--use-float',
+                '--no-exact-integers',
                 'tests/files/dbc/is_in_phys_range.dbc',
                 '-o',
                 str(tmpdir),

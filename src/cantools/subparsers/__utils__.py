@@ -157,11 +157,13 @@ def format_container_message(message : Message,
     try:
         unpacked_message = message.unpack_container(data,
                                                     allow_truncated=allow_truncated)
-        decoded_message = message.decode_container(data,
-                                                   decode_choices=decode_choices,
-                                                   scaling=True,
-                                                   allow_truncated=allow_truncated,
-                                                   allow_excess=allow_excess)
+        decoded_message = message._decode_unpacked_container(
+            unpacked_message,
+            decode_choices=decode_choices,
+            scaling=True,
+            allow_truncated=allow_truncated,
+            allow_excess=allow_excess,
+            allow_unknown_mux=False)
 
     except DecodeError as e:
         return f' {e}'

@@ -36,6 +36,20 @@ def parse_number_string(in_string: str | None, allow_float: bool=False) \
             from None
 
 
+def convert_opaque_start_position(start_position: int) -> int:
+    """Return the start bit of a byte array that is laid out as big endian
+
+    The position of an OPAQUE signal is bit 0 of its first byte, like
+    in little endian byte order. The start bit of a big endian signal
+    is the most significant bit.
+    """
+    if start_position % 8 != 0:
+        # not the begin of a byte array
+        return start_position
+
+    return start_position + 7
+
+
 def _parse_number_string(in_string: str, allow_float: bool) -> int | float:
     ret: int | float | None = None
     in_string = in_string.strip().lower()

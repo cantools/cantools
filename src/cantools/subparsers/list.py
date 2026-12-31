@@ -51,6 +51,9 @@ def _print_message(message: Message,
     if message.senders:
         print(f'{indent}  Sending ECUs: {", ".join(sorted(message.senders))}')
 
+    if receivers := message.receivers:
+        print(f'{indent}  Receiving ECUs: {", ".join(sorted(receivers))}')
+
     if message.header_id is None:
         print(f'{indent}  Frame ID: 0x{message.frame_id:x} ({message.frame_id})')
         if message.is_container:
@@ -215,6 +218,7 @@ def _do_list(args: Any, values_format_specifier: str='') -> None:
     print_nodes = args.print_nodes
 
     can_db = cantools.database.load_file(input_file_name,
+                                         encoding=args.encoding,
                                          prune_choices=prune,
                                          strict=not no_strict)
 
@@ -259,49 +263,41 @@ def _do_list_messages(can_db: Database,
     exclude_normal = args.exclude_normal
     print_format_specifics = not args.skip_format_specifics
 
-    if print_all:
+    selected_messages = [
+        (message.name, message)
+        for message in can_db.messages
+        if not (exclude_extended if message.is_extended_frame else exclude_normal)
+    ]
+
+    if not message_names and not print_all:
         # if no messages have been specified, we print the list of
         # messages in the database
-        for message in can_db.messages:
-            if message.is_extended_frame and exclude_extended:
-                continue
-            if not message.is_extended_frame and exclude_normal:
-                continue
-            message_names.append(message.name)
-
-        message_names.sort()
-
-    if not message_names:
-        # if no messages have been specified, we print the list of
-        # messages in the database
-        message_names = []
-        for message in can_db.messages:
-            if message.is_extended_frame and exclude_extended:
-                continue
-            if not message.is_extended_frame and exclude_normal:
-                continue
-
-            message_names.append(message.name)
-
-        message_names.sort()
-        for message_name in message_names:
+        for message_name in sorted(name for name, _ in selected_messages):
             print(message_name)
 
         return
-    else:
-        # if a list of messages has been specified, the details of these
-        # are printed.
-        for message_name in message_names:
-            try:
-                message = can_db.get_message_by_name(message_name)
-            except KeyError:
-                print(f'No message named "{message_name}" has been found in input file.')
-                continue
 
-            _print_message(message,
-                           print_format_specifics=print_format_specifics,
-                           values_format_specifier=values_format_specifier)
+    # if a list of messages has been specified, the details of these
+    # are printed. Several messages can have the same name.
+    messages: list[tuple[str, Message | None]] = []
+    for message_name in message_names:
+        matches = [message for message in can_db.messages if message.name == message_name]
+        messages.extend((message_name, message) for message in matches)
+        if not matches:
+            messages.append((message_name, None))
 
+    if print_all:
+        messages.extend(selected_messages)
+        messages.sort(key=lambda item: item[0])
+
+    for message_name, message in messages:
+        if message is None:
+            print(f'No message named "{message_name}" has been found in input file.')
+            continue
+
+        _print_message(message,
+                       print_format_specifics=print_format_specifics,
+                       values_format_specifier=values_format_specifier)
 
 
 def add_subparser(subparsers: argparse._SubParsersAction) -> None:
@@ -359,6 +355,9 @@ def add_subparser(subparsers: argparse._SubParsersAction) -> None:
         const=True,
         required=False,
         help='Print information about the CAN nodes described by the input file.')
+    list_parser.add_argument(
+        '-e', '--encoding',
+        help='File encoding.')
     list_parser.add_argument(
         '--prune',
         action='store_true',

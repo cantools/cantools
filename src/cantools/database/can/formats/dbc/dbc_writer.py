@@ -6,6 +6,7 @@ from collections import OrderedDict
 from copy import deepcopy
 
 from cantools.database.can.internal_database import InternalDatabase
+from cantools.typechecking import Choices
 
 from ....errors import ParseError
 from ....utils import (
@@ -18,7 +19,7 @@ from ....utils import (
 )
 from ...message import Message
 from ...signal import Signal
-from .dbc_attribute import DbcAttribute, DbcAttributeType
+from .dbc_attribute import DbcAttribute, DbcAttributeType, escape_string
 from .dbc_attribute_definition import (
     DbcAttributeDefinition,
     DbcAttributeDefinitionType,
@@ -292,6 +293,7 @@ def _collect_node_names(database: InternalDatabase) -> list[str]:
 
     for message in database.messages:
         names.extend(message.senders)
+        names.extend(sorted(message.message_receivers))
         for signal in message.signals:
             names.extend(signal.receivers)
 
@@ -316,22 +318,36 @@ def _remove_special_chars_nodes(database: InternalDatabase) -> None:
     node_name_map = dict(
         zip(all_node_names, _make_unique_dbc_names(all_node_names), strict=True)
     )
+    _rename_nodes(database, node_name_map)
+
+
+def _rename_nodes(database: InternalDatabase, node_name_map: dict[str, str]) -> None:
+    """Apply the same name mapping to declarations and all node references."""
+    def rename(name: str) -> str:
+        # A shared sender or receiver list can already contain the new name.
+        return node_name_map.get(name, name)
 
     for node in database.nodes:
-        node.name = node_name_map[node.name]
+        node.name = rename(node.name)
 
     # Mutate sender/receiver lists in place to preserve caller list aliases.
     for message in database.messages:
-        message.senders[:] = [node_name_map[sender] for sender in message.senders]
+        message.senders[:] = [rename(sender) for sender in message.senders]
+        if message.message_receivers:
+            mapped_receivers = {
+                rename(receiver) for receiver in message.message_receivers
+            }
+            message.message_receivers.clear()
+            message.message_receivers.update(mapped_receivers)
         for signal in message.signals:
             signal.receivers[:] = [
-                node_name_map[receiver] for receiver in signal.receivers
+                rename(receiver) for receiver in signal.receivers
             ]
 
     if database.dbc is not None:
         for envvar in database.dbc.environment_variables.values():
             envvar.access_nodes[:] = [
-                node_name_map[node_name] for node_name in envvar.access_nodes
+                rename(node_name) for node_name in envvar.access_nodes
             ]
 
         # Re-key node relation attribute maps (BU_BO_REL_ and BU_SG_REL_).
@@ -339,14 +355,14 @@ def _remove_special_chars_nodes(database: InternalDatabase) -> None:
             relation_attributes = database.dbc.relation_attributes
             for frame_id, node_map in relation_attributes.node_message_relations.items():
                 relation_attributes.node_message_relations[frame_id] = OrderedDict(
-                    (node_name_map[node_name], attrs)
+                    (rename(node_name), attrs)
                     for node_name, attrs in node_map.items()
                 )
 
             for signal_map in relation_attributes.node_signal_relations.values():
                 for signal_name, node_map in signal_map.items():
                     signal_map[signal_name] = OrderedDict(
-                        (node_name_map[node_name], attrs)
+                        (rename(node_name), attrs)
                         for node_name, attrs in node_map.items()
                     )
 
@@ -431,7 +447,9 @@ def remove_special_chars(database: InternalDatabase) -> InternalDatabase:
 
 
 def make_node_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:
-    converter = LongNamesConverter([node.name for node in database.nodes])
+    # Undeclared receivers can already occupy a declared node's short name.
+    converter = LongNamesConverter(_collect_node_names(database))
+    node_name_map: dict[str, str] = {}
 
     for node in database.nodes:
         long_name = node.name
@@ -441,23 +459,16 @@ def make_node_names_unique(database: InternalDatabase, shorten_long_names: bool)
         if (long_name == short_name) or not shorten_long_names:
             continue
 
-        for message in database.messages:
-            for index, sender in enumerate(message.senders):
-                if sender == node.name:
-                    message.senders[index] = short_name
-
-            for signal in message.signals:
-                for index, receiver in enumerate(signal.receivers):
-                    if receiver == node.name:
-                        signal.receivers[index] = short_name
-
         if node.dbc is None:
             node.dbc = DbcSpecifics()
 
         node.dbc.attributes['SystemNodeLongSymbol'] = DbcAttribute(
             long_name,
             get_long_node_name_attribute_definition(database))
-        node.name = short_name
+        node_name_map[long_name] = short_name
+
+    if node_name_map:
+        _rename_nodes(database, node_name_map)
 
 
 def make_message_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:
@@ -527,10 +538,22 @@ def make_signal_names_unique(database: InternalDatabase, shorten_long_names: boo
                 get_long_signal_name_attribute_definition(database))
             signal.name = short_name
 
+        if shorten_long_names:
+            for signal in message.signals:
+                if signal.multiplexer_signal is not None:
+                    signal.multiplexer_signal = converter.long_to_short.get(
+                        signal.multiplexer_signal,
+                        signal.multiplexer_signal)
+
         if shorten_long_names and message.signal_groups:
             for signal_group in message.signal_groups:
-                signal_group.signal_names = [converter.long_to_short[long_name]
-                                             for long_name in signal_group.signal_names]
+                # A group may name a signal the message does not have
+                # (any more). Drop it, as there is nothing to refer to.
+                signal_group.signal_names = [
+                    converter.long_to_short[long_name]
+                    for long_name in signal_group.signal_names
+                    if long_name in converter.long_to_short
+                ]
 
 
 def make_envvar_names_unique(database: InternalDatabase, shorten_long_names: bool) -> None:
@@ -569,7 +592,7 @@ def make_names_unique(database: InternalDatabase, shorten_long_names: bool) -> I
 
 
 def _dump_version(database: InternalDatabase) -> str:
-    return '' if database.version is None else database.version
+    return '' if database.version is None else escape_string(database.version)
 
 
 def _dump_nodes(database: InternalDatabase) -> list[str]:
@@ -581,17 +604,13 @@ def _dump_nodes(database: InternalDatabase) -> list[str]:
     return node_names
 
 
-def _escape_display_text(text: str) -> str:
-    return text.replace('"', '\\"')
-
-
 def _dump_value_tables(database: InternalDatabase) -> list[str]:
     val_table: list[str] = []
 
     if database.dbc is not None:
         for name, choices in database.dbc.value_tables.items():
             choices_list = [
-                f'{number} "{_escape_display_text(str(text))}"'
+                f'{number} "{escape_string(str(text))}"'
                 for number, text in sorted(choices.items(), reverse=True)
             ]
             val_table.append('VAL_TABLE_ {} {} ;'.format(name, ' '.join(choices_list)))
@@ -627,16 +646,18 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
     message_lines: list[str] = []
 
     def format_mux(signal: Signal) -> str:
+        # a multiplexer which is itself multiplexed has both markers, e.g. 'm2M'
+        marker = ''
+        if signal.multiplexer_ids is not None:
+            marker += f'm{signal.multiplexer_ids[0]}'
         if signal.is_multiplexer:
-            return ' M'
-        elif signal.multiplexer_ids is not None:
-            return f' m{signal.multiplexer_ids[0]}'
-        else:
-            return ''
+            marker += 'M'
+        return f' {marker}' if marker else ''
 
-    def format_receivers(signal: Signal) -> str:
-        if signal.receivers:
-            return ' ' + ','.join(signal.receivers)
+    def format_receivers(message: Message, signal: Signal) -> str:
+        receivers = signal.receivers or sorted(message.message_receivers)
+        if receivers:
+            return ' ' + ','.join(receivers)
         else:
             return 'Vector__XXX'
 
@@ -665,14 +686,14 @@ def _dump_messages(database: InternalDatabase, sort_signals: type_sort_signals) 
                 mux=format_mux(signal),
                 start=signal.start,
                 length=signal.length,
-                receivers=format_receivers(signal),
+                receivers=format_receivers(message, signal),
                 byte_order=(0 if signal.byte_order == 'big_endian' else 1),
                 sign=('-' if signal.is_signed else '+'),
                 scale=signal.scale,
                 offset=signal.offset,
                 minimum=minimum,
                 maximum=maximum,
-                unit='' if signal.unit is None else _escape_display_text(signal.unit)))
+                unit='' if signal.unit is None else escape_string(signal.unit)))
 
         message_lines.append('\r\n'.join(msg))
 
@@ -704,22 +725,18 @@ def _dump_comments(database: InternalDatabase, sort_signals: type_sort_signals) 
             next(iter(global_comment.values()), None))
 
     if global_comment is not None:
-        escaped_comment = global_comment.replace('"', '\\"')
+        escaped_comment = escape_string(global_comment)
         comment_lines.append(f'CM_ "{escaped_comment}";')
 
     for node in database.nodes:
         if node.comment is not None:
             comment_lines.append(
-                'CM_ BU_ {name} "{comment}";'.format(
-                    name=node.name,
-                    comment=node.comment.replace('"', '\\"')))
+                f'CM_ BU_ {node.name} "{escape_string(node.comment)}";')
 
     for message in database.messages:
         if message.comment is not None:
             comment_lines.append(
-                'CM_ BO_ {frame_id} "{comment}";'.format(
-                    frame_id=get_dbc_frame_id(message),
-                    comment=message.comment.replace('"', '\\"')))
+                f'CM_ BO_ {get_dbc_frame_id(message)} "{escape_string(message.comment)}";')
 
         if callable(sort_signals):
             signals = sort_signals(message.signals)
@@ -728,16 +745,13 @@ def _dump_comments(database: InternalDatabase, sort_signals: type_sort_signals) 
         for signal in signals:
             if signal.comment is not None:
                 comment_lines.append(
-                    'CM_ SG_ {frame_id} {name} "{comment}";'.format(
-                        frame_id=get_dbc_frame_id(message),
-                        name=signal.name,
-                        comment=signal.comment.replace('"', '\\"')))
+                    f'CM_ SG_ {get_dbc_frame_id(message)} {signal.name} "{escape_string(signal.comment)}";')
 
     if database.dbc is not None:
         # Dump environment variable comments (CM_ EV_ <name> "comment";)
         for envvar in database.dbc.environment_variables.values():
             if envvar.comment is not None:
-                escaped_comment = envvar.comment.replace('"', '\\"')
+                escaped_comment = escape_string(envvar.comment)
                 comment_lines.append(f'CM_ EV_ {envvar.name} "{escaped_comment}";')
 
     return comment_lines
@@ -886,7 +900,7 @@ def _dump_attribute_definitions(database: InternalDatabase) -> list[str]:
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{choice}"'
+            choices = ','.join([f'"{escape_string(str(choice))}"'
                                 for choice in definition.choices])
             attribute_definition_lines.append(
                 f'BA_DEF_ {get_kind(definition)} "{definition.name}" {definition.type_name}  {choices};')
@@ -910,7 +924,7 @@ def _dump_relation_attribute_definitions(database: InternalDatabase) -> list[str
 
     for definition in definitions.values():
         if definition.type_name == 'ENUM':
-            choices = ','.join([f'"{choice}"'
+            choices = ','.join([f'"{escape_string(str(choice))}"'
                                 for choice in definition.choices])
             relation_attribute_definition_lines.append(
                 f'BA_DEF_REL_ {definition.kind}  "{definition.name}" {definition.type_name}  {choices};')
@@ -934,13 +948,15 @@ def _dump_attribute_definition_defaults(database: InternalDatabase) -> list[str]
 
     for definition in definitions.values():
         if definition.default_value is not None:
+            value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
+                value = escape_string(str(value))
                 fmt = 'BA_DEF_DEF_  "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_  "{name}" {value};'
 
             attribute_definition_default_lines.append(fmt.format(name=definition.name,
-                                                                 value=definition.default_value))
+                                                                 value=value))
 
     return attribute_definition_default_lines
 
@@ -955,14 +971,16 @@ def _dump_relation_attribute_definition_defaults(database: InternalDatabase) -> 
 
     for definition in definitions.values():
         if definition.default_value is not None:
+            value = definition.default_value
             if definition.type_name in ['STRING', 'ENUM']:
+                value = escape_string(str(value))
                 fmt = 'BA_DEF_DEF_REL_ "{name}" "{value}";'
             else:
                 fmt = 'BA_DEF_DEF_REL_ "{name}" {value};'
 
             relation_attribute_definition_default_lines.append(
                 fmt.format(name=definition.name,
-                           value=definition.default_value))
+                           value=value))
 
     return relation_attribute_definition_default_lines
 
@@ -1270,12 +1288,22 @@ def _dump_choices(database: InternalDatabase, sort_signals: type_sort_signals, s
                 choices = signal.choices
 
             choice_lines.append(
-                'VAL_ {frame_id} {name} {choices} ;'.format(
-                    frame_id=get_dbc_frame_id(message),
-                    name=signal.name,
-                    choices=' '.join([f'{value} "{_escape_display_text(str(text))}"' for value, text in choices.items()])))
+                f'VAL_ {get_dbc_frame_id(message)} {signal.name} {_dump_choice_pairs(choices)} ;')
+
+    if database.dbc is not None:
+        for envvar in database.dbc.environment_variables.values():
+            if not envvar.choices:
+                continue
+
+            choices = sort_choices(envvar.choices) if sort_choices else envvar.choices
+            choice_lines.append(f'VAL_ {envvar.name} {_dump_choice_pairs(choices)} ;')
 
     return choice_lines
+
+
+def _dump_choice_pairs(choices: Choices) -> str:
+    return ' '.join(f'{value} "{escape_string(str(text))}"'
+                    for value, text in choices.items())
 
 
 def _dump_signal_groups(database: InternalDatabase) -> list[str]:
@@ -1383,7 +1411,7 @@ def _dump_environment_variables(database: InternalDatabase) -> list[str]:
 
     for envvar in database.dbc.environment_variables.values():
         # escape unit quotes
-        unit = envvar.unit.replace('"', '\\"')
+        unit = escape_string(envvar.unit)
         envvar_lines.append(
             f'EV_ {envvar.name}: {envvar.env_type} [{envvar.minimum}|{envvar.maximum}] "{unit}" {envvar.initial_value} {envvar.env_id} {envvar.access_type} {",".join(envvar.access_nodes)};'
         )
@@ -1418,6 +1446,11 @@ def dump_string(database: InternalDatabase,
     # Make a deep copy of the database as names and attributes will be
     # modified for items with long names.
     database = deepcopy(database)
+
+    # Only names written to SG_ lines should participate in receiver renaming.
+    for message in database.messages:
+        if message.message_receivers and all(signal.receivers for signal in message.signals):
+            message.message_receivers.clear()
 
     if database.dbc is None:
         database.dbc = DbcSpecifics()

@@ -132,6 +132,13 @@ class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
         decoded = did.decode(encoded)
         self.assertEqual(decoded, decoded_did)
 
+        # Values which do not fit into the data.
+        with self.assertRaises(cantools.database.EncodeError) as cm:
+            did.encode({**decoded_did, 'ampl': 256})
+        self.assertEqual(str(cm.exception),
+                         "Unable to encode signal 'ampl' with value 256, "
+                         "as it does not fit into 8 bits.")
+
         # Coding DID structure.
         did = db.get_did_by_name('Coding')
         self.assertEqual(len(did.datas), 3)

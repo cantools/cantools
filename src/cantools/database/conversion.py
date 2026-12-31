@@ -167,14 +167,19 @@ class LinearIntegerConversion(BaseConversion):
     def numeric_scaled_to_raw(
         self, scaled_value: float
     ) -> int | float:
-        # try to avoid a loss of precision whenever possible
-        _raw = scaled_value - self.offset
-        quotient, remainder = divmod(_raw, self.scale)
+        value = scaled_value - self.offset
+        quotient, remainder = divmod(value, self.scale)
         if remainder == 0:
-            _raw = quotient
-        else:
-            _raw /= self.scale
-        return round(_raw)
+            return round(quotient)
+        if not isinstance(quotient, int):
+            return round(value / self.scale)
+
+        # Round to nearest, ties to even, without losing low bits to float.
+        twice_remainder = 2 * abs(remainder)
+        step = abs(self.scale)
+        if twice_remainder > step or (twice_remainder == step and quotient % 2):
+            return quotient + 1
+        return quotient
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(scale={self.scale}, offset={self.offset})"

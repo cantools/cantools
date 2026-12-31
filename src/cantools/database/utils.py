@@ -108,6 +108,33 @@ def _encode_signal_values(signals: Sequence[Union["Signal", "Data"]],
     return raw_values
 
 
+def unencodable_value_error(signal: Union["Signal", "Data"],
+                            value: SignalValueType) -> EncodeError:
+    return EncodeError(f"Unable to encode signal '{signal.name}' with value {value}, "
+                       f"as it does not fit into {signal.length} bits.")
+
+
+def zero_scale_error(signal: Union["Signal", "Data"]) -> EncodeError:
+    return EncodeError(f"Unable to encode signal '{signal.name}' "
+                       f"because its scale is zero.")
+
+
+def _assert_value_fits(signal: Union["Signal", "Data"],
+                       signal_values: SignalMappingType,
+                       scaling: bool) -> None:
+    """Raise an EncodeError if the value of a signal cannot be packed."""
+    try:
+        raw_values = _encode_signal_values([signal], signal_values, scaling)
+        # The pure Python implementation rejects all values that the C one
+        # does. It also packs the messages with a signal of more than 64
+        # bits, so it has to be used here even if the C one is available.
+        bitstruct.pack(_get_format_string(signal), raw_values[signal.name])
+    except ZeroDivisionError:
+        raise zero_scale_error(signal) from None
+    except (OverflowError, ValueError, bitstruct.Error):
+        raise unencodable_value_error(signal, signal_values[signal.name]) from None
+
+
 def _pack_formats(formats: Formats, raw_signal_values: dict[str, int | float]) -> int:
     """Pack raw signal values into the payload, returned as an integer.
 
@@ -137,8 +164,17 @@ def encode_data(signal_values: SignalMappingType,
     if len(signals) == 0:
         return 0
 
-    raw_signal_values = _encode_signal_values(signals, signal_values, scaling)
-    return _pack_formats(formats, raw_signal_values)
+    try:
+        raw_signal_values = _encode_signal_values(signals, signal_values, scaling)
+        return _pack_formats(formats, raw_signal_values)
+    except (OverflowError, ValueError, ZeroDivisionError, bitstruct.Error):
+        # NaN and infinity cannot be rounded to an integer, and the C
+        # implementation of bitstruct raises other exceptions than the
+        # pure Python one. None of them tells which signal is affected.
+        for signal in signals:
+            _assert_value_fits(signal, signal_values, scaling)
+
+        raise
 
 
 def decode_data(data: bytes,
@@ -170,12 +206,25 @@ def decode_data(data: bytes,
     try:
         # Each layer holds a different subset of the signals (see
         # _pack_formats()), so merging the results yields all of them.
-        unpacked = {}
-        for big_endian in formats.big_endian_layers:
-            unpacked.update(big_endian.unpack(data))
-        reversed_data = data[::-1]
-        for little_endian in formats.little_endian_layers:
-            unpacked.update(little_endian.unpack(reversed_data))
+        # Use a single layer's result directly when only one byte order
+        # is present to avoid copying it. Only reverse the payload if
+        # there are little-endian layers.
+        be_layers = formats.big_endian_layers
+        le_layers = formats.little_endian_layers
+
+        if len(be_layers) == 1 and not le_layers:
+            unpacked = be_layers[0].unpack(data)
+        elif len(le_layers) == 1 and not be_layers:
+            unpacked = le_layers[0].unpack(data[::-1])
+        else:
+            unpacked = {}
+            for big_endian in be_layers:
+                unpacked.update(big_endian.unpack(data))
+
+            if le_layers:
+                reversed_data = data[::-1]
+                for little_endian in le_layers:
+                    unpacked.update(little_endian.unpack(reversed_data))
     except (bitstruct.Error, ValueError) as e:
         # bitstruct returns different errors in PyPy and cpython
         raise DecodeError("unpacking failed") from e
@@ -255,16 +304,17 @@ def _compile_bitstruct(fmt: str, names: list[str]) -> CompiledFormatDict:
         return bitstruct.compile(fmt, names)
 
 
+def _get_format_string(signal: Union["Data", "Signal"]) -> str:
+    if signal.conversion.is_float:
+        return f'f{signal.length}'
+    elif signal.is_signed:
+        return f's{signal.length}'
+    else:
+        return f'u{signal.length}'
+
+
 def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], number_of_bytes: int) -> Formats:
     format_length = (8 * number_of_bytes)
-
-    def get_format_string_type(signal: Union["Data", "Signal"]) -> str:
-        if signal.conversion.is_float:
-            return 'f'
-        elif signal.is_signed:
-            return 's'
-        else:
-            return 'u'
 
     def padding_item(length: int) -> tuple[str, str, None]:
         fmt = f'p{length}'
@@ -273,7 +323,7 @@ def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], num
         return fmt, padding_mask, None
 
     def data_item(signal: Union["Data", "Signal"]) -> tuple[str, str, str]:
-        fmt = f'{get_format_string_type(signal)}{signal.length}'
+        fmt = _get_format_string(signal)
         padding_mask = '0' * signal.length
 
         return fmt, padding_mask, signal.name
@@ -344,16 +394,17 @@ def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], num
     be_signals = [signal for signal in signals if signal.byte_order == "big_endian"]
     le_signals = [signal for signal in signals if signal.byte_order != "big_endian"]
 
-    # Always compile at least one (possibly empty) layer per byte
-    # order. Its format then consists of padding only, which keeps
-    # the length check done by bitstruct when unpacking.
+    # Only compile layers that contain signals. decode_data() checks
+    # the data length before unpacking, and every non-empty layer
+    # still covers the full message length so bitstruct keeps its
+    # length check.
     be_layers = [
         compile_be_layer(layer)
-        for layer in _group_non_overlapping_signals(be_signals, start_bit) or [[]]
+        for layer in _group_non_overlapping_signals(be_signals, start_bit)
     ]
     le_layers = [
         compile_le_layer(layer)
-        for layer in _group_non_overlapping_signals(le_signals, lambda signal: signal.start) or [[]]
+        for layer in _group_non_overlapping_signals(le_signals, lambda signal: signal.start)
     ]
 
     # The padding mask marks the bits which are not used by any
@@ -361,7 +412,8 @@ def create_encode_decode_formats(signals: Sequence[Union["Data", "Signal"]], num
     # unused bit pattern. Each layer only knows about its own signals,
     # so a bit is padding only if it is padding in all layers. Using
     # the mask of a single layer would fill bits of signals in other
-    # layers and corrupt their values.
+    # layers and corrupt their values. If there are no layers at all,
+    # the initial all-ones mask is correct.
     padding = (1 << format_length) - 1
     for _, layer_padding_mask in be_layers + le_layers:
         padding &= layer_padding_mask
@@ -392,6 +444,15 @@ def cdd_offset_to_dbc_start_bit(cdd_offset: int, bit_length: int, byte_order: By
         return (8 * (cdd_offset // 8)) + min(7, (cdd_offset % 8) + bit_length - 1)
     else:
         return cdd_offset
+
+
+def _rename_choice(choice: str | NamedSignalValue, name: str) -> str | NamedSignalValue:
+    # Signals can share their choices, so return a new object instead of
+    # renaming the given one.
+    if isinstance(choice, NamedSignalValue):
+        return NamedSignalValue(choice.value, name, choice.comments)
+
+    return name
 
 
 def prune_signal_choices(signal: "Signal") -> None:
@@ -431,11 +492,7 @@ def prune_signal_choices(signal: "Signal") -> None:
         if m:
             val = m.group(1)
 
-        if isinstance(choice, str):
-            signal.choices[key] = val
-        else:
-            # assert isinstance(choice, NamedSignalValue)
-            choice.name = val
+        signal.choices = OrderedDict({key: _rename_choice(choice, val)})
         return
 
     # if there are multiple choices, remove the longest common prefix
@@ -477,12 +534,9 @@ def prune_signal_choices(signal: "Signal") -> None:
             break
 
     # remove the prefix from the choice names
-    for key, choice in signal.choices.items():
-        if isinstance(choice, str):
-            signal.choices[key] = choice[n:]
-        else:
-            # assert isinstance(choice, NamedSignalValue)
-            choice.name = choice.name[n:]
+    signal.choices = OrderedDict(
+        (key, _rename_choice(choice, str(choice)[n:]))
+        for key, choice in signal.choices.items())
 
 
 def prune_database_choices(database: "Database") -> None:

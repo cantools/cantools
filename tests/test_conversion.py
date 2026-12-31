@@ -79,8 +79,35 @@ class TestConversions(unittest.TestCase):
         self.assertEqual(conversion.scaled_to_raw(10), 0)
         self.assertEqual(conversion.scaled_to_raw(12), 1)
         self.assertEqual(conversion.scaled_to_raw(14), 2)
+        self.assertEqual(conversion.scaled_to_raw(13.5), 2)
 
         self.assertEqual(str(conversion), "LinearIntegerConversion(scale=2, offset=10)")
+
+    def test_linear_integer_rounding(self):
+        # Above 2**53, a float cannot distinguish adjacent raw values.
+        even = 2**60 + 2
+        for scale in (4, -4):
+            conversion = LinearIntegerConversion(scale, offset=10)
+            center = conversion.raw_to_scaled(even)
+            for delta, expected in ((-3, -1), (-2, 0), (2, 0), (3, 1)):
+                with self.subTest(scale=scale, delta=delta):
+                    value = center + delta * (1 if scale > 0 else -1)
+                    self.assertEqual(conversion.scaled_to_raw(value), even + expected)
+
+    def test_zero_scale_scaled_to_raw(self):
+        # A zero scale still decodes to the offset, but encoding a scaled
+        # value cannot be inverted. The encode paths turn the
+        # ZeroDivisionError into an EncodeError naming the zero scale.
+        for conversion in (
+            LinearIntegerConversion(scale=0, offset=10),
+            LinearConversion(scale=0.0, offset=10, is_float=False),
+            LinearConversion(scale=0.0, offset=10, is_float=True),
+            BaseConversion.factory(scale=0, offset=10, choices={0: "Off"}),
+        ):
+            with self.subTest(conversion=conversion):
+                self.assertEqual(conversion.raw_to_scaled(5), 10)
+                with self.assertRaises(ZeroDivisionError):
+                    conversion.scaled_to_raw(10)
 
     def test_linear_conversion(self):
         conversion = LinearConversion(scale=1.5, offset=10, is_float=True)
@@ -209,3 +236,15 @@ class TestNamedSignalConversion(unittest.TestCase):
                 with self.subTest(choices=choices, value=value):
                     choice = NamedSignalValue(value, "Reserved")
                     self.assertEqual(conversion.choice_to_number(choice), value)
+
+    def test_named_signal_value_is_hashable(self):
+        # Decoded choice values end up in sets and as dict keys when
+        # counting or grouping decoded frames. Equality with the plain
+        # name string must hold in hashed containers as well.
+        choice = NamedSignalValue(1, "High")
+
+        self.assertEqual(hash(choice), hash("High"))
+        self.assertIn(choice, {"High"})
+        self.assertIn("High", {choice})
+        self.assertEqual({choice: 1}["High"], 1)
+        self.assertEqual(len({choice, NamedSignalValue(1, "High")}), 1)

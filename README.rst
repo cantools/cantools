@@ -179,6 +179,15 @@ The plot subcommand is similar to the decode subcommand but messages are visuali
 
 .. image:: https://github.com/cantools/cantools/raw/master/docs/plot-1.png
 
+``plot`` uses the same log reader as ``decode`` and thus also accepts
+PCAN traces and the single-line or multi-line output of ``cantools
+decode``:
+
+.. code-block:: bash
+
+    $ cantools plot tests/files/dbc/abs.dbc < recording.trc
+    $ cantools decode tests/files/dbc/abs.dbc < recording.trc | cantools plot tests/files/dbc/abs.dbc
+
 If you don't want to show all signals you can select the desired signals with command line arguments.
 A ``*`` can stand for any number of any character, a ``?`` for exactly one arbitrary character.
 Signals separated by a ``-`` are displayed in separate subplots.
@@ -246,6 +255,7 @@ Dump given database in a human readable format:
      Length:     8 bytes
      Cycle time: - ms
      Senders:    PCM1
+     Receivers:  FOO and PCM1
      Layout:
 
                              Bit
@@ -353,6 +363,26 @@ code are single precision (``float``) instead of double precision (``double``).
 
    $ python3 -m cantools generate_c_source --use-float tests/files/dbc/motohawk.dbc
    Successfully generated motohawk.h and motohawk.c.
+
+By default, ``encode``, ``decode`` and ``is_in_phys_range`` use the raw
+integer type for all unscaled integer signals (scale 1 and offset 0),
+even with ``--use-float``. For example, a signed 7-bit signal uses
+``int8_t`` and an unsigned 64-bit counter uses ``uint64_t``, preserving
+the low bits of values such as 9007199254740993. Floating-point signals
+and signals with a scale other than 1 or a nonzero offset keep their
+floating-point conversions.
+
+Check that the input fits the C argument type before calling these
+functions. For signals narrower than that type, ``encode`` clamps the
+value to the signal's bit width.
+
+Use ``--no-exact-integers`` (``exact_integers=False`` in Python) to
+retain the previous floating-point function signatures.
+
+.. code-block:: text
+
+   $ python3 -m cantools generate_c_source --no-exact-integers tests/files/dbc/signed.dbc
+   Successfully generated signed.h and signed.c.
 
 In the next example we use ``--database-name`` to set a custom
 namespace for all generated types, defines and functions. The output

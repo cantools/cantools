@@ -2,6 +2,7 @@ __all__ = ["AutosarBusSpecifics", "AutosarDatabaseSpecifics",
            "AutosarEnd2EndProperties", "AutosarMessageSpecifics",
            "AutosarNodeSpecifics", "AutosarSecOCProperties", "load_string"]
 
+import gc
 import re
 from xml.etree import ElementTree
 
@@ -48,32 +49,44 @@ def load_string(string:str,
 
     """
 
+    gc_was_enabled = gc.isenabled()
+    if gc_was_enabled:
+        gc.disable()
+
+    root: ElementTree.Element | None = None
     try:
-        root = ElementTree.fromstring(string)
-    except ElementTree.ParseError as e:
-        raise ParseError(str(e)) from e
+        try:
+            root = ElementTree.fromstring(string)
+        except ElementTree.ParseError as e:
+            raise ParseError(str(e)) from e
 
-    m = re.match(r'{(.*)}AUTOSAR', root.tag)
-    if not m:
-        raise ParseError(f"No XML namespace specified or illegal root tag name '{root.tag}'")
-    xml_namespace = m.group(1)
+        m = re.match(r'{(.*)}AUTOSAR', root.tag)
+        if not m:
+            raise ParseError(f"No XML namespace specified or illegal root tag name '{root.tag}'")
+        xml_namespace = m.group(1)
 
-    # Should be replaced with a validation using the XSD file.
-    recognized_namespace = False
-    if re.match(r'http://autosar.org/schema/r(4.*)', xml_namespace) \
-       or re.match(r'http://autosar.org/(3.*)', xml_namespace) \
-       or re.match(r'http://autosar.org/(.*)\.DAI\.[0-9]', xml_namespace):
-        recognized_namespace = True
+        # Should be replaced with a validation using the XSD file.
+        recognized_namespace = False
+        if re.match(r'http://autosar.org/schema/r(4.*)', xml_namespace) \
+           or re.match(r'http://autosar.org/(3.*)', xml_namespace) \
+           or re.match(r'http://autosar.org/(.*)\.DAI\.[0-9]', xml_namespace):
+            recognized_namespace = True
 
-    if not recognized_namespace:
-        raise ParseError(f"Unrecognized XML namespace '{xml_namespace}'")
+        if not recognized_namespace:
+            raise ParseError(f"Unrecognized XML namespace '{xml_namespace}'")
 
-    if is_ecu_extract(root):
-        expected_root = f'{{{xml_namespace}}}AUTOSAR'
-        if root.tag != expected_root:
-            raise ParseError(f'Expected root element tag {expected_root}, '
-                             f'but got {root.tag}.')
+        if is_ecu_extract(root):
+            expected_root = f'{{{xml_namespace}}}AUTOSAR'
+            if root.tag != expected_root:
+                raise ParseError(f'Expected root element tag {expected_root}, '
+                                 f'but got {root.tag}.')
 
-        return EcuExtractLoader(root, strict, sort_signals).load()
-    else:
-        return SystemLoader(root, strict, sort_signals).load()
+            return EcuExtractLoader(root, strict, sort_signals).load()
+        else:
+            return SystemLoader(root, strict, sort_signals).load()
+    finally:
+        # Release the acyclic ElementTree before re-enabling GC to avoid
+        # scanning hundreds of thousands of short-lived Element objects.
+        del root
+        if gc_was_enabled:
+            gc.enable()

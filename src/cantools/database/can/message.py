@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import MutableSequence, Sequence
+import math
+from collections.abc import Iterable, MutableSequence, Sequence
 from typing import (
     TYPE_CHECKING,
     cast,
@@ -35,6 +36,8 @@ from ..utils import (
     sort_signals_by_start_bit,
     start_bit,
     type_sort_signals,
+    unencodable_value_error,
+    zero_scale_error,
 )
 
 if TYPE_CHECKING:
@@ -50,12 +53,33 @@ SignalTreeElemType = str | SignalTreeMuxElemType
 SignalTreeType = Sequence[SignalTreeElemType]
 
 
+def _exceeds_tolerance(
+    value: float,
+    bound: float,
+    tolerance: float,
+) -> bool:
+    """Return ``True`` if ``value`` exceeds ``bound`` by more than
+    ``tolerance`` (``>= 0``), without rounding large integer bounds to
+    ``float``.
+    """
+    if isinstance(bound, int):
+        if isinstance(value, int):
+            return value - bound > tolerance
+        if math.isfinite(value) and value.is_integer():
+            return int(value) - bound > tolerance
+    return value > bound + tolerance
+
+
 class Message:
     """A CAN message with frame id, comment, signals and other
     information.
 
     If `strict` is ``True`` an exception is raised if any signals are
     overlapping or if they don't fit in the message.
+
+    ``receivers`` names the nodes receiving the frame directly. C generation
+    and DBC/KCD export use these nodes for signals without explicit receivers.
+    DBC and KCD cannot store frame-only receivers on a signal-less message.
 
     By default signals are sorted by their start bit when their Message object is created.
     If you don't want them to be sorted pass `sort_signals = None`.
@@ -88,6 +112,8 @@ class Message:
                  strict: bool = True,
                  protocol: str | None = None,
                  sort_signals: type_sort_signals = sort_signals_by_start_bit,
+                 *,
+                 receivers: Iterable[str] | None = None,
                  ) -> None:
         frame_id_bit_length = frame_id.bit_length()
 
@@ -132,6 +158,9 @@ class Message:
             self._comments = comment
 
         self._senders = senders or []
+        if isinstance(receivers, str):
+            receivers = (receivers,)
+        self._receivers = set(receivers) if receivers is not None else set()
         self._send_type = send_type
         self._cycle_time = cycle_time
         self._dbc = dbc_specifics
@@ -425,22 +454,26 @@ class Message:
         return self._senders
 
     @property
+    def message_receivers(self) -> set[str]:
+        """Mutable set of receivers assigned directly to this message."""
+        return self._receivers
+
+    @property
     def receivers(self) -> set[str]:
-        """A set of all receiver nodes of this message.
+        """A snapshot of all receiver nodes of this message.
 
-        This is equivalent to the set of nodes which receive at least
-        one of the signals contained in the message.
-
+        Includes direct receivers, signal receivers and receivers of
+        contained messages. Use ``.message_receivers`` for the direct
+        receivers of the message.
         """
-        result: set[str] = set()
+        result = self.message_receivers.copy()
 
         for sig in self.signals:
             result.update(sig.receivers)
 
         if self.is_container:
             for cmsg in self.contained_messages:
-                for sig in cmsg.signals:
-                    result.update(sig.receivers)
+                result.update(cmsg.receivers)
 
         return result
 
@@ -680,7 +713,7 @@ class Message:
                               f'must be a SignalDict')
 
         used_signals = self.gather_signals(input_data, scaling=scaling)
-        if assert_all_known and set(used_signals) != set(input_data):
+        if assert_all_known and used_signals.keys() != input_data.keys():
             raise EncodeError(f'The following signals were specified but are '
                               f'not required to encode the message:'
                               f'{set(input_data) - set(used_signals)}')
@@ -762,10 +795,19 @@ class Message:
         elif not isinstance(mux, (int, float)):
             raise EncodeError(f"Unable to encode signal '{signal_name}' "
                               f"with type '{mux.__class__.__name__}'.")
-        elif scaling:
-            # The multiplexer ids are raw values.
-            signal = self.get_signal_by_name(signal_name)
-            mux = signal.conversion.numeric_scaled_to_raw(mux)
+        else:
+            try:
+                if scaling:
+                    # The multiplexer ids are raw values.
+                    signal = self.get_signal_by_name(signal_name)
+                    mux = signal.conversion.numeric_scaled_to_raw(mux)
+                return int(mux)
+            except ZeroDivisionError:
+                signal = self.get_signal_by_name(signal_name)
+                raise zero_scale_error(signal) from None
+            except (OverflowError, ValueError):
+                signal = self.get_signal_by_name(signal_name)
+                raise unencodable_value_error(signal, mux) from None
         return int(mux)
 
     def _assert_signal_values_valid(self,
@@ -773,12 +815,14 @@ class Message:
                                     scaling: bool) -> None:
 
         for signal_name, signal_value in data.items():
-            signal = self.get_signal_by_name(signal_name)
+            signal = self._signal_dict[signal_name]
+            conversion = signal.conversion
+            choices = conversion.choices
 
             if isinstance(signal_value, (str, NamedSignalValue)):
                 # Check choices
                 try:
-                    signal.conversion.choice_to_number(signal_value)
+                    conversion.choice_to_number(signal_value)
                 except KeyError:
                     raise EncodeError(f'Invalid value specified for signal '
                                       f'"{signal.name}": "{signal_value}"') from None
@@ -788,35 +832,73 @@ class Message:
                 raise EncodeError(f"Unable to encode signal '{signal.name}' "
                                   f"with type '{signal_value.__class__.__name__}'.")
 
-            # retrieve the signal's scaled value to perform range check against minimum and maximum,
-            # retrieve the signal's raw value to check if exists in value table
-            if scaling:
-                scaled_value = signal_value
-                raw_value = signal.conversion.numeric_scaled_to_raw(scaled_value)
-            else:
-                scaled_value = cast(
-                    'int | float',
-                    signal.conversion.raw_to_scaled(raw_value=signal_value, decode_choices=False)
-                )
-                raw_value = signal_value
+            # NaN and infinity do not fit into integer signals, but NaN
+            # bypasses the range checks below because comparisons with it
+            # are always false.
+            if (
+                isinstance(signal_value, float)
+                and not conversion.is_float
+                and not math.isfinite(signal_value)
+            ):
+                raise unencodable_value_error(signal, signal_value)
 
-            if signal.conversion.choices and raw_value in signal.conversion.choices:
-                # skip range check if raw value exists in value table
+            # A zero scale cannot be inverted, with or without bounds
+            # or choices to check.
+            if scaling and conversion.scale == 0:
+                raise zero_scale_error(signal)
+
+            minimum = signal.minimum
+            maximum = signal.maximum
+
+            # Range checks are the only reason to convert values or
+            # inspect the value table. Skip both if there are no bounds.
+            if minimum is None and maximum is None:
                 continue
 
-            if signal.minimum is not None and scaled_value < signal.minimum - abs(signal.conversion.scale)*1e-6:
-                    raise EncodeError(
-                        f'Expected signal "{signal.name}" value greater than '
-                        f'or equal to {signal.minimum} in message "{self.name}", '
-                        f'but got {scaled_value}.')
+            if scaling:
+                scaled_value = signal_value
+                if choices:
+                    try:
+                        raw_value = conversion.numeric_scaled_to_raw(scaled_value)
+                    except (OverflowError, ValueError):
+                        raise unencodable_value_error(signal, signal_value) from None
+                    if raw_value in choices:
+                        # skip range check if raw value exists in value table
+                        continue
+            else:
+                if choices and signal_value in choices:
+                    # skip range check if raw value exists in value table
+                    continue
+                scaled_value = cast(
+                    'int | float',
+                    conversion.raw_to_scaled(raw_value=signal_value, decode_choices=False)
+                )
 
-            if signal.maximum is not None and scaled_value > signal.maximum + abs(signal.conversion.scale)*1e-6:
+            if (
+                minimum is not None
+                and scaled_value < minimum
+                and _exceeds_tolerance(
+                    -scaled_value, -minimum, abs(conversion.scale) * 1e-6
+                )
+            ):
                 raise EncodeError(
-                    f'Expected signal "{signal.name}" value smaller than '
-                    f'or equal to {signal.maximum} in message "{self.name}", '
+                    f'Expected signal "{signal.name}" value greater than '
+                    f'or equal to {minimum} in message "{self.name}", '
                     f'but got {scaled_value}.')
 
-    def _encode(self, node: Codec, data: SignalMappingType, scaling: bool) -> tuple[int, int, list[Signal]]:
+            if (
+                maximum is not None
+                and scaled_value > maximum
+                and _exceeds_tolerance(
+                    scaled_value, maximum, abs(conversion.scale) * 1e-6
+                )
+            ):
+                raise EncodeError(
+                    f'Expected signal "{signal.name}" value smaller than '
+                    f'or equal to {maximum} in message "{self.name}", '
+                    f'but got {scaled_value}.')
+
+    def _encode(self, node: Codec, data: SignalMappingType, scaling: bool) -> tuple[int, int]:
         encoded = encode_data(data,
                               node['signals'],
                               node['formats'],
@@ -824,7 +906,6 @@ class Message:
         padding_mask = node['formats'].padding_mask
         multiplexers = node['multiplexers']
 
-        all_signals = list(node['signals'])
         for signal in multiplexers:
             mux = self._get_mux_number(data, signal, scaling)
 
@@ -836,14 +917,13 @@ class Message:
                                   f'for multiplexer "{signal}" '
                                   f'but got {mux}') from None
 
-            mux_encoded, mux_padding_mask, mux_signals = \
+            mux_encoded, mux_padding_mask = \
                 self._encode(node, data, scaling)
-            all_signals.extend(mux_signals)
 
             encoded |= mux_encoded
             padding_mask &= mux_padding_mask
 
-        return encoded, padding_mask, all_signals
+        return encoded, padding_mask
 
     def _encode_container(self,
                           data: ContainerEncodeInputType,
@@ -981,9 +1061,9 @@ class Message:
         if self._codecs is None:
             raise ValueError('Codec is not initialized.')
 
-        encoded, padding_mask, _ = self._encode(self._codecs,
-                                                cast('SignalMappingType', data),
-                                                scaling)
+        encoded, padding_mask = self._encode(self._codecs,
+                                             cast('SignalMappingType', data),
+                                             scaling)
 
         if padding:
             padding_pattern = int.from_bytes([self._unused_bit_pattern] * self._length, "big")
@@ -1192,26 +1272,14 @@ class Message:
                             allow_excess,
                             allow_unknown_mux)
 
-    def decode_container(self,
-                         data: bytes,
-                         decode_choices: bool = True,
-                         scaling: bool = True,
-                         allow_truncated: bool = False,
-                         allow_excess: bool = True,
-                         allow_unknown_mux: bool = False) \
-                         -> ContainerDecodeResultType:
-        """Decode given data as a container message.
-
-        This method is identical to ``decode()`` except that the
-        message **must** be a container. If the message is not a
-        container, an exception is raised.
-        """
-
-        if not self.is_container:
-            raise DecodeError(f'Message "{self.name}" is not a container')
-
-        unpacked = self.unpack_container(data, allow_truncated)
-
+    @staticmethod
+    def _decode_unpacked_container(unpacked: ContainerUnpackResultType,
+                                   decode_choices: bool,
+                                   scaling: bool,
+                                   allow_truncated: bool,
+                                   allow_excess: bool,
+                                   allow_unknown_mux: bool) \
+                                   -> ContainerDecodeResultType:
         result: ContainerDecodeResultListType = []
 
         for contained_message, contained_data in unpacked:
@@ -1234,6 +1302,33 @@ class Message:
             result.append((contained_message, decoded)) # type: ignore
 
         return result
+
+    def decode_container(self,
+                         data: bytes,
+                         decode_choices: bool = True,
+                         scaling: bool = True,
+                         allow_truncated: bool = False,
+                         allow_excess: bool = True,
+                         allow_unknown_mux: bool = False) \
+                         -> ContainerDecodeResultType:
+        """Decode given data as a container message.
+
+        This method is identical to ``decode()`` except that the
+        message **must** be a container. If the message is not a
+        container, an exception is raised.
+        """
+
+        if not self.is_container:
+            raise DecodeError(f'Message "{self.name}" is not a container')
+
+        unpacked = self.unpack_container(data, allow_truncated)
+
+        return self._decode_unpacked_container(unpacked,
+                                               decode_choices,
+                                               scaling,
+                                               allow_truncated,
+                                               allow_excess,
+                                               allow_unknown_mux)
 
     def get_contained_message_by_header_id(self, header_id: int) \
         -> Message | None:
@@ -1282,38 +1377,28 @@ class Message:
         return bool(self._codecs['multiplexers'])
 
     def _check_signal(self, message_bits: MutableSequence[str | None], signal: Signal) -> None:
-        signal_bits: list[str | None] = cast('list[str | None]', signal.length * [signal.name])
+        """Verify that ``signal`` fits in the message and does not overlap
+        previously checked signals, marking its occupied bits in ``message_bits``.
 
-        if signal.byte_order == 'big_endian':
-            padding = cast('list[str | None]', start_bit(signal) * [None])
-            signal_bits = padding + signal_bits
-        else:
-            signal_bits = signal_bits + cast('list[str | None]', signal.start * [None])
+        ``message_bits`` is indexed MSB-first within each byte (byte 0 bit 7 at
+        index 0, byte 0 bit 0 at index 7, etc.).
+        """
+        signal_name = signal.name
+        start = start_bit(signal)
+        end = start + signal.length
+        if start < 0 or end > len(message_bits):
+            raise Error(f'The signal {signal_name} does not fit in message {self.name}.')
 
-            if len(signal_bits) < len(message_bits):
-                padding = cast('list[str | None]', (len(message_bits) - len(signal_bits)) * [None])
-                reversed_signal_bits = padding + signal_bits
-            else:
-                reversed_signal_bits = signal_bits
+        # Flip only the bit position within each byte for LSB-first signals.
+        mask = 0 if signal.byte_order == 'big_endian' else 7
+        for bit in range(start, end):
+            offset = bit ^ mask
+            existing = message_bits[offset]
+            if existing is not None:
+                raise Error(
+                    f'The signals {signal_name} and {existing} are overlapping in message {self.name}.')
 
-            signal_bits = []
-
-            for i in range(0, len(reversed_signal_bits), 8):
-                signal_bits = reversed_signal_bits[i:i + 8] + signal_bits
-
-        # Check that the signal fits in the message.
-        if len(signal_bits) > len(message_bits):
-            raise Error(f'The signal {signal.name} does not fit in message {self.name}.')
-
-        # Check that the signal does not overlap with other
-        # signals.
-        for offset, signal_bit in enumerate(signal_bits):
-            if signal_bit is not None:
-                if message_bits[offset] is not None:
-                    raise Error(
-                        f'The signals {signal.name} and {message_bits[offset]} are overlapping in message {self.name}.')
-
-                message_bits[offset] = signal.name
+            message_bits[offset] = signal_name
 
     def _check_mux(self, message_bits: MutableSequence[str | None], mux: dict[str, dict[int, Sequence[str]]]) -> None:
         signal_name, children = next(iter(mux.items()))

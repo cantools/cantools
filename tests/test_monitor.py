@@ -680,6 +680,33 @@ class CanToolsMonitorTest(unittest.TestCase):
     @patch('curses.init_pair')
     @patch('curses.curs_set')
     @patch('curses.use_default_colors')
+    def test_filter_backspace(self,
+                              _use_default_colors,
+                              _curs_set,
+                              _init_pair,
+                              is_term_resized,
+                              color_pair,
+                              _create_bus,
+                              _notifier):
+        color_pair.side_effect = lambda i: self.color_pair_side_effect[i]
+        is_term_resized.return_value = False
+
+        for backspace in ['KEY_BACKSPACE', '\b', '\x7f']:
+            with self.subTest(backspace=backspace):
+                stdscr = StdScr(user_input=['f', 'E', 'X', backspace, '\n', 'q'])
+                monitor = Monitor(stdscr, Args('tests/files/dbc/motohawk.dbc'))
+                monitor.run(1)
+
+                self.assertEqual(stdscr.addstr.call_args_list[-3],
+                                 call(0, 0, 'Received: 0, Discarded: 0, Errors: 0, Filter: E'))
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized')
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
     def test_filter_signal(self,
                     _use_default_colors,
                     _curs_set,
@@ -1258,6 +1285,48 @@ class CanToolsMonitorTest(unittest.TestCase):
     @patch('curses.init_pair')
     @patch('curses.curs_set')
     @patch('curses.use_default_colors')
+    def test_container_undecodable_contained_message(self,
+                                                     _use_default_colors,
+                                                     _curs_set,
+                                                     _init_pair,
+                                                     is_term_resized,
+                                                     color_pair,
+                                                     _create_bus,
+                                                     _notifier):
+        # Prepare mocks.
+        stdscr = StdScr()
+        args = Args('tests/files/arxml/system-4.2.arxml', single_line=True)
+        args.no_strict = True
+        color_pair.side_effect = lambda i: self.color_pair_side_effect[i]
+        is_term_resized.return_value = False
+
+        # Run monitor.
+        monitor = Monitor(stdscr, args)
+        # OneToContainThemAll with 2 of the 9 bytes of message1
+        monitor.on_message_received(can.Message(
+            arbitration_id=102,
+            is_extended_id=False,
+            data=b'\n\x0b\x0c\x02\x01\x02'))
+        monitor.run(1)
+
+        # Check mocks.
+        self.assert_called(
+            stdscr.addstr,
+            [
+                call(0, 0, 'Received: 1, Discarded: 0, Errors: 0'),
+                call(1, 0, '   TIMESTAMP  MESSAGE                                           ', 'green'),
+                call(2, 0, '       0.000  OneToContainThemAll(message1)'),
+                call(3, 0, '       0.000  OneToContainThemAll :: message1(undecoded: 0x0102)'),
+                call(29, 0, 'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ', 'cyan')
+            ])
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized')
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
     def test_container_multiplex_singleline(self,
                                 _use_default_colors,
                                 _curs_set,
@@ -1451,6 +1520,65 @@ class CanToolsMonitorTest(unittest.TestCase):
                 call(29, 0, 'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ', 'cyan')
 
                 # 'q' pressed, no redraw.
+            ])
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized')
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_reset_forgets_old_messages(self,
+                                        _use_default_colors,
+                                        _curs_set,
+                                        _init_pair,
+                                        is_term_resized,
+                                        color_pair,
+                                        _create_bus,
+                                        _notifier):
+        # Prepare mocks.
+        stdscr = StdScr(user_input=['r', 'f', 'E', '\n'])
+        args = Args('tests/files/dbc/motohawk.dbc')
+        args.filter_regex = 'Temperature'
+        color_pair.side_effect = lambda i: self.color_pair_side_effect[i]
+        is_term_resized.return_value = False
+
+        good = can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            data=b'\xc0\x06\xe0\x00\x00\x00\x00\x00')
+        too_short = can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            data=b'\xc0')
+
+        monitor = Monitor(stdscr, args)
+        monitor.on_message_received(good)
+        monitor.on_message_received(too_short)
+        monitor.tick(1)
+
+        # 'r' was pressed.
+        stdscr.addstr.reset_mock()
+        monitor.tick(1)
+        self.assert_called(
+            stdscr.addstr,
+            [
+                call(0, 0, 'Received: 0, Discarded: 0, Errors: 0'),
+                call(1, 0, '   TIMESTAMP  MESSAGE                                           ', 'green'),
+                call(29, 0, 'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ', 'cyan')
+            ])
+
+        # A new filter does not bring back messages from before the reset.
+        monitor.tick(2)
+        stdscr.addstr.reset_mock()
+        monitor.redraw()
+        self.assert_called(
+            stdscr.addstr,
+            [
+                call(0, 0, 'Received: 0, Discarded: 0, Errors: 0, Filter: E'),
+                call(1, 0, '   TIMESTAMP  MESSAGE                                           ', 'green'),
+                call(29, 0, 'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ', 'cyan')
             ])
 
     @patch('can.Notifier')
@@ -2060,6 +2188,198 @@ class CanToolsMonitorTest(unittest.TestCase):
             ])
 
     @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_undecodable_message_is_kept_when_filtering(self, *_mocks):
+        # The motohawk message is 8 bytes long.
+        for text in ['', 'Average', 'Enable']:
+            with self.subTest(text):
+                stdscr = StdScr(user_input=['f', *text, '\n', 'q'])
+                monitor = Monitor(stdscr, Args('tests/files/dbc/motohawk.dbc'))
+                monitor.on_message_received(can.Message(
+                    arbitration_id=496,
+                    is_extended_id=False,
+                    data=b'\xc0\x06',
+                    timestamp=1.0))
+                monitor.run()
+
+                stdscr.addstr.reset_mock()
+                monitor.redraw()
+                self.assertIn(
+                    call(2, 0, '       0.000  ExampleMessage(undecoded, 6 bytes too short: 0xc006)'),
+                    stdscr.addstr.call_args_list)
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_filter_is_applied_after_undecodable_message(self, *_mocks):
+        datas = [
+            ('NoMatch', []),
+            ('Average', [
+                call(2, 0, '       1.000  ExampleMessage('),
+                call(3, 0, '                  AverageRadius: 3.2 m'),
+                call(4, 0, '              )')
+            ])
+        ]
+
+        for filter_regex, expected in datas:
+            with self.subTest(filter_regex):
+                stdscr = StdScr()
+                args = Args('tests/files/dbc/motohawk.dbc')
+                args.filter_regex = filter_regex
+                monitor = Monitor(stdscr, args)
+
+                for timestamp, data in [(1.0, b'\xc0\x06'),
+                                        (2.0, b'\xc0\x06\xe0\x00\x00\x00\x00\x00')]:
+                    monitor.on_message_received(can.Message(
+                        arbitration_id=496,
+                        is_extended_id=False,
+                        data=data,
+                        timestamp=timestamp))
+
+                monitor.run(1)
+
+                # Skip the stats, the title and the menu.
+                self.assertEqual(stdscr.addstr.call_args_list[2:-1], expected)
+
+    def check_messages(self, args, frame_id, steps):
+        """Receive one frame per step and check the messages on screen, also
+        after they have been formatted again because the filter was edited.
+
+        """
+
+        stdscr = StdScr()
+        monitor = Monitor(stdscr, args)
+
+        for timestamp, (data, expected) in enumerate(steps):
+            monitor.on_message_received(can.Message(
+                arbitration_id=frame_id,
+                is_extended_id=False,
+                data=data,
+                timestamp=float(timestamp)))
+            monitor.update()
+
+            for edited in [False, True]:
+                with self.subTest(data=data, edited=edited):
+                    if edited:
+                        monitor.process_user_input_filter('KEY_LEFT')
+
+                    stdscr.addstr.reset_mock()
+                    monitor.redraw()
+                    # Skip the stats, the title and the menu.
+                    self.assertEqual(
+                        [c.args[2] for c in stdscr.addstr.call_args_list[2:-1]],
+                        expected)
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_undecodable_multiplexed_message(self, *_mocks):
+        invalid = (
+            b'\x24\x00\x98\x98\x0b\x00',
+            'BATTERY_VT(undecoded, expected multiplexer id '
+            + ', '.join(str(i) for i in range(35))
+            + ' or 35, but got 36: 0x240098980b00)')
+        short = (b'\x01', 'BATTERY_VT(undecoded, 5 bytes too short: 0x01)')
+        index_0 = 'BATTERY_VT :: BATTERY_VT_INDEX=0('
+        index_1 = 'BATTERY_VT :: BATTERY_VT_INDEX=1('
+
+        for data, error in [invalid, short]:
+            for filter_regex, signals_0, signals_1 in [
+                    ('NoMatch', None, None),
+                    ('VOLTAGE', 'MODULE_VOLTAGE_00: 39064', 'MODULE_VOLTAGE_01: 39064')]:
+                def shown(timestamp, name, signals):
+                    if signals is None:
+                        return []
+                    return [f'       {timestamp}.000  {name}{signals})']
+
+                args = Args('tests/files/dbc/msxii_system_can.dbc', single_line=True)
+                args.filter_regex = filter_regex
+                self.check_messages(args, 1025, [
+                    (data, [f'       0.000  {error}']),
+                    (b'\x00\x00\x98\x98\x0b\x00', shown(1, index_0, signals_0)),
+                    # An error is shown next to the last valid messages.
+                    (data, [f'       2.000  {error}', *shown(1, index_0, signals_0)]),
+                    (b'\x01\x00\x98\x98\x0b\x00',
+                     [*shown(1, index_0, signals_0), *shown(3, index_1, signals_1)])
+                ])
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_undecodable_container_message(self, *_mocks):
+        # The container ends before the data of the first contained message.
+        error = ('undecoded, Malformed container message "OneToContainThemAll": '
+                 'Contained message 1 would exceed total message size.')
+        args = Args('tests/files/arxml/system-4.2.arxml', single_line=True)
+        args.no_strict = True
+        args.filter_regex = 'NoMatch'
+        self.check_messages(args, 102, [
+            (b'\n\x0b\x0c\t{',
+             [f'       0.000  OneToContainThemAll({error}: 0x0a0b0c097b)']),
+            (b'\n\x0b\x0c\t{\x00\xc8\x01\x04V\x0eI@', [])
+        ])
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_undecodable_contained_message(self, *_mocks):
+        # 2 of the 9 bytes of message1.
+        short = b'\n\x0b\x0c\x02\x01\x02'
+        valid = b'\n\x0b\x0c\t{\x00\xc8\x01\x04V\x0eI@'
+        name = 'OneToContainThemAll :: message1'
+
+        for filter_regex, expected in [
+                ('NoMatch', []),
+                ('signal1', [f'       1.000  {name}(signal1: 5 m)'])]:
+            args = Args('tests/files/arxml/system-4.2.arxml', single_line=True)
+            args.no_strict = True
+            args.filter_regex = filter_regex
+            self.check_messages(args, 102, [
+                (short, [f'       0.000  {name}(undecoded: 0x0102)']),
+                (valid, expected),
+                (short, [f'       2.000  {name}(undecoded: 0x0102)'])
+            ])
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized', return_value=False)
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_undecodable_contained_multiplexed_message(self, *_mocks):
+        name = 'OneToContainThemAll :: multiplexed_message'
+        args = Args('tests/files/arxml/system-4.2.arxml', single_line=True)
+        args.no_strict = True
+        args.filter_regex = '^Hello'
+        self.check_messages(args, 102, [
+            (b'\x07\x08\t\x01\x11', [f'       0.000  {name}(undecoded: 0x11)']),
+            (b'\x07\x08\t\n\x11\x02\x00\x00\x00\x00\x00\x00\x00\x00',
+             [f'       1.000  {name} :: OneToContainThemAll_selector1=SELECT_HELLO(Hello: 2)'])
+        ])
+
+    @patch('can.Notifier')
     @patch('can.Bus')
     @patch('curses.color_pair')
     @patch('curses.is_term_resized')
@@ -2090,6 +2410,65 @@ class CanToolsMonitorTest(unittest.TestCase):
         # Check mocks.
         self.assert_called(bus, [call(single_handle=True, interface='socketcand', channel='can0',
                                       host='192.168.0.10', port=29536, bitrate=None, fd=False)])
+
+    @patch('can.Notifier')
+    @patch('can.cli.create_bus_from_namespace')
+    @patch('curses.color_pair')
+    @patch('curses.is_term_resized')
+    @patch('curses.init_pair')
+    @patch('curses.curs_set')
+    @patch('curses.use_default_colors')
+    def test_error_and_remote_frames_are_discarded(self,
+                                                   _use_default_colors,
+                                                   _curs_set,
+                                                   _init_pair,
+                                                   is_term_resized,
+                                                   color_pair,
+                                                   _create_bus,
+                                                   _notifier):
+        # Prepare mocks.
+        stdscr = StdScr()
+        args = Args('tests/files/dbc/motohawk.dbc')
+        color_pair.side_effect = lambda i: self.color_pair_side_effect[i]
+        is_term_resized.return_value = False
+
+        # Run monitor.
+        monitor = Monitor(stdscr, args)
+        monitor.on_message_received(can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            data=b'\xc0\x06\xe0\x00\x00\x00\x00\x00'))
+        monitor.on_message_received(can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            is_error_frame=True,
+            data=bytes(8)))
+        monitor.on_message_received(can.Message(
+            arbitration_id=496,
+            is_extended_id=False,
+            is_remote_frame=True,
+            dlc=8))
+        monitor.run(1)
+
+        # Check mocks.
+        self.assert_called(
+            stdscr.addstr,
+            [
+                call(0, 0, 'Received: 3, Discarded: 2, Errors: 0'),
+                call(1,
+                     0,
+                     '   TIMESTAMP  MESSAGE                                           ',
+                     'green'),
+                call(2, 0, '       0.000  ExampleMessage('),
+                call(3, 0, "                  Enable: Enabled,"),
+                call(4, 0, '                  AverageRadius: 3.2 m,'),
+                call(5, 0, '                  Temperature: 250.55 degK'),
+                call(6, 0, '              )'),
+                call(29,
+                     0,
+                     'q: Quit, f: Filter, p: Play/Pause, r: Reset                     ',
+                     'cyan')
+            ])
 
 
 if __name__ == '__main__':

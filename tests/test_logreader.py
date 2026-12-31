@@ -12,8 +12,141 @@ def utc_plus(offset: int) -> datetime.timezone:
     return datetime.timezone(datetime.timedelta(hours=offset))
 
 
+def test_non_data_records_do_not_select_format() -> None:
+    parser = cantools.logreader.Parser()
+    for line in [';$FILEVERSION=1.0', '2) 1842 0008 4 ERROR 00 19 08 08',
+                 '3) 1843 FFFFFFFF 4 00 00 00 04 -- -- -- -- BUSLIGHT',
+                 '5) 1346.834 1 Warng FFFFFFFF - 4 00 00 00 04 BUSLIGHT',
+                 '(000.000000) can0 20000080#0000000000000000']:
+        assert isinstance(parser.parse_line(line), cantools.logreader.IgnoredRecord)
+        assert parser.parse(line) is None
+    assert parser.parse('can0 123 [1] AB') is not None
+
+
+def test_lowercase_hex() -> None:
+    # Hex digits are case-insensitive; the compact candump layout already
+    # accepted lowercase payload bytes, but ids and the other layouts did not.
+    rows = [
+        'can0 14c [2] 82 9a',
+        '(1700000000.000000) can0 14c#829a',
+        ' 1) 1841 00a1 2 00 0f',
+    ]
+    for row in rows:
+        frame = cantools.logreader.Parser(tz=datetime.UTC).parse(row)
+        assert frame is not None, row
+        assert frame.data in (b'\x82\x9a', b'\x00\x0f')
+
+
+def test_pcan_comments_cannot_select_candump() -> None:
+    parser = cantools.logreader.Parser()
+    for line in [';$FILEVERSION=2.1', '  ; 123 [1] AB', '1 1000.000 DT 1 0343 Rx - 1 01',
+                 '; 123 [1] AB', '2 2000.000 DT 1 0343 Rx - 1 02']:
+        result = parser.parse_line(line)
+        if line.lstrip().startswith(';'):
+            assert isinstance(result, cantools.logreader.IgnoredRecord)
+        else:
+            assert isinstance(result, cantools.logreader.DataFrame)
+            assert result.channel == 'pcan1'
+
+
+def test_candump_layout_lock() -> None:
+    rows = [
+        '(1700000000.000000) can0 343 [1] 01',
+        '(2023-11-14 22:13:21.000000) can0 343 [1] 02',
+        'can0 343 [1] 03',
+        '(1700000003.000000) can0 343#04',
+        '(1700000004.000000) can0 343 [1] 05',
+    ]
+    stream = io.StringIO('\n'.join(rows))
+    frames = list(cantools.logreader.Parser(stream, tz=datetime.UTC))
+    assert [frame.data for frame in frames] == [b'\x01', b'\x05']
+    assert [frame.timestamp for frame in frames] == [
+        datetime.datetime.fromtimestamp(seconds, datetime.UTC) for seconds in (1700000000, 1700000004)]
+
+
+@pytest.mark.parametrize('timestamp', ['0000000001.25', '691200.25', '700000000.25'])
+def test_candump_numeric_time_matches_across_layouts(timestamp: str) -> None:
+    long = cantools.logreader.Parser(tz=datetime.UTC).parse(f'({timestamp}) can0 123 [1] 01')
+    compact = cantools.logreader.Parser(tz=datetime.UTC).parse(f'({timestamp}) can0 123#02')
+    assert long is not None and compact is not None
+    assert long.timestamp == compact.timestamp
+    assert long.timestamp_format == compact.timestamp_format
+
+
+def test_candump_colors_preserve_raw_input() -> None:
+    rows = [
+        ' (001.000000) \x1b[31mcan0\x1b[0m 123 [1] 01',
+        ' (002.000000) \x1b[1;32mcan1 123 [1] 02\x1b[0m',
+        ' \x1b[33m(003.000000) can2 123 [1] 03\x1b[0m',
+    ]
+    parser = cantools.logreader.Parser(io.StringIO('\n'.join(rows)))
+    pattern = parser.detect_pattern(rows[-1])
+    assert pattern is not None and pattern.match(rows[-1]) is not None
+    parsed = list(parser.iterlines())
+    assert [raw for raw, _ in parsed] == rows
+    assert [(f.channel, f.data) for _, f in parsed] == [
+        ('can0', b'\x01'), ('can1', b'\x02'), ('can2', b'\x03')]
+
+
+def test_pcan_status_records() -> None:
+    parser = cantools.logreader.Parser()
+    assert parser.parse('1 1059.900 DT 1 0300 Rx - 1 00') is not None
+    for line in ['6 1334.222 ER 1 - Rx - 5 04 00 02 00 00',
+                 '7 1334.224 EV 1 User-defined event for bus 1',
+                 '9 1334.231 ST 1 - Rx - 4 00 00 00 08',
+                 '11 1334.643 EC 1 - Rx - 2 02 02']:
+        assert isinstance(parser.parse_line(line), cantools.logreader.IgnoredRecord)
+    assert parser.parse_line('12 1335.156 DT 1 0300 Rx - 2 00') is None
+    assert parser.parse_line('2) 1842 0008 4 ERROR 00 19 08 08') is None
+    assert parser.parse_line('5) 1346.834 1 Warng FFFFFFFF - 4 00 00 00 04 BUSLIGHT') is None
+
+
+@pytest.mark.parametrize('prefix', ['', '(001.000000) ', '(2025-01-01 12:30:00) '])
+def test_candump_suffixes(prefix: str) -> None:
+    parser = cantools.logreader.Parser()
+    row = f'{prefix}vcan0 123 [2] AA BB'
+    for suffix in [' garbage', ' C', " 'unclosed", " '..' extra"]:
+        assert parser.parse_line(row + suffix) is None
+    for suffix in ['', " '..'", " '..' :: decoded", ' :: decoded']:
+        frame = parser.parse(row + suffix)
+        assert frame is not None and frame.data == b'\xaa\xbb'
+    assert isinstance(parser.parse_line(row + ' ERRORFRAME'), cantools.logreader.IgnoredRecord)
+
+
+@pytest.mark.parametrize('row', [
+    '1) {time} 0343 1 AA',
+    '1 {time}.000 DT 1 0343 Rx - 1 AA',
+])
+def test_pcan_timestamp_overflow(row: str) -> None:
+    invalid = row.format(time='9' * 24)
+    valid = row.format(time='1000')
+    parser = cantools.logreader.Parser()
+    for bad in (invalid, row.format(time='9' * 500)):
+        assert parser.parse_line(bad) is None
+        assert parser.pattern is None
+    frames = list(cantools.logreader.Parser(io.StringIO(f'{invalid}\n{valid}\n{invalid}\n{valid}')))
+    assert [frame.timestamp for frame in frames] == [datetime.timedelta(seconds=1)] * 2
+
+
 @freeze_time(tz_offset=0)
 class TestLogreaderFormats(unittest.TestCase):
+    def test_invalid_candump_timestamps(self):
+        for invalid, valid in [
+            ('(2025-02-29 12:00:00.000000) can0 123 [1] AA',
+             '(2024-02-29 12:00:00.000000) can0 123 [1] AA'),
+            ('(1.2.3) can0 123#AA', '(001.200000) can0 123#AA'),
+            ('(999999999999999999999.0) can0 123#AA', '(001.200000) can0 123#AA'),
+        ]:
+            with self.subTest(invalid=invalid):
+                text = f'{invalid}\n{valid}\n{invalid}\n{valid}'
+                rows = list(cantools.logreader.Parser(io.StringIO(text)).iterlines(keep_unknowns=True))
+                self.assertEqual(len(rows), 4)
+                self.assertEqual(rows[0], (invalid, None))
+                self.assertEqual(rows[2], (invalid, None))
+                self.assertEqual(rows[1][1].data, b'\xaa')
+                self.assertEqual(rows[3][1].data, b'\xaa')
+                self.assertEqual(len(list(cantools.logreader.Parser(io.StringIO(text)))), 2)
+
     def test_empty_line(self):
         parser = cantools.logreader.Parser()
         outp = parser.parse("")
@@ -218,6 +351,30 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(outp.timestamp.microseconds, 52211)
         self.assertEqual(outp.timestamp_format, cantools.logreader.TimestampFormat.RELATIVE)
 
+    def test_candump_extra_message_info(self):
+        # candump -x prints the direction, BRS and ESI before the frame id
+        for timestamp, timestamp_format in [
+            ('', cantools.logreader.TimestampFormat.MISSING),
+            ('(000.000000)  ', cantools.logreader.TimestampFormat.RELATIVE),
+            ('(1613656104.501098)  ', cantools.logreader.TimestampFormat.ABSOLUTE),
+            ('(2020-12-19 12:04:45.485261)  ', cantools.logreader.TimestampFormat.ABSOLUTE),
+        ]:
+            for info in ['RX - -', 'TX - -', 'RX B -', 'TX - E', 'RX B E']:
+                with self.subTest(timestamp=timestamp, info=info):
+                    outp = cantools.logreader.Parser().parse(f' {timestamp}vcan0  {info}  1F0   [2]  1B C1')
+                    self.assertEqual(outp.channel, 'vcan0')
+                    self.assertEqual(outp.frame_id, 0x1F0)
+                    self.assertFalse(outp.is_extended_frame)
+                    self.assertEqual(outp.data, b'\x1B\xC1')
+                    self.assertEqual(outp.timestamp_format, timestamp_format)
+
+        parser = cantools.logreader.Parser()
+        outp = parser.parse(" vcan0  RX - -  0000ABCD   [4]  remote request")
+        self.assertEqual(outp.frame_id, 0xABCD)
+        self.assertTrue(outp.is_extended_frame)
+        self.assertTrue(outp.is_remote_frame)
+        self.assertIsNone(parser.parse(" vcan0  RX - -  20000004   [8]  00 00 00 00 00 00 00 00   ERRORFRAME"))
+
     def test_candump_log(self):
         parser = cantools.logreader.Parser()
 
@@ -399,6 +556,43 @@ class TestLogreaderFormats(unittest.TestCase):
         ]:
             self.assertIsNone(parser.parse(line), line)
 
+    def test_candump_raw_dlc_brace_format(self):
+        # candump -8 prints the raw DLC in braces instead of the payload
+        # length in brackets, in the plain, timestamped and absolute-time
+        # layouts. {0} to {8} is the byte count; {9} to {F} is a Classical
+        # CAN frame that still carries eight data bytes.
+        for prefix in ['', '(000.000000)  ',
+                       '(2020-12-19 12:04:45.485261)  ']:
+            parser = cantools.logreader.Parser()
+            outp = parser.parse(
+                f'{prefix}vcan0  321   {{B}}  11 22 33 44 55 66 77 88')
+            self.assertEqual(outp.frame_id, 0x321)
+            self.assertEqual(outp.data, bytes.fromhex('1122334455667788'))
+            self.assertEqual(outp.is_remote_frame, False)
+
+            outp = parser.parse(f'{prefix}vcan0  321   {{3}}  11 22 33')
+            self.assertEqual(outp.data, bytes.fromhex('112233'))
+
+            outp = parser.parse(f'{prefix}vcan0  321   {{0}}')
+            self.assertEqual(outp.data, b'')
+
+            outp = parser.parse(f'{prefix}vcan0  321   {{F}}  remote request')
+            self.assertEqual(outp.data, b'')
+            self.assertEqual(outp.is_remote_frame, True)
+
+            # The -x extra message info combines with the brace form.
+            outp = parser.parse(
+                f'{prefix}vcan0  RX - -  321   {{B}}  11 22 33 44 55 66 77 88')
+            self.assertEqual(outp.data, bytes.fromhex('1122334455667788'))
+
+            # A payload that does not match the raw DLC is skipped, like a
+            # bracketed length mismatch.
+            for line in [f'{prefix}vcan0  321   {{B}}  11 22',
+                         f'{prefix}vcan0  321   {{3}}  11 22 33 44',
+                         f'{prefix}vcan0  321   {{9}}  11 22 33 44 55 66 77']:
+                self.assertIsNone(
+                    cantools.logreader.Parser().parse(line), line)
+
     def test_candump_compact_log_zero_based_timestamp(self):
         parser = cantools.logreader.Parser(tz=datetime.UTC)
         first = parser.parse('(000.000000) vcan0 123#01')
@@ -414,6 +608,17 @@ class TestLogreaderFormats(unittest.TestCase):
         self.assertEqual(frame.timestamp_format, cantools.logreader.TimestampFormat.ABSOLUTE)
         self.assertEqual(frame.timestamp, datetime.datetime(1970, 1, 1, 0, 0, 1,
                                                             tzinfo=datetime.UTC))
+
+    def test_candump_timestamped_padded_epoch(self):
+        parser = cantools.logreader.Parser(tz=datetime.UTC)
+        frame = parser.parse('(0000000001.125000)  vcan0  123   [1]  01')
+        self.assertEqual(frame.timestamp_format, cantools.logreader.TimestampFormat.ABSOLUTE)
+        self.assertEqual(frame.timestamp, datetime.datetime(1970, 1, 1, 0, 0, 1, 125000,
+                                                            tzinfo=datetime.UTC))
+
+        relative = parser.parse('(001.125000)  vcan0  123   [1]  01')
+        self.assertEqual(relative.timestamp_format, cantools.logreader.TimestampFormat.RELATIVE)
+        self.assertEqual(relative.timestamp, datetime.timedelta(seconds=1.125))
 
     def test_candump_log_absolute_timestamp_with_nanoseconds(self):
         parser = cantools.logreader.Parser()

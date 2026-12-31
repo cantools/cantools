@@ -165,14 +165,14 @@ int motohawk_bit_fields_example_message_init(struct motohawk_bit_fields_example_
     return 0;
 }
 
-uint8_t motohawk_bit_fields_example_message_enable_encode(double value)
+uint8_t motohawk_bit_fields_example_message_enable_encode(uint8_t value)
 {
-    return (uint8_t)(cantools_unsigned_from_double(value, 1ull));
+    return (uint8_t)((value > 1u) ? 1u : value);
 }
 
-double motohawk_bit_fields_example_message_enable_decode(uint8_t value)
+uint8_t motohawk_bit_fields_example_message_enable_decode(uint8_t value)
 {
-    return ((double)value);
+    return (value);
 }
 
 bool motohawk_bit_fields_example_message_enable_is_in_range(uint8_t value)
@@ -180,11 +180,9 @@ bool motohawk_bit_fields_example_message_enable_is_in_range(uint8_t value)
     return (value <= 1u);
 }
 
-bool motohawk_bit_fields_example_message_enable_is_in_phys_range(double value)
+bool motohawk_bit_fields_example_message_enable_is_in_phys_range(uint8_t value)
 {
-    (void)value;
-
-    return (true);
+    return (value <= 1u);
 }
 
 uint8_t motohawk_bit_fields_example_message_average_radius_encode(double value)

@@ -939,7 +939,9 @@ def _load_signals(tokens: list[MatchObject],
             if len(mux_field) == 2:
                 mux_marker = mux_field[1]
                 if not mux_marker.endswith('M'):
-                    assert mux_marker.startswith('m'), ParseError("multiplexed signals must specify a m<ID> as their multiplexer marker")
+                    if not mux_marker.startswith('m'):
+                        raise ParseError('multiplexed signals must specify a '
+                                         'm<ID> as their multiplexer marker')
                     ids.append(int(mux_field[1][1:]))
         else:
             multiplexer_signal_name = multiplexer_of_signal.get(signal_name)

@@ -2735,6 +2735,15 @@ BO_ 100 Msg: 2 Node
 
         self.assertEqual(str(cm.exception), 'Only SYM version 6.0 is supported.')
 
+    def test_add_sym_file_default_encoding(self):
+        filename = 'tests/files/sym/special-chars-6.0.sym'
+        db = cantools.database.Database()
+        db.add_sym_file(filename)
+
+        self.assertEqual(db.as_sym_string(),
+                         cantools.database.load_file(filename).as_sym_string())
+        self.assertNotIn('\N{REPLACEMENT CHARACTER}', db.as_sym_string())
+
     def internal_test_jopp_6_0_sym(self, test_sym_string):
         db = cantools.database.Database()
         db.add_sym_file('tests/files/sym/jopp-6.0.sym')

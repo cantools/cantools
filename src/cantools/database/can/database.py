@@ -438,7 +438,7 @@ class Database:
 
     def add_sym_file(self,
                      filename: StringPathLike,
-                     encoding: str = 'utf-8') -> None:
+                     encoding: str = 'cp1252') -> None:
         """Open, read and parse SYM data from given file and add the parsed
         data to the database.
 

@@ -49,8 +49,11 @@ def _start_bit(offset, byte_order):
 
 def _get_node_name_by_id(nodes, node_id):
     for node in nodes:
-        if node['id'] == node_id:
+        if _xml_token(node['id']) == _xml_token(node_id):
             return node['name']
+
+    raise ParseError(
+        f"NodeRef references unknown node id '{_xml_token(node_id)}'.")
 
 
 def _where(element):

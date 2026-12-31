@@ -257,7 +257,9 @@ class SymParser60(Parser):
                               Sequence('Color', '=', hex_number),
                               variable,
                               Sequence('Sig', '=', Any(), 'NUMBER'),
-                              Sequence('Type', '=', Any()))))
+                              Sequence('Type', '=', Any()),
+                              # Bare comments are grouped under '/' in the dict.
+                              'COMMENT')))
 
         enums = Sequence('{ENUMS}', ZeroOrMore(choice(enum, 'COMMENT')))
         signals = Sequence('{SIGNALS}', ZeroOrMore(choice(signal, 'COMMENT')))
@@ -276,7 +278,8 @@ class SymParser60(Parser):
                            ZeroOrMore(choice(unique_variables,
                                              float_decimal_places,
                                              title,
-                                             bit_rate_switch)),
+                                             bit_rate_switch,
+                                             'COMMENT')),
                            ZeroOrMore(section))
 
         return grammar

@@ -20,7 +20,7 @@ from .secoc_properties import AutosarSecOCProperties
 from .system_loader import SystemLoader
 
 
-def is_ecu_extract(root: ElementTree.Element) -> bool:
+def is_ecu_extract(root_elem: ElementTree.Element) -> bool:
     """Given the root object of an ARXML file's ElementTree,
     determine if the file represents an ECU extract.
 
@@ -36,10 +36,10 @@ def is_ecu_extract(root: ElementTree.Element) -> bool:
 
     namespaces = { 'ns': 'http://autosar.org/schema/r4.0' }
 
-    ecuc_value_collection = \
-        root.find(ecuc_value_collection_xpath, namespaces)
+    ecuc_value_collection_elem = \
+        root_elem.find(ecuc_value_collection_xpath, namespaces)
 
-    return ecuc_value_collection is not None
+    return ecuc_value_collection_elem is not None
 
 def load_string(string:str,
                 strict:bool=True,
@@ -53,16 +53,16 @@ def load_string(string:str,
     if gc_was_enabled:
         gc.disable()
 
-    root: ElementTree.Element | None = None
+    root_elem: ElementTree.Element | None = None
     try:
         try:
-            root = ElementTree.fromstring(string)
+            root_elem = ElementTree.fromstring(string)
         except ElementTree.ParseError as e:
             raise ParseError(str(e)) from e
 
-        m = re.match(r'{(.*)}AUTOSAR', root.tag)
+        m = re.match(r'{(.*)}AUTOSAR', root_elem.tag)
         if not m:
-            raise ParseError(f"No XML namespace specified or illegal root tag name '{root.tag}'")
+            raise ParseError(f"No XML namespace specified or illegal root tag name '{root_elem.tag}'")
         xml_namespace = m.group(1)
 
         # Should be replaced with a validation using the XSD file.
@@ -75,18 +75,18 @@ def load_string(string:str,
         if not recognized_namespace:
             raise ParseError(f"Unrecognized XML namespace '{xml_namespace}'")
 
-        if is_ecu_extract(root):
+        if is_ecu_extract(root_elem):
             expected_root = f'{{{xml_namespace}}}AUTOSAR'
-            if root.tag != expected_root:
+            if root_elem.tag != expected_root:
                 raise ParseError(f'Expected root element tag {expected_root}, '
-                                 f'but got {root.tag}.')
+                                 f'but got {root_elem.tag}.')
 
-            return EcuExtractLoader(root, strict, sort_signals).load()
+            return EcuExtractLoader(root_elem, strict, sort_signals).load()
         else:
-            return SystemLoader(root, strict, sort_signals).load()
+            return SystemLoader(root_elem, strict, sort_signals).load()
     finally:
         # Release the acyclic ElementTree before re-enabling GC to avoid
         # scanning hundreds of thousands of short-lived Element objects.
-        del root
+        del root_elem
         if gc_was_enabled:
             gc.enable()

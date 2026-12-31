@@ -983,18 +983,15 @@ def _load_signals(tokens: list[MatchObject],
 
         return [_get_node_long_name(attributes, receiver) for receiver in receivers]
 
-    def get_signal_minimum(minimum: str, maximum: str) -> int | float | None:
-        # [0|0] means that there is no range. Some tools write [0.0|0.0].
-        if num(minimum) == num(maximum) == 0:
-            return None
-        else:
-            return num(minimum)
+    def get_signal_range(minimum: str, maximum: str) -> tuple[int | float | None, int | float | None]:
+        min_val = num(minimum)
+        max_val = num(maximum)
 
-    def get_signal_maximum(minimum: str, maximum: str) -> int | float | None:
-        if num(minimum) == num(maximum) == 0:
-            return None
-        else:
-            return num(maximum)
+        # [0|0] means that there is no range. Some tools write [0.0|0.0].
+        if min_val == max_val == 0:
+            return None, None
+
+        return min_val, max_val
 
     def get_signal_is_float(frame_id_dbc: int, signal: str) -> bool:
         """Get is_float for given signal.
@@ -1049,6 +1046,10 @@ def _load_signals(tokens: list[MatchObject],
         signal_tokens = dbc_assert_type(_signal_tokens, list)
         mux_field = dbc_assert_type(signal_tokens[1], list)
         signal_name = mux_field[0]
+        minimum, maximum = get_signal_range(
+            dbc_assert_type(signal_tokens[15], str),
+            dbc_assert_type(signal_tokens[17], str),
+        )
         signals.append(
             Signal(name=get_signal_long_name(frame_id_dbc, signal_name),
                    start=parse_int(dbc_assert_type(signal_tokens[3], str),
@@ -1067,8 +1068,8 @@ def _load_signals(tokens: list[MatchObject],
                        is_float=get_signal_is_float(frame_id_dbc, signal_name),
                        choices=get_signal_choices(frame_id_dbc, signal_name),
                    ),
-                   minimum=get_signal_minimum(dbc_assert_type(signal_tokens[15], str), dbc_assert_type(signal_tokens[17], str)),
-                   maximum=get_signal_maximum(dbc_assert_type(signal_tokens[15], str), dbc_assert_type(signal_tokens[17], str)),
+                   minimum=minimum,
+                   maximum=maximum,
                    unit=(None if signal_tokens[19] == '' else dbc_assert_type(signal_tokens[19], str)),
                    spn=get_signal_spn(frame_id_dbc, signal_name),
                    dbc_specifics=DbcSpecifics(attributes=get_signal_attributes(frame_id_dbc, signal_name),

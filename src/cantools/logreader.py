@@ -174,9 +174,9 @@ class CandumpBasePattern(BasePattern):
 # allowed so stray garbage or truncated bytes are rejected; possessive
 # quantifiers avoid backtracking on malformed lines.
 _CANDUMP_FRAME = (
-    r'(?P<channel>\S+)\s+(?:[RT]X [B-] [E-]\s+)?(?P<can_id>[0-9A-F]+)\s+'
-    r'(?:\[(?P<length>\d{1,4})\]|\{(?P<brace_dlc>[0-9A-F])\})\s*+'
-    r'(?P<can_data>remote request|(?:[0-9A-F]{2} *+)*+)'
+    r'(?P<channel>\S+)\s+(?:[RT]X [B-] [E-]\s+)?(?P<can_id>[0-9A-Fa-f]+)\s+'
+    r'(?:\[(?P<length>\d{1,4})\]|\{(?P<brace_dlc>[0-9A-Fa-f])\})\s*+'
+    r'(?P<can_data>remote request|(?:[0-9A-Fa-f]{2} *+)*+)'
     r"\s*+(?:'.*'\s*+)?(?P<error_frame>ERRORFRAME\s*+)?(?:::.*)?$"
 )
 
@@ -247,7 +247,7 @@ class CandumpDefaultLogPattern(CandumpTimestampedPattern):
     # (1579857014.346087) can2 486#82967A6B006B07F8_C (raw DLC 12, eight bytes)
     # (1579857014.346087) can2 486#R8_F (remote request, raw DLC 15)
     pattern = re.compile(
-        r'^\s*?\((?P<timestamp>[\d.]+?)\)\s+?(?P<channel>\S+)\s+?(?P<can_id>[0-9A-F]+?)#(?P<fd_flags>#[0-9A-F])?(?P<can_data>R[0-8]?|([0-9A-Fa-f]{2})*)(?P<raw_dlc>_[9A-Fa-f])?(\s+[RT])?$')
+        r'^\s*?\((?P<timestamp>[\d.]+?)\)\s+?(?P<channel>\S+)\s+?(?P<can_id>[0-9A-Fa-f]+?)#(?P<fd_flags>#[0-9A-Fa-f])?(?P<can_data>R[0-8]?|([0-9A-Fa-f]{2})*)(?P<raw_dlc>_[9A-Fa-f])?(\s+[RT])?$')
 
     def unpack(self, match_object: re.Match[str]) -> ParseResult:
         if match_object.group('raw_dlc'):
@@ -289,11 +289,11 @@ class PCANTracePatternV10(BasePattern):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+)\s+(?P<can_id>[0-9A-Fa-f]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-Fa-f]{2} *)*))?$')
 
     # Non-data records have different columns from frames, including free text.
     _non_data = re.compile(
-        r'^\s*\d+\)\s*\d+\s+(?:FFFFFFFF\b|[0-9A-F]+\s+\d+\s+ERROR\b)')
+        r'^\s*\d+\)\s*\d+\s+(?:FFFFFFFF\b|[0-9A-Fa-f]+\s+\d+\s+ERROR\b)')
 
     def parse_line(self, line: str) -> ParseResult:
         """Ignore PCAN header comments and non-data bus records instead of
@@ -346,7 +346,7 @@ class PCANTracePatternV11(PCANTracePatternV10):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-Fa-f]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-Fa-f]{2} *)*))?$')
     # PCAN really spells Warning as 'Warng'.
     _non_data = re.compile(r'^\s*\d+\)\s*\d+\.\d+\s+(?:Error|Warng)\b')
 
@@ -360,7 +360,7 @@ class PCANTracePatternV12(PCANTracePatternV11):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-Fa-f]+)\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-Fa-f]{2} *)*))?$')
     _non_data = re.compile(r'^\s*\d+\)\s*\d+\.\d+\s+\d+\s+(?:Error|Warng)\b')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
@@ -376,7 +376,7 @@ class PCANTracePatternV13(PCANTracePatternV12):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+-\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+\)\s*?(?P<timestamp>\d+\.\d+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-Fa-f]+)\s+-\s+(?P<dlc>[0-9])(\s+(?P<can_data>RTR|(?:[0-9A-Fa-f]{2} *)*))?$')
 
 
 class PCANTracePatternV20(PCANTracePatternV13):
@@ -387,7 +387,7 @@ class PCANTracePatternV20(PCANTracePatternV13):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>\w+)\s+(?P<dlc>[0-9]{1,4})(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<can_id>[0-9A-Fa-f]+)\s+(?P<rxtx>\w+)\s+(?P<dlc>[0-9]{1,4})(\s+(?P<can_data>(?:[0-9A-Fa-f]{2} *)*))?$')
     # PCAN v2.x non-data types: Error, Status, Event, Error Counter.
     _non_data = re.compile(r'^\s*\d+\s+\d+\.\d+\s+(?:ER|ST|EV|EC)\b')
 
@@ -412,7 +412,7 @@ class PCANTracePatternV21(PCANTracePatternV20):
     <logreader.DataFrame object at ...>
     """
     pattern = re.compile(
-        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<can_id>[0-9A-F]+)\s+(?P<rxtx>.+)\s+-\s+(?P<dlc>[0-9]{1,4})(\s+(?P<can_data>(?:[0-9A-F]{2} *)*))?$')
+        r'^\s*?\d+?\s*?(?P<timestamp>\d+\.\d+)\s+(?P<type>\w+)\s+(?P<channel>1[0-6]|[0-9])\s+(?P<can_id>[0-9A-Fa-f]+)\s+(?P<rxtx>.+)\s+-\s+(?P<dlc>[0-9]{1,4})(\s+(?P<can_data>(?:[0-9A-Fa-f]{2} *)*))?$')
 
     def parse_channel(self, match_object: re.Match[str]) -> str:
         return 'pcan' + match_object.group('channel')

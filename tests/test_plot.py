@@ -9,6 +9,8 @@ from io import StringIO
 from typing import Any
 from unittest import mock
 
+from parameterized import parameterized
+
 import cantools
 
 logging.basicConfig(level=logging.WARNING)
@@ -789,6 +791,30 @@ Failed to parse line: '(1609395081.146193) vcan0 00000343#B504_C'
 Failed to parse line: '(1609395081.246193) vcan0 00000343##1B504CB04AE04BC04_C'
 """)
 
+    @parameterized.expand([
+        ([], "Failed to parse data of frame id 835 (0x343): Wrong data size: 4 instead of 8 bytes\n"),
+        (['--no-strict'], ""),
+    ])
+    def test_plot_truncated_message(self, options, expected_output) -> None:
+        argv = ['cantools', 'plot', *options, self.DBC_FILE, 'whlspeed_FL', 'whlspeed_RR']
+        input_data = """\
+vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04
+vcan0 00000343 [4] 65 04 57 04
+"""
+        stdout = StringIO()
+        with mock.patch('sys.stdin', StringIO(input_data)), mock.patch('sys.stdout', stdout), mock.patch('sys.argv', argv), PyplotMock() as plt:
+            cantools._main()
+
+        self.assertEqual(stdout.getvalue(), expected_output)
+        # The second message is too short for whlspeed_RR.
+        calls = [
+            mock.call.subplot().plot([1], [18.828125], '', label='BREMSE_33.whlspeed_FL [m/s]'),
+            mock.call.subplot().plot([1], [18.9375], '', label='BREMSE_33.whlspeed_RR [m/s]'),
+        ]
+        if options:
+            calls[0] = mock.call.subplot().plot([1, 2], [18.828125, 17.578125], '',
+                                                label='BREMSE_33.whlspeed_FL [m/s]')
+        self.assertEqual([call for call in plt.mock_calls if call[0].endswith('.plot')], calls)
     def test_plot_remote_frame_is_not_an_error(self) -> None:
         self.assert_same_plot("""\
 vcan0 00000343 [8] B5 04 CB 04 AE 04 BC 04

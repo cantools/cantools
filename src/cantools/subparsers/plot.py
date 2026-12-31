@@ -435,6 +435,7 @@ class Plotter:
     def __init__(self, dbase: database.can.Database, args: argparse.Namespace) -> None:
         self.dbase = dbase
         self.decode_choices: bool = not args.no_decode_choices
+        self.allow_truncated: bool = args.no_strict
         self.show_invalid_syntax: bool = args.show_invalid_syntax
         self.show_unknown_frames: bool = args.show_unknown_frames
         self.show_invalid_data: bool = args.show_invalid_data
@@ -479,7 +480,9 @@ class Plotter:
 
         try:
             # Plot only consumes flat signal mappings, not container layouts.
-            decoded_signals = message.decode_simple(data, self.decode_choices)
+            decoded_signals = message.decode_simple(data,
+                                                    self.decode_choices,
+                                                    allow_truncated=self.allow_truncated)
         except Exception as e:
             if self.show_invalid_data:
                 self.x_invalid_data.append(timestamp)

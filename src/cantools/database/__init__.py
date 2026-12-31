@@ -121,6 +121,9 @@ def load_file(filename: StringPathLike,
     | ``None``        | ``'utf-8'``       |
     +-----------------+-------------------+
 
+    A file that starts with a UTF-8 byte order mark is always read as
+    UTF-8.
+
     `prune_choices` abbreviates the names of choices by removing
     a common prefix ending on an underscore. If you want to have
     the original names you need to pass `prune_choices = False`.
@@ -193,7 +196,7 @@ def load_file(filename: StringPathLike,
                 if isinstance(db, (can.Database, diagnostics.Database)):
                     return db
 
-        with open(filename, encoding=encoding, errors='replace') as fin:
+        with utils.open_database_file(filename, encoding) as fin:
             db = load(fin,
                     database_format,
                     frame_id_mask,

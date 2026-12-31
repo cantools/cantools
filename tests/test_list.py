@@ -1,4 +1,6 @@
+import os
 import unittest
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from parameterized import parameterized
@@ -22,6 +24,7 @@ class Args:
         self.no_strict = False
         self.skip_format_specifics = False
         self.prune = True
+        self.encoding = None
         self.input_file_name = (input_file_name, )
         self.print_buses = False
         self.print_nodes = False
@@ -66,6 +69,25 @@ class CanToolsListTest(unittest.TestCase):
         self.assertEqual(output.count('Message2:\n'), 2)
         self.assertIn('Frame ID: 0x22 (34)', output)
         self.assertIn('Frame ID: 0x23 (35)', output)
+
+    @parameterized.expand([
+        ([], 'Unit: Â°C'),
+        (['--encoding', 'utf-8'], 'Unit: °C'),
+    ])
+    def test_encoding(self, options, expected):
+        with open('tests/files/dbc/foobar.dbc', encoding='cp1252') as fin:
+            content = fin.read().replace('"degK"', '"°C"')
+
+        with TemporaryDirectory() as directory:
+            filename = os.path.join(directory, 'utf-8.dbc')
+            with open(filename, 'w', encoding='utf-8') as fout:
+                fout.write(content)
+
+            argv = ['cantools', 'list', *options, filename, 'Foo']
+            with patch('sys.argv', argv), patch('sys.stdout', new_callable=StringIO) as stdout:
+                cantools._main()
+
+        self.assertIn(expected, [line.strip() for line in stdout.getvalue().splitlines()])
 
     def test_dbc(self):
         # Prepare mocks.

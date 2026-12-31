@@ -218,6 +218,7 @@ def _do_list(args: Any, values_format_specifier: str='') -> None:
     print_nodes = args.print_nodes
 
     can_db = cantools.database.load_file(input_file_name,
+                                         encoding=args.encoding,
                                          prune_choices=prune,
                                          strict=not no_strict)
 
@@ -354,6 +355,9 @@ def add_subparser(subparsers: argparse._SubParsersAction) -> None:
         const=True,
         required=False,
         help='Print information about the CAN nodes described by the input file.')
+    list_parser.add_argument(
+        '-e', '--encoding',
+        help='File encoding.')
     list_parser.add_argument(
         '--prune',
         action='store_true',

@@ -1248,11 +1248,11 @@ class CanToolsMonitorTest(unittest.TestCase):
 
         # Run monitor.
         monitor = Monitor(stdscr, args)
-        # OneToContainThemAll with message1 and undecoded trailing data
+        # OneToContainThemAll with message1 and an unknown contained message
         monitor.on_message_received(can.Message(
             arbitration_id=102,
             is_extended_id=False,
-            data=b'\n\x0b\x0c\t{\x00\xc8\x01\x04V\x0eI@\x00\x00\x00\x00'))
+            data=b'\n\x0b\x0c\t{\x00\xc8\x01\x04V\x0eI@\xdd\xee\xff\x00'))
         monitor.run(1)
 
         # Check mocks.
@@ -1263,9 +1263,9 @@ class CanToolsMonitorTest(unittest.TestCase):
                 call(1, 0, '   TIMESTAMP  MESSAGE                                           ', 'green'),
                 call(2, 0, '       0.000  OneToContainThemAll('),
                 call(3, 0, '                  message1,'),
-                call(4, 0, '                  0x0'),
+                call(4, 0, '                  0xddeeff'),
                 call(5, 0, '              )'),
-                call(6, 0, '       0.000  OneToContainThemAll :: 0x0('),
+                call(6, 0, '       0.000  OneToContainThemAll :: 0xddeeff('),
                 call(7, 0, '                  undecoded: <empty>'),
                 call(8, 0, '              )'),
                 call(9, 0, '       0.000  OneToContainThemAll :: message1('),

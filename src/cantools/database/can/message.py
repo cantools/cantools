@@ -1131,6 +1131,9 @@ class Message:
         Note that ``contained_message`` is the header ID integer value
         if a contained message is unknown. Further, if something goes
         seriously wrong, a ``DecodeError`` is raised.
+
+        A header ID of 0 marks the beginning of the padding. It and all
+        data after it are ignored (AUTOSAR SWS_IpduM_00210).
         """
 
         if not self.is_container:
@@ -1157,6 +1160,9 @@ class Message:
 
             contained_id = int.from_bytes(data[pos:pos+3], hbo)  # type: ignore
             contained_len = data[pos+3]
+
+            if contained_id == 0:
+                return result
 
             if pos + 4 + contained_len > len(data):
                 if not allow_truncated:

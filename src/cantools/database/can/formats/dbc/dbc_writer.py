@@ -624,7 +624,7 @@ def _dump_value_tables(database: InternalDatabase) -> list[str]:
 
 
 # The largest finite values of 16 and 32 bits floating point signals.
-MAX_FLOAT16 = 65504.0
+MAX_FLOAT16 = float.fromhex('0x1.ffcp+15')
 MAX_FLOAT32 = float.fromhex('0x1.fffffep+127')
 
 

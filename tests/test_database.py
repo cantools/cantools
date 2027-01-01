@@ -3889,6 +3889,34 @@ Var="Wheel\"R" signed 8,8
             [(sig.name, sig.comment, sig.multiplexer_ids) for sig in multiplexed.signals],
             [('selector', 'multiplexer comment', None), ('a', None, [1]), ('b', None, [2])])
 
+    def test_sym_comments_inside_enums(self):
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            '{ENUMS}\n'
+            'Enum=E(0="a", // first\n'
+            '  1="b" // second\n'
+            ')\n'
+            'Enum=F( // after the opening parenthesis\n'
+            '  2="c" // before the comma\n'
+            '  , // after the comma\n'
+            '  // another comment\n'
+            '  3="d") // after the closing parenthesis\n'
+            'Enum=Empty( // no values\n'
+            ')\n'
+            '{SENDRECEIVE}\n'
+            '[Msg]\n'
+            'ID=100h\n'
+            'Len=3\n'
+            'Var=e unsigned 0,8 /e:E\n'
+            'Var=f unsigned 8,8 /e:F\n'
+            'Var=empty unsigned 16,8 /e:Empty\n',
+            database_format='sym')
+
+        e, f, empty = db.get_message_by_name('Msg').signals
+        self.assertEqual(e.choices, {0: 'a', 1: 'b'})
+        self.assertEqual(f.choices, {2: 'c', 3: 'd'})
+        self.assertEqual(empty.choices, {})
+
     def test_add_bad_sym_string(self):
         db = cantools.database.Database()
 

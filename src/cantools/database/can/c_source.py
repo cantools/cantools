@@ -761,6 +761,13 @@ PACK_UNPACK_PARAMETERS = frozenset(['dst_p', 'src_p', 'size'])
 def _escape_name(name: str,
                  reserved: Collection[str],
                  taken_names: Collection[str]) -> str:
+    if name[:1].isdigit():
+        # A C name cannot start with a digit, but a KCD or SYM name can.
+        name = '_' + name
+
+        while name in taken_names:
+            name = '_' + name
+
     if name in reserved:
         name += '_'
 
@@ -790,8 +797,8 @@ class CodeGenSignal:
                               else _get_floating_point_type(self.use_float))
 
         # Function and macro names have a prefix and keep the snake
-        # name. Two names do not, and get trailing underscores where
-        # needed, skipping the snake names of the other signals in
+        # name. Two names do not, and get underscores where needed,
+        # skipping the snake names of the other signals in
         # the message (`taken_names`): `member_name` names the struct
         # member, and `variable_name` the local variable that the pack
         # and unpack functions declare for a signed or float signal.

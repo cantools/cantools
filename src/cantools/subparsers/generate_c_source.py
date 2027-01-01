@@ -16,6 +16,10 @@ def _do_generate_c_source(args):
         basename = os.path.basename(args.infile)
         database_name = os.path.splitext(basename)[0]
         database_name = camel_to_snake_case(database_name)
+
+        if database_name[:1].isdigit():
+            # All C names start with the database name.
+            database_name = '_' + database_name
     else:
         database_name = args.database_name
 

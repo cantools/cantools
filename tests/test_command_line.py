@@ -3,6 +3,7 @@ import functools
 import io
 import os
 import re
+import shutil
 import sys
 import tempfile
 import types
@@ -2114,6 +2115,22 @@ BATTERY_VT(
             '    return 0;\n',
             source
         )
+
+    def test_generate_c_source_file_name_starts_with_a_digit(self):
+        with tempfile.TemporaryDirectory() as _tmpdir:
+            tmpdir = Path(_tmpdir)
+            infile = tmpdir / '2017.dbc'
+            shutil.copyfile('tests/files/dbc/is_in_phys_range.dbc', infile)
+
+            argv = ['cantools', 'generate_c_source', str(infile), '-o', str(tmpdir)]
+
+            with patch('sys.argv', argv):
+                cantools._main()
+
+            header = (tmpdir / '_2017.h').read_text()
+            self.assertIn('struct _2017_test_message_t {', header)
+            self.assertIn('int _2017_test_message_pack(', header)
+            self.assertTrue((tmpdir / '_2017.c').exists())
 
     def test_generate_c_source_is_in_phys_range(self):
         """

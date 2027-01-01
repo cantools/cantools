@@ -155,6 +155,20 @@ class CSourceEmptyMessageTest(unittest.TestCase):
             self.assertEqual(re.findall(pattern, source, re.MULTILINE), expected)
 
 
+class CSourceDigitNameTest(unittest.TestCase):
+    """A signal name of a KCD or SYM file can start with a digit."""
+
+    def test_signal_names_starting_with_a_digit(self):
+        signals = [_signal('12V ok', start=0), _signal('1', start=8), _signal('_1', start=16)]
+        signals[1].is_signed = True
+        header, source, _, _ = _generate(_database_with([_message(1, 'msg', signals)]))
+
+        self.assertEqual(re.findall(r'^    u?int8_t (\w+);', header, re.MULTILINE),
+                         ['_12_v_ok', '__1', '_1'])
+        self.assertIn('__1 = (uint8_t)src_p->__1;', source)
+        self.assertIn('collide_msg_1_encode(', header)
+
+
 class CSourceRangeTest(unittest.TestCase):
     """The range check must fit the values that a signal can hold."""
 

@@ -1538,6 +1538,27 @@ BATTERY_VT(
             actual_output = stdout.getvalue()
             self.assertEqual(actual_output, expected_output)
 
+    def test_dump_messages_with_the_same_name(self):
+        argv = [
+            'cantools',
+            'dump',
+            '-m',
+            'Message2',
+            'tests/files/sym/jopp-6.0.sym'
+        ]
+
+        stdout = StringIO()
+
+        with patch('sys.stdout', stdout), patch('sys.argv', argv):
+            cantools._main()
+            actual_output = stdout.getvalue()
+
+        self.assertEqual(actual_output.count('Name:           Message2\n'), 2)
+        self.assertIn('Id:             0x22\n', actual_output)
+        self.assertIn('Id:             0x23\n', actual_output)
+        self.assertLess(actual_output.index('Id:             0x22\n'),
+                        actual_output.index('Id:             0x23\n'))
+
     def test_convert(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             # DBC to KCD.

@@ -1100,6 +1100,56 @@ BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","J1939PG";
         self.assertEqual((signal.minimum, signal.maximum), (0, 2))
         db.encode_message('Message2', {'Signal1': 100}, strict=True)
 
+    @parameterized.expand([
+        (16, 1, 5, None, (5, 65504)),
+        (32, 1, 5, None, (5, 3.4028234663852886e+38)),
+        (32, 1, None, 100, (-3.4028234663852886e+38, 100)),
+        (32, -0.5, None, -5, (-1.7014117331926443e+38, -5)),
+        (64, 1, None, 100, (-1.7976931348623157e+308, 100)),
+        (64, 2, 5, None, (5, 1.7976931348623157e+308)),
+    ])
+    def test_dbc_dump_one_sided_float_signal_range(self, length, scale, minimum, maximum, expected):
+        """The missing bound of a floating point signal must come from the
+        range of its type, not be written as 0.
+
+        """
+
+        signal = Signal('Signal1', 0, length,
+                        conversion=BaseConversion.factory(scale=scale, is_float=True),
+                        minimum=minimum,
+                        maximum=maximum)
+        db = cantools.database.Database([Message(1, 'Message1', length // 8, [signal])])
+        db = cantools.database.load_string(db.as_dbc_string(), 'dbc')
+
+        signal = db.get_message_by_name('Message1').signals[0]
+        self.assertEqual((signal.minimum, signal.maximum), expected)
+        value = 1000 if maximum is None else -1000
+        encoded = db.encode_message('Message1', {'Signal1': value}, strict=True)
+        self.assertEqual(db.decode_message('Message1', encoded), {'Signal1': value})
+
+    def test_dbc_dump_infinite_signal_range(self):
+        """An infinite bound, here from a number which is too large for a
+        float, must not be written as 'inf', which is no DBC number.
+
+        """
+
+        db = cantools.database.load_string(
+            'VERSION ""\n'
+            'BU_: Vector__XXX\n'
+            'BO_ 1 Message1: 200 Vector__XXX\n'
+            ' SG_ Signal1 : 0|1600@1+ (1,0) [0|4.446E+481] "" Vector__XXX\n'
+            ' SG_ Signal2 : 0|8@1- (1,0) [-1E+400|5] "" Vector__XXX\n',
+            'dbc',
+            strict=False)
+        db = cantools.database.load_string(db.as_dbc_string(), 'dbc', strict=False)
+
+        signals = db.get_message_by_name('Message1').signals
+        limits = {signal.name: (signal.minimum, signal.maximum) for signal in signals}
+        self.assertEqual(limits, {
+            'Signal1': (0, 1.7976931348623157e+308),
+            'Signal2': (-1.7976931348623157e+308, 5),
+        })
+
     def test_encode_signal_strict(self):
         """Test signal out of range errors.
 

@@ -1,2 +1,2 @@
-Sphinx==8.*
+Sphinx==9.*
 sphinx_rtd_theme

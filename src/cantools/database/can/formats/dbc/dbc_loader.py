@@ -888,18 +888,12 @@ def _load_signals(tokens: list[MatchObject],
         for name in items:
             multiplexer_of_signal[name] = multiplexer_name
 
-    def get_signal_attributes(frame_id_dbc: int, signal_short_name: str) -> DbcAttributeMap:
-        """Get attributes for given signal.
+    message_signal_attribs = attributes.signals.get(frame_id_dbc)
 
-        """
-        message_signal_attribs: dict[str, DbcAttributeMap]|None = attributes.signals.get(frame_id_dbc)
+    def get_signal_attributes(signal_short_name: str) -> DbcAttributeMap | None:
         if message_signal_attribs is None:
-            return OrderedDict()
-
-        if (signal_attribs := message_signal_attribs.get(signal_short_name)) is not None:
-            return signal_attribs
-
-        return OrderedDict()
+            return None
+        return message_signal_attribs.get(signal_short_name)
 
     def get_signal_comment(frame_id_dbc: int, signal_name: str) -> str | None:
         """Get comment for given signal.
@@ -957,7 +951,7 @@ def _load_signals(tokens: list[MatchObject],
 
         if ids:
             # make the IDs unique (and sort them)
-            return list(set(ids))
+            return sorted(set(ids))
 
         return None
 
@@ -977,7 +971,8 @@ def _load_signals(tokens: list[MatchObject],
         if multiplexer_signal_name is None:
             return None
 
-        return get_signal_long_name(frame_id_dbc, multiplexer_signal_name)
+        return get_signal_long_name(multiplexer_signal_name,
+                                    get_signal_attributes(multiplexer_signal_name))
 
     def get_signal_receivers(receivers: list[str]) -> list[str]:
         if receivers == ['Vector__XXX']:
@@ -1006,8 +1001,8 @@ def _load_signals(tokens: list[MatchObject],
         signal_type = frame_signal_types.get(signal)
         return signal_type in FLOAT_SIGNAL_TYPES
 
-    def get_signal_long_name(frame_id_dbc: int, signal_short_name: str) -> str:
-        signal_attributes = get_signal_attributes(frame_id_dbc, signal_short_name)
+    def get_signal_long_name(signal_short_name: str,
+                             signal_attributes: DbcAttributeMap | None) -> str:
         if signal_attributes is None:
             return signal_short_name
 
@@ -1016,8 +1011,7 @@ def _load_signals(tokens: list[MatchObject],
 
         return signal_short_name
 
-    def get_signal_initial_value(frame_id_dbc: int, signal_short_name: str) -> int | float | None:
-        signal_attributes = get_signal_attributes(frame_id_dbc, signal_short_name)
+    def get_signal_initial_value(signal_attributes: DbcAttributeMap | None) -> int | float | None:
         if signal_attributes is None:
             return None
 
@@ -1030,11 +1024,9 @@ def _load_signals(tokens: list[MatchObject],
 
         return None
 
-    def get_signal_spn(frame_id_dbc: int, name: str) -> int | None:
-        signal_attributes = get_signal_attributes(frame_id_dbc, name)
-        if signal_attributes is None:
-            return None
-        elif (spn_attrib := signal_attributes.get('SPN')) is not None:
+    def get_signal_spn(signal_attributes: DbcAttributeMap | None) -> int | None:
+        if (signal_attributes is not None
+                and (spn_attrib := signal_attributes.get('SPN')) is not None):
             return dbc_assert_type(spn_attrib.value, int)
 
         if definitions is not None and 'SPN' in definitions:
@@ -1048,12 +1040,13 @@ def _load_signals(tokens: list[MatchObject],
         signal_tokens = dbc_assert_type(_signal_tokens, list)
         mux_field = dbc_assert_type(signal_tokens[1], list)
         signal_name = mux_field[0]
+        signal_attributes = get_signal_attributes(signal_name)
         minimum, maximum = get_signal_range(
             dbc_assert_type(signal_tokens[15], str),
             dbc_assert_type(signal_tokens[17], str),
         )
         signals.append(
-            Signal(name=get_signal_long_name(frame_id_dbc, signal_name),
+            Signal(name=get_signal_long_name(signal_name, signal_attributes),
                    start=parse_int(dbc_assert_type(signal_tokens[3], str),
                                    f'the start bit of SG_ {signal_name}'),
                    length=parse_int(dbc_assert_type(signal_tokens[5], str),
@@ -1063,7 +1056,7 @@ def _load_signals(tokens: list[MatchObject],
                                if signal_tokens[7] == '0'
                                else 'little_endian'),
                    is_signed=(signal_tokens[8] == '-'),
-                   raw_initial=get_signal_initial_value(frame_id_dbc, signal_name),
+                   raw_initial=get_signal_initial_value(signal_attributes),
                    conversion=BaseConversion.factory(
                        scale=num(dbc_assert_type(signal_tokens[10], str)),
                        offset=num(dbc_assert_type(signal_tokens[12], str)),
@@ -1073,8 +1066,8 @@ def _load_signals(tokens: list[MatchObject],
                    minimum=minimum,
                    maximum=maximum,
                    unit=(None if signal_tokens[19] == '' else dbc_assert_type(signal_tokens[19], str)),
-                   spn=get_signal_spn(frame_id_dbc, signal_name),
-                   dbc_specifics=DbcSpecifics(attributes=get_signal_attributes(frame_id_dbc, signal_name),
+                   spn=get_signal_spn(signal_attributes),
+                   dbc_specifics=DbcSpecifics(attributes=signal_attributes,
                                               attribute_definitions=definitions),
                    comment=get_signal_comment(frame_id_dbc, signal_name),
                    is_multiplexer=get_signal_is_multiplexer(signal_tokens),

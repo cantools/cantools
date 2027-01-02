@@ -791,7 +791,9 @@ class Message:
             try:
                 mux = signal.conversion.choice_to_number(mux)
             except KeyError:
-                raise EncodeError() from None
+                raise EncodeError(
+                    f'Invalid value specified for signal "{signal_name}": '
+                    f'"{mux}"') from None
         elif not isinstance(mux, (int, float)):
             raise EncodeError(f"Unable to encode signal '{signal_name}' "
                               f"with type '{mux.__class__.__name__}'.")

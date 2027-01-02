@@ -10506,6 +10506,46 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
             self.assertEqual(signal.minimum, -128)
             self.assertEqual(signal.maximum, 127)
 
+    def test_dbc_multiplexer_without_marker(self):
+        # SG_MUL_VAL_ names Code as the multiplexer, but its own marker
+        # does not, as for MO2_Mp_Code in vw_pq.dbc of commaai/opendbc.
+        for marker in ['m', '']:
+            with self.subTest(marker=marker):
+                db = cantools.database.load_string(
+                    'VERSION ""\n'
+                    '\n'
+                    'BU_: ECU\n'
+                    '\n'
+                    'BO_ 648 Motor_2: 8 ECU\n'
+                    f' SG_ Code {marker} : 6|2@1+ (1,0) [0|3] "" ECU\n'
+                    ' SG_ Gearbox m2 : 0|6@1+ (1,0) [0|63] "" ECU\n'
+                    ' SG_ Torque m3 : 0|6@1+ (10,0) [0|630] "Nm" ECU\n'
+                    ' SG_ Coolant : 8|8@1+ (1,0) [0|255] "" ECU\n'
+                    '\n'
+                    'SG_MUL_VAL_ 648 Gearbox Code 2-2;\n'
+                    'SG_MUL_VAL_ 648 Torque Code 3-3;\n',
+                    'dbc')
+                message = db.messages[0]
+
+                self.assertEqual(
+                    [s.name for s in message.signals if s.is_multiplexer],
+                    ['Code'])
+
+                for data, decoded in [
+                        (b'\x85\x64', {'Code': 2, 'Gearbox': 5, 'Coolant': 100}),
+                        (b'\xc5\x64', {'Code': 3, 'Torque': 50, 'Coolant': 100}),
+                ]:
+                    data = data.ljust(8, b'\x00')
+                    self.assertEqual(message.decode(data), decoded)
+                    self.assertEqual(message.encode(decoded), data)
+
+                # no signal is lost when the database is saved
+                self.assertIn(' SG_ Code M :', db.as_dbc_string())
+                saved = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+                self.assertEqual(
+                    {s.name: s.multiplexer_ids for s in saved.messages[0].signals},
+                    {'Code': None, 'Gearbox': [2], 'Torque': [3], 'Coolant': None})
+
     def test_issue_184_multiple_mux_values(self):
         db = cantools.database.load_file(
             'tests/files/dbc/issue_184_extended_mux_multiple_values.dbc')

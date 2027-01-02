@@ -921,6 +921,11 @@ def _load_signals(tokens: list[MatchObject],
 
     def get_signal_is_multiplexer(signal_tokens: TokenList) -> bool:
         mux_field = dbc_assert_type(signal_tokens[1], list)
+        if mux_field[0] in frame_mux_values:
+            # SG_MUL_VAL_ selects other signals by this one, so it is a
+            # multiplexer even if its own marker does not say so
+            return True
+
         if len(mux_field) == 2:
             # normal signal -> mux marker == None
             # multiplexer signal -> mux marker == 'M'

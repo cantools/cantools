@@ -155,11 +155,10 @@ def _do_dump(args):
         if message_name is None:
             _dump_can_messages(dbase.messages, args.with_comments)
         else:
-            try:
-                message = dbase.get_message_by_name(message_name)
-            except KeyError:
+            messages = [m for m in dbase.messages if m.name == message_name]
+            if not messages:
                 raise KeyError(f'Unknown message {message_name}') from KeyError
-            _dump_can_messages([message], args.with_comments)
+            _dump_can_messages(messages, args.with_comments)
 
     elif isinstance(dbase, DiagnosticsDatabase):
         _dump_diagnostics_database(dbase)

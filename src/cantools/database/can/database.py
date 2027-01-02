@@ -343,7 +343,7 @@ class Database:
 
         """
 
-        with open(filename, encoding=encoding, errors='replace') as fin:
+        with open_database_file(filename, encoding) as fin:
             self.add_arxml(fin)
 
     def add_arxml_string(self, string: str) -> None:
@@ -416,7 +416,7 @@ class Database:
 
         """
 
-        with open(filename, encoding=encoding, errors='replace') as fin:
+        with open_database_file(filename, encoding) as fin:
             self.add_kcd(fin)
 
     def add_kcd_string(self, string: str) -> None:

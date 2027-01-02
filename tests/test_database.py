@@ -5274,6 +5274,48 @@ BA_ "GenMsgSendType" BO_ 1 "";
             r"VWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
             + replaced)
 
+    def test_load_file_with_utf8_byte_order_mark(self):
+        for path in ['dbc/choices.dbc', 'sym/special-chars-6.0.sym']:
+            source = Path('tests/files') / path
+            database_format = source.suffix[1:]
+
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as directory:
+                filename = Path(directory) / source.name
+                filename.write_text(source.read_text(encoding='cp1252'),
+                                    encoding='utf-8-sig')
+
+                added_db = cantools.database.Database()
+                getattr(added_db, f'add_{database_format}_file')(filename)
+
+                expected_db = cantools.database.load_file(source)
+
+                for db in [
+                    cantools.database.load_file(filename),
+                    cantools.database.load_file(filename, encoding='utf-8'),
+                    added_db,
+                ]:
+                    self.assertEqual(
+                        getattr(db, f'as_{database_format}_string')(),
+                        getattr(expected_db, f'as_{database_format}_string')())
+
+    def test_add_xml_file_with_utf8_byte_order_mark(self):
+        for path in ['arxml/system-4.2.arxml', 'kcd/the_homer.kcd']:
+            source = Path('tests/files') / path
+            add_file = f'add_{source.suffix[1:]}_file'
+
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as directory:
+                filename = Path(directory) / source.name
+                filename.write_text(source.read_text(encoding='utf-8'),
+                                    encoding='utf-8-sig')
+
+                expected_db = cantools.database.Database()
+                getattr(expected_db, add_file)(source)
+
+                for encoding in ['utf-8', 'cp1252']:
+                    db = cantools.database.Database()
+                    getattr(db, add_file)(filename, encoding=encoding)
+                    self.assertEqual(repr(db), repr(expected_db))
+
     def test_performance_big_endian_signals(self):
         """Test encode/decode performance of a frame with big endian signals.
 

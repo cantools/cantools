@@ -15,6 +15,7 @@ from ...typechecking import (
 from ..errors import DecodeError
 from ..utils import (
     SORT_SIGNALS_DEFAULT,
+    open_database_file,
     sort_signals_by_start_bit,
     type_sort_attributes,
     type_sort_choices,
@@ -342,7 +343,7 @@ class Database:
 
         """
 
-        with open(filename, encoding=encoding, errors='replace') as fin:
+        with open_database_file(filename, encoding) as fin:
             self.add_arxml(fin)
 
     def add_arxml_string(self, string: str) -> None:
@@ -380,7 +381,7 @@ class Database:
 
         """
 
-        with open(filename, encoding=encoding, errors='replace') as fin:
+        with open_database_file(filename, encoding) as fin:
             self.add_dbc(fin)
 
     def add_dbc_string(self, string: str) -> None:
@@ -415,7 +416,7 @@ class Database:
 
         """
 
-        with open(filename, encoding=encoding, errors='replace') as fin:
+        with open_database_file(filename, encoding) as fin:
             self.add_kcd(fin)
 
     def add_kcd_string(self, string: str) -> None:
@@ -446,7 +447,7 @@ class Database:
 
         """
 
-        with open(filename, encoding=encoding, errors='replace') as fin:
+        with open_database_file(filename, encoding) as fin:
             self.add_sym(fin)
 
     def add_sym_string(self, string: str) -> None:

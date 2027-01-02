@@ -2,12 +2,16 @@
 
 import os.path
 import re
+from codecs import BOM_UTF8
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from io import TextIOWrapper
 from typing import (
     TYPE_CHECKING,
     Final,
     Literal,
+    TextIO,
     Union,
 )
 
@@ -19,6 +23,7 @@ from ..typechecking import (
     SignalDictType,
     SignalMappingType,
     SignalValueType,
+    StringPathLike,
 )
 from .errors import DecodeError, EncodeError
 from .namedsignalvalue import NamedSignalValue
@@ -38,6 +43,23 @@ try:
     import bitstruct.c  # type: ignore
 except ImportError:
     import bitstruct  # type: ignore[import-untyped, unused-ignore]
+
+
+@contextmanager
+def open_database_file(filename: StringPathLike, encoding: str) -> Iterator[TextIO]:
+    """Open a database file for reading.
+
+    A file which starts with a UTF-8 byte order mark is read as UTF-8,
+    whatever `encoding` is. The DBC and SYM parsers reject the mark if it
+    ends up in the text.
+
+    """
+    with open(filename, 'rb') as raw:
+        if raw.peek(len(BOM_UTF8)).startswith(BOM_UTF8):
+            encoding = 'utf-8-sig'
+
+        with TextIOWrapper(raw, encoding=encoding, errors='replace') as fin:
+            yield fin
 
 
 def format_or(items: list[int | str]) -> str:

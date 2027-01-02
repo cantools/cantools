@@ -3,7 +3,7 @@
 import os.path
 import re
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import (
     TYPE_CHECKING,
     Final,
@@ -65,6 +65,24 @@ def start_bit(signal: Union["Signal", "Data"]) -> int:
         return 8 * (signal.start // 8) + (7 - (signal.start % 8))
     else:
         return signal.start
+
+
+def get_raw_multiplexer_ids(multiplexer: "Signal", multiplexer_ids: Iterable[int]) -> list[int]:
+    """Return the raw values of the multiplexer signal for the given ids.
+
+    DBC files can only contain unsigned multiplexer ids, so a negative
+    value of a signed multiplexer is given by its bits, e.g. 200 for
+    the value -56 of an 8 bits signal.
+    """
+    if not multiplexer.is_signed or multiplexer.is_float:
+        return list(multiplexer_ids)
+
+    limit = 1 << multiplexer.length
+
+    return [
+        multiplexer_id - limit if limit // 2 <= multiplexer_id < limit else multiplexer_id
+        for multiplexer_id in multiplexer_ids
+    ]
 
 
 def _encode_signal_values(signals: Sequence[Union["Signal", "Data"]],

@@ -31,6 +31,7 @@ from ...errors import ParseError
 from ...namedsignalvalue import NamedSignalValue
 from ...utils import (
     SORT_SIGNALS_DEFAULT,
+    get_raw_multiplexer_ids,
     sort_signals_by_start_bit,
     type_sort_signals,
 )
@@ -1151,6 +1152,10 @@ def _dump_message(message: Message, signals: list[Signal], sym_signals: _SymSign
         m_flag = ''
         if multiplexer_signal.byte_order == 'big_endian':
             m_flag = '-m'
+        if multiplexer_id < 0 and multiplexer_signal.is_signed:
+            # The Mux= line has no type, so the multiplexer is unsigned
+            # when it is loaded back.
+            multiplexer_id += 1 << multiplexer_signal.length
         hex_multiplexer_id = f'{abs(multiplexer_id):X}'
         if not hex_multiplexer_id[0].isdigit():
             # SYM hex numbers start with a digit.
@@ -1187,15 +1192,24 @@ def _dump_one_message(message: Message, sym_signals: _SymSignals,
         # by name.
         multiplexer_signal: Signal | None = None
         signals_by_multiplexer_id: dict[int, list[Signal]] = {}
+        signals_with_ids: list[Signal] = []
         non_multiplexed_signals: list[Signal] = []
         for signal in message.signals:
             if signal.is_multiplexer:
                 multiplexer_signal = signal
             elif signal.multiplexer_ids is not None:
-                for multiplexer_id in signal.multiplexer_ids:
-                    signals_by_multiplexer_id.setdefault(multiplexer_id, []).append(signal)
+                signals_with_ids.append(signal)
             elif signal.multiplexer_signal is None:
                 non_multiplexed_signals.append(signal)
+
+        assert multiplexer_signal is not None
+
+        # The signal tree has the raw values of the multiplexer as ids.
+        for signal in signals_with_ids:
+            multiplexer_ids = get_raw_multiplexer_ids(multiplexer_signal,
+                                                      signal.multiplexer_ids or [])
+            for multiplexer_id in multiplexer_ids:
+                signals_by_multiplexer_id.setdefault(multiplexer_id, []).append(signal)
 
         for signal_tree_signal in message.signal_tree:
             if isinstance(signal_tree_signal, collections.abc.Mapping):

@@ -5513,6 +5513,89 @@ BO_ 100 Msg: 8 Node
                                     r'Expected one of \{1 or 2\}, but got 0$'):
             message.encode({'Mux': 1, 'A': 7})
 
+    def test_multiplex_signed_multiplexer(self):
+        # A DBC file can only contain unsigned multiplexer ids, so the
+        # negative values of a signed multiplexer are given by their bits.
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 4 Node
+ SG_ Mux M : {layout}- (1,0) [0|0] "" Node
+ SG_ Positive m1 : 16|8@1+ (1,0) [0|0] "" Node
+ SG_ Negative m{multiplexer_id} : 16|8@1+ (1,0) [0|0] "" Node
+{choices}
+'''
+        # (layout, id in the file, value, encoded multiplexer)
+        multiplexers = [
+            ('0|8@1', 200, -56, b'\xc8\x00'),
+            ('0|8@1', 128, -128, b'\x80\x00'),
+            ('0|4@1', 9, -7, b'\x09\x00'),
+            ('7|16@0', 65535, -1, b'\xff\xff'),
+        ]
+
+        for layout, multiplexer_id, value, encoded in multiplexers:
+            for choices in ['', f'VAL_ 100 Mux {value} "Minus" 1 "Plus" ;']:
+                db = cantools.database.load_string(
+                    dbc.format(layout=layout,
+                               multiplexer_id=multiplexer_id,
+                               choices=choices),
+                    database_format='dbc')
+                kcd = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+                data = encoded + b'\x05\x00'
+
+                for message in [db.messages[0], kcd.messages[0]]:
+                    with self.subTest(layout=layout, choices=choices):
+                        self.assertEqual(
+                            message.decode(data, decode_choices=False),
+                            {'Mux': value, 'Negative': 5})
+                        decoded = message.decode(data)
+                        self.assertEqual(
+                            decoded,
+                            {'Mux': 'Minus' if choices else value, 'Negative': 5})
+                        self.assertEqual(message.encode(decoded), data)
+                        # the ids are kept as they are in the file
+                        self.assertEqual(
+                            message.get_signal_by_name('Negative').multiplexer_ids,
+                            [multiplexer_id])
+
+                with self.subTest(layout=layout, choices=choices, format='dbc'):
+                    self.assertIn(f' SG_ Negative m{multiplexer_id} : ',
+                                  db.as_dbc_string())
+
+                # The multiplexer of a SYM message has no type.
+                with self.subTest(layout=layout, choices=choices, format='sym'):
+                    sym = cantools.database.load_string(db.as_sym_string(), 'sym')
+                    self.assertEqual(
+                        sym.messages[0].decode(data, decode_choices=False),
+                        {'Mux': multiplexer_id, 'Negative': 5})
+
+    def test_multiplex_signed_nested_multiplexer(self):
+        dbc = '''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 3 Node
+ SG_ Outer M : 0|8@1- (1,0) [0|0] "" Node
+ SG_ Inner m254M : 8|8@1- (2,0) [0|0] "" Node
+ SG_ A m2 : 16|8@1+ (1,0) [0|0] "" Node
+ SG_ B m240 : 16|8@1+ (1,0) [0|0] "" Node
+SG_MUL_VAL_ 100 Inner Outer 254-255;
+SG_MUL_VAL_ 100 A Inner 2-2;
+SG_MUL_VAL_ 100 B Inner 240-241;
+'''
+        db = cantools.database.load_string(dbc, database_format='dbc')
+        message = db.messages[0]
+
+        for data, decoded in [
+                (b'\xfe\x02\x07', {'Outer': -2, 'Inner': 4, 'A': 7}),
+                (b'\xff\xf0\x07', {'Outer': -1, 'Inner': -32, 'B': 7}),
+                (b'\xff\xf1\x07', {'Outer': -1, 'Inner': -30, 'B': 7}),
+        ]:
+            with self.subTest(data=data):
+                self.assertEqual(message.decode(data), decoded)
+                self.assertEqual(message.encode(decoded), data)
+
     def test_gather_container_with_nested_scaled_multiplexers(self):
         dbc = '''VERSION ""
 NS_ :

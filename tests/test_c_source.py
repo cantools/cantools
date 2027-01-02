@@ -211,5 +211,25 @@ class CSourceLongSignalTest(unittest.TestCase):
         signal.length = 64
         _generate(database)
 
+
+class CSourceSignedMultiplexerTest(unittest.TestCase):
+
+    def test_case_labels_of_signed_multiplexer(self):
+        """An int8_t is never 200, which is how a DBC file writes -56."""
+
+        multiplexer = Signal(name='mux', start=0, length=8, is_signed=True,
+                             is_multiplexer=True)
+        signals = [Signal(name=f'signal_{multiplexer_id}', start=8, length=8,
+                          multiplexer_ids=[multiplexer_id],
+                          multiplexer_signal='mux')
+                   for multiplexer_id in (1, 200)]
+        database = _database_with([_message(1, 'M', [multiplexer, *signals])])
+        _, source, _, _ = _generate(database)
+
+        # the pack and the unpack function
+        self.assertEqual(re.findall(r'case (-?\d+):', source),
+                         ['-56', '1', '-56', '1'])
+
+
 if __name__ == '__main__':
     unittest.main()

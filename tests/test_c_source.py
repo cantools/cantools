@@ -202,6 +202,23 @@ class CSourceRangeTest(unittest.TestCase):
         self.assertEqual(self._check_of(6, None, 50, is_signed=True, factor=-1), '(value >= -32) && (value <= 31)')
         self.assertEqual(self._check_of(8, -10, 300), 'true')
 
+    def test_limits_of_a_signal_with_factor_zero(self):
+        """All raw values have the physical value `offset`."""
+
+        for minimum, maximum in ((0, 2), (0, None), (None, 2)):
+            self.assertEqual(self._check_of(2, minimum, maximum, factor=0), 'value <= 3u')
+            self.assertEqual(self._check_of(8, minimum, maximum, factor=0.0, offset=1.5), 'true')
+
+    def test_range_comment_of_a_signal_with_factor_zero(self):
+        """There are no raw limits, but the physical ones are kept."""
+
+        for minimum, maximum, expected in ((0, 2, '- (0..2 -)'), (0, None, '- (0.. -)'), (None, 2, '- (..2 -)'), (None, None, '-')):
+            signal = _signal('signal')
+            signal.conversion = BaseConversion.factory(scale=0)
+            signal.minimum, signal.maximum = minimum, maximum
+            header, _, _, _ = _generate(_database_with([_message(1, 'msg', [signal])]))
+            self.assertIn(f'* Range: {expected}\n', header)
+
 
 class CSourceLongSignalTest(unittest.TestCase):
     """No C integer holds a signal longer than 64 bits."""

@@ -1157,6 +1157,16 @@ def _format_range(cg_signal: "CodeGenSignal") -> str:
     minimum = cg_signal.signal.minimum
     maximum = cg_signal.signal.maximum
 
+    if cg_signal.signal.scale == 0:
+        # All raw values have the same physical value, so there is no
+        # raw range.
+        if minimum is None and maximum is None:
+            return '-'
+
+        low = '' if minimum is None else round(minimum, 5)
+        high = '' if maximum is None else round(maximum, 5)
+        return f'- ({low}..{high} {cg_signal.unit})'
+
     def phys_to_raw(x: float) -> int | float:
         raw_val = cg_signal.signal.scaled_to_raw(x)
         if cg_signal.signal.is_float:
@@ -1605,6 +1615,12 @@ def _generate_is_in_range(cg_signal: "CodeGenSignal") -> str:
     """
     minimum = cg_signal.signal.minimum
     maximum = cg_signal.signal.maximum
+
+    if cg_signal.signal.scale == 0:
+        # All raw values have the same physical value, so the physical
+        # limits cannot be converted to raw ones.
+        minimum = None
+        maximum = None
 
     if minimum is not None:
         minimum = cg_signal.signal.scaled_to_raw(minimum)

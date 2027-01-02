@@ -193,10 +193,11 @@ class SymParser60(Parser):
         float_decimal_places = Sequence('FloatDecimalPlaces' , '=', 'NUMBER')
         bit_rate_switch = Sequence('BRS' , '=', word)
 
-        enum_value = Sequence('NUMBER', '=', 'STRING')
-        delim = Sequence(',', Optional('COMMENT'))
-        enum = Sequence('Enum', '=', word,
-                        '(', Optional(DelimitedList(enum_value, delim=delim)), ')',
+        enum_comments = ZeroOrMore('COMMENT')
+        enum_value = Sequence('NUMBER', '=', 'STRING', enum_comments)
+        delim = Sequence(',', enum_comments)
+        enum = Sequence('Enum', '=', word, '(', enum_comments,
+                        Optional(DelimitedList(enum_value, delim=delim)), ')',
                         Optional('COMMENT'))
 
         sig_unit = '/u:'
@@ -309,14 +310,13 @@ def _load_enums(tokens):
     section = _get_section_tokens(tokens, '{ENUMS}')
     all_enums = {}
 
-    for _, _, name, _, values, _, _ in section:
+    for _, _, name, _, _, values, _, _ in section:
         if values:
             values = values[0]
 
         enum = odict()
-        for v in values:
-            value = num(v[0])
-            value_name = v[2]
+        for number, _, value_name, _ in values:
+            value = num(number)
             enum[value] = NamedSignalValue(value, value_name)
 
         all_enums[name] = enum

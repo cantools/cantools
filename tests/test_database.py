@@ -13,6 +13,7 @@ import timeit
 import unittest.mock
 import warnings
 from collections import OrderedDict, namedtuple
+from contextlib import chdir
 from copy import deepcopy
 from io import StringIO
 from itertools import product
@@ -10890,6 +10891,20 @@ BA_ "SystemSignalLongSymbol" SG_ 100 {short_name} "{long_name}";
                 db = cantools.database.load_file(filename, cache_dir=self.cache_dir)
                 self.assertEqual(db.comment, '\n    Simulator.\n  ')
             self.assertEqual(load.call_count, 1)
+
+    def test_cache_distinguishes_relative_paths_in_different_directories(self):
+        cache_dir = os.path.abspath(self.cache_dir)
+        with tempfile.TemporaryDirectory() as root:
+            for name in ('Engine', 'Gearbox'):
+                directory = Path(root) / name
+                directory.mkdir()
+                with chdir(directory):
+                    filename = 'network.dbc'
+                    Path(filename).write_text(f'BO_ 1 {name}: 8 ECU\n', encoding='ascii')
+                    os.utime(filename, (1700000000, 1700000000))
+
+                    db = cantools.database.load_file(filename, cache_dir=cache_dir)
+                    self.assertEqual(db.messages[0].name, name)
 
     def test_cache_prune_choices(self):
         filename = 'tests/files/dbc/socialledge.dbc'

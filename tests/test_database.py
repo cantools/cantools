@@ -26,6 +26,7 @@ from parameterized import parameterized  # type: ignore
 import cantools.autosar
 import cantools.database
 from cantools.database import Message, Signal
+from cantools.database.can import c_source
 from cantools.database.can.formats import arxml, dbc, kcd, sym
 from cantools.database.can.formats.arxml.message_specifics import (
     AutosarMessageSpecifics,
@@ -180,6 +181,35 @@ class CanToolsDatabaseTest(unittest.TestCase):
         self.assertEqual(
             actual_db.get_message_by_name('m').get_signal_by_name('s').raw_initial,
             sig.raw_initial)
+
+    def test_dbc_float_cycle_time(self):
+        db = cantools.database.load_string(
+            'BO_ 1 First: 1 Vector__XXX\n'
+            'BO_ 2 Second: 1 Vector__XXX\n'
+            'BA_DEF_ BO_ "GenMsgCycleTime" FLOAT 0 3600000;\n'
+            'BA_DEF_DEF_ "GenMsgCycleTime" 100.0;\n'
+            'BA_ "GenMsgCycleTime" BO_ 1 50.0;\n',
+            'dbc')
+
+        self.assertEqual([repr(m.cycle_time) for m in db.messages],
+                         ['50', '100'])
+
+        # the attribute itself is still written as a float
+        self.assertIn('BA_ "GenMsgCycleTime" BO_ 1 50.0;', db.as_dbc_string())
+
+        # KCD and C code need integers
+        saved = cantools.database.load_string(db.as_kcd_string(), 'kcd')
+        self.assertEqual([m.cycle_time for m in saved.messages], [50, 100])
+        header = c_source.generate(db, 'net', 'net.h', 'net.c', 'net_fuzzer.c')[0]
+        self.assertIn('#define NET_FIRST_CYCLE_TIME_MS (50u)', header)
+
+        # a fraction of a millisecond is not cut off
+        db = cantools.database.load_string(
+            'BO_ 1 First: 1 Vector__XXX\n'
+            'BA_DEF_ BO_ "GenMsgCycleTime" FLOAT 0 3600000;\n'
+            'BA_ "GenMsgCycleTime" BO_ 1 12.5;\n',
+            'dbc')
+        self.assertEqual(db.messages[0].cycle_time, 12.5)
 
     def test_dbc_dump_spn(self):
         sig = Signal(name='s', start=0, length=8, spn=190)

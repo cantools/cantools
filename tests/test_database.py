@@ -42,6 +42,7 @@ from cantools.database.errors import (
     ParseError,
     UnsupportedDatabaseFormatError,
 )
+from cantools.database.namedsignalvalue import NamedSignalValue
 from cantools.database.utils import (
     _compile_bitstruct,
     sort_choices_by_value,
@@ -6617,6 +6618,84 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(decoded['Selector'], 0)
         self.assertEqual(decoded['StatusBitA'], 1)
         self.assertEqual(decoded['StatusBitB'], 0)
+
+    def test_multiplexer_choices_with_the_same_name(self):
+        db = cantools.database.load_string(
+            'VERSION ""\n'
+            'BU_: ECU\n'
+            'BO_ 100 Status: 2 ECU\n'
+            ' SG_ Page M : 0|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Speed m0 : 8|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Temp m1 : 8|8@1+ (1,0) [0|0] "" ECU\n'
+            'VAL_ 100 Page 0 "Reserved" 1 "Reserved" ;\n',
+            database_format='dbc')
+        message = db.get_message_by_name('Status')
+
+        for frame, signal_name in [(b'\x00\x2a', 'Speed'), (b'\x01\x2a', 'Temp')]:
+            for scaling in (True, False):
+                with self.subTest(frame=frame, scaling=scaling):
+                    decoded = message.decode(frame, scaling=scaling)
+                    self.assertEqual(decoded, {'Page': 'Reserved', signal_name: 42})
+                    self.assertEqual(message.gather_signals(decoded), decoded)
+                    self.assertEqual(message.encode(decoded, scaling=scaling), frame)
+
+        page = message.get_signal_by_name('Page')
+        for value in (0, 1):
+            self.assertEqual(
+                page.choice_to_number(NamedSignalValue(value, 'Reserved')), value)
+
+    def test_invalid_named_signal_values(self):
+        db = cantools.database.load_string(
+            'VERSION ""\n'
+            'BU_: ECU\n'
+            'BO_ 100 Status: 3 ECU\n'
+            ' SG_ Page M : 0|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Speed m0 : 8|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Temp m1 : 8|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Mode : 16|8@1+ (1,0) [0|0] "" ECU\n'
+            'BO_ 101 NoTable: 2 ECU\n'
+            ' SG_ Page M : 0|8@1+ (1,0) [0|0] "" ECU\n'
+            ' SG_ Speed m0 : 8|8@1+ (1,0) [0|0] "" ECU\n'
+            'VAL_ 100 Page 0 "Reserved" 1 "Reserved" ;\n'
+            'VAL_ 100 Mode 0 "Off" 1 "On" ;\n',
+            database_format='dbc')
+        status = db.get_message_by_name('Status')
+        no_table = db.get_message_by_name('NoTable')
+
+        # Wrong name, unknown value and a signal without a value table.
+        for message, page in [(status, NamedSignalValue(0, 'Wrong')),
+                              (status, NamedSignalValue(99, 'Reserved')),
+                              (no_table, NamedSignalValue(0, 'Reserved'))]:
+            data = {'Page': page, 'Speed': 42}
+            if message is status:
+                data['Mode'] = 'On'
+
+            with self.subTest(message=message.name, value=page.value, name=page.name):
+                with self.assertRaises(KeyError):
+                    message.get_signal_by_name('Page').choice_to_number(page)
+
+                with self.assertRaises(EncodeError):
+                    message.gather_signals(data)
+
+                for scaling in (True, False):
+                    with self.assertRaises(EncodeError):
+                        message.assert_signals_encodable(data, scaling=scaling)
+
+                    for strict in (True, False):
+                        with self.assertRaises(EncodeError):
+                            message.encode(data, scaling=scaling, strict=strict)
+
+        # A signal which is not a multiplexer.
+        for mode in (NamedSignalValue(0, 'On'), NamedSignalValue(99, 'On'), 'Wrong'):
+            with self.subTest(value=getattr(mode, 'value', None), name=str(mode)):
+                data = {'Page': 0, 'Speed': 42, 'Mode': mode}
+
+                with self.assertRaises(EncodeError) as cm:
+                    status.assert_signals_encodable(data, scaling=True)
+
+                self.assertEqual(
+                    str(cm.exception),
+                    f'Invalid value specified for signal "Mode": "{mode}"')
 
     def test_overlapping_multiplexed_signals_decode_and_encode(self):
         # Codecs are compiled per multiplexer variant, so overlapping

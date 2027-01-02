@@ -789,7 +789,7 @@ class Message:
         if isinstance(mux, (str, NamedSignalValue)):
             signal = self.get_signal_by_name(signal_name)
             try:
-                mux = signal.conversion.choice_to_number(str(mux))
+                mux = signal.conversion.choice_to_number(mux)
             except KeyError:
                 raise EncodeError() from None
         elif not isinstance(mux, (int, float)):
@@ -822,7 +822,7 @@ class Message:
             if isinstance(signal_value, (str, NamedSignalValue)):
                 # Check choices
                 try:
-                    conversion.choice_to_number(str(signal_value))
+                    conversion.choice_to_number(signal_value)
                 except KeyError:
                     raise EncodeError(f'Invalid value specified for signal '
                                       f'"{signal.name}": "{signal_value}"') from None

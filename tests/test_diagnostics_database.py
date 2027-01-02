@@ -1,14 +1,30 @@
 import logging
 import unittest
+from collections import OrderedDict
 from xml.etree import ElementTree
 
 import cantools
+from cantools.database.conversion import BaseConversion
+from cantools.database.diagnostics.data import Data
 from cantools.database.errors import ParseError
+from cantools.database.namedsignalvalue import NamedSignalValue
 
 
 class CanToolsDiagnosticsDatabaseTest(unittest.TestCase):
 
     maxDiff = None
+
+    def test_choice_to_number_with_the_same_name(self):
+        data = Data('Page', 0, 8, conversion=BaseConversion.factory(
+            choices=OrderedDict({0: 'Reserved', 1: 'Reserved'})))
+
+        for value in (0, 1):
+            self.assertEqual(
+                data.choice_to_number(NamedSignalValue(value, 'Reserved')), value)
+
+        for choice in (NamedSignalValue(99, 'Reserved'), NamedSignalValue(0, 'Wrong')):
+            with self.assertRaises(KeyError):
+                data.choice_to_number(choice)
 
     def test_le_example_cdd(self):
         db = cantools.database.load_file('tests/files/cdd/le-example.cdd',

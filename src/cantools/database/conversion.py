@@ -1,10 +1,7 @@
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Union
 
 from ..typechecking import Choices, SignalValueType
-
-if TYPE_CHECKING:
-    from .namedsignalvalue import NamedSignalValue
+from .namedsignalvalue import NamedSignalValue
 
 
 class BaseConversion(ABC):
@@ -106,7 +103,7 @@ class BaseConversion(ABC):
         """
         raise NotImplementedError
 
-    def choice_to_number(self, choice: Union[str, "NamedSignalValue"]) -> int:
+    def choice_to_number(self, choice: str | NamedSignalValue) -> int:
         raise KeyError
 
     @abstractmethod
@@ -285,8 +282,15 @@ class NamedSignalConversion(BaseConversion):
         # we simply assume that the choices are invertible
         self._inverse_choices = {str(x[1]): x[0] for x in self.choices.items()}
 
-    def choice_to_number(self, choice: Union[str, "NamedSignalValue"]) -> int:
-        return self._inverse_choices[str(choice)]
+    def choice_to_number(self, choice: str | NamedSignalValue) -> int:
+        if isinstance(choice, NamedSignalValue):
+            # Several raw values can have the same name, so do not look
+            # the value up by its name.
+            if choice != self.choices.get(choice.value):
+                raise KeyError(choice)
+            return choice.value
+
+        return self._inverse_choices[choice]
 
     def __repr__(self) -> str:
         list_of_choices = ", ".join(

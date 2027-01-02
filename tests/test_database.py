@@ -8471,7 +8471,7 @@ BO_ 287 Message01: 1 Vector__XXX
         self.assertEqual(str(cm.exception), "Cannot retrieve a child element of a non-existing node!")
 
         # test multiple child node matches
-        children1 = loader._get_arxml_children(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
+        children1 = loader._get_arxml_children(loader._root_elem, ["AR-PACKAGES", "*AR-PACKAGE"])
         childen1_short_names = \
             [loader._get_text(x, "SHORT-NAME") for x in children1]
 
@@ -8500,18 +8500,18 @@ BO_ 287 Message01: 1 Vector__XXX
 
         # test unique location specifier if child nodes exist
         with self.assertRaises(ParseError) as cm:
-            loader._get_arxml_children(loader._root, ["AR-PACKAGES", "AR-PACKAGE"])
+            loader._get_arxml_children(loader._root_elem, ["AR-PACKAGES", "AR-PACKAGE"])
         self.assertEqual(str(cm.exception),
                          "Encountered a non-unique child node of type AR-PACKAGE which ought to be unique")
 
         # test the reference cache
-        foo = loader._follow_arxml_reference(loader._root, "/CanFrame/Message1", "CAN-FRAME")
-        bar = loader._follow_arxml_reference(loader._root, "/CanFrame/Message1", "CAN-FRAME")
+        foo = loader._follow_arxml_reference(loader._root_elem, "/CanFrame/Message1", "CAN-FRAME")
+        bar = loader._follow_arxml_reference(loader._root_elem, "/CanFrame/Message1", "CAN-FRAME")
         self.assertEqual(foo, bar)
 
         # test non-unique location while assuming that it is unique
         with self.assertRaises(ParseError) as cm:
-            loader._get_child(loader._root, ["AR-PACKAGES", "*AR-PACKAGE"])
+            loader._get_child(loader._root_elem, ["AR-PACKAGES", "*AR-PACKAGE"])
         self.assertEqual(str(cm.exception), "['AR-PACKAGES', '*AR-PACKAGE'] does not resolve into a unique node")
 
     def test_arxml_3_signal_types(self):

@@ -26,11 +26,11 @@ def make_xpath(location: list[str]) -> str:
     return './ns:' + '/ns:'.join(location)
 
 
-def _find_text(element: ElementTree.Element, xpath: str) -> str:
-    found = element.find(xpath, NAMESPACES)
-    if found is None or found.text is None or not found.text.strip():
+def _find_text(parent_elem: ElementTree.Element, xpath: str) -> str:
+    found_elem = parent_elem.find(xpath, NAMESPACES)
+    if found_elem is None or found_elem.text is None or not found_elem.text.strip():
         raise ParseError(f'Missing required element {xpath}.')
-    return found.text
+    return found_elem.text
 
 
 LOGGER = logging.getLogger(__name__)
@@ -66,10 +66,10 @@ REFERENCE_VALUES_XPATH = make_xpath([
 class EcuExtractLoader:
 
     def __init__(self,
-                 root: ElementTree.Element,
+                 root_elem: ElementTree.Element,
                  strict: bool,
                  sort_signals: type_sort_signals = sort_signals_by_start_bit) -> None:
-        self.root = root
+        self.root_elem = root_elem
         self.strict = strict
         self.sort_signals = sort_signals
 
@@ -78,36 +78,36 @@ class EcuExtractLoader:
         messages: list[Message] = []
         version = None
 
-        ecuc_value_collection = self.root.find(ECUC_VALUE_COLLECTION_XPATH,
-                                               NAMESPACES)
-        if ecuc_value_collection is None:
+        ecuc_value_collection_elem = self.root_elem.find(ECUC_VALUE_COLLECTION_XPATH,
+                                                         NAMESPACES)
+        if ecuc_value_collection_elem is None:
             raise ParseError('Could not find ECUC-VALUE-COLLECTION.')
 
-        values_refs = ecuc_value_collection.iterfind(
+        values_refs = ecuc_value_collection_elem.iterfind(
             ECUC_MODULE_CONFIGURATION_VALUES_REF_XPATH,
             NAMESPACES)
         com_xpaths = [
-            value_ref.text
-            for value_ref in values_refs
-            if value_ref.text is not None and value_ref.text.endswith('/Com')
+            value_ref_elem.text
+            for value_ref_elem in values_refs
+            if value_ref_elem.text is not None and value_ref_elem.text.endswith('/Com')
         ]
 
         if len(com_xpaths) != 1:
             raise ParseError(
                 f'Expected 1 /Com, but got {len(com_xpaths)}.')
 
-        com_config = self.find_com_config(com_xpaths[0] + '/ComConfig')
+        com_config_elem = self.find_com_config(com_xpaths[0] + '/ComConfig')
 
-        if com_config is None:
+        if com_config_elem is None:
             raise ParseError(f'Could not find ComConfig for {com_xpaths[0]}.')
 
-        for ecuc_container_value in com_config:
-            definition_ref = _find_text(ecuc_container_value, DEFINITION_REF_XPATH)
+        for ecuc_container_value_elem in com_config_elem:
+            definition_ref = _find_text(ecuc_container_value_elem, DEFINITION_REF_XPATH)
 
             if not definition_ref.endswith('ComIPdu'):
                 continue
 
-            message = self.load_message(ecuc_container_value)
+            message = self.load_message(ecuc_container_value_elem)
 
             if message is not None:
                 messages.append(message)
@@ -117,23 +117,23 @@ class EcuExtractLoader:
                                 buses,
                                 version)
 
-    def load_message(self, com_i_pdu: ElementTree.Element) -> Message | None:
+    def load_message(self, com_i_pdu_elem: ElementTree.Element) -> Message | None:
         # Default values.
         interval = None
         senders: list[str] = []
         comments = None
 
         # Name, frame id, length and is_extended_frame.
-        name = _find_text(com_i_pdu, SHORT_NAME_XPATH)
+        name = _find_text(com_i_pdu_elem, SHORT_NAME_XPATH)
         direction = None
 
-        for _, value in self.iter_parameter_values(com_i_pdu, 'ComIPduDirection'):
+        for _, value in self.iter_parameter_values(com_i_pdu_elem, 'ComIPduDirection'):
             direction = value
             break
 
         com_pdu_id_ref = None
 
-        for _, value in self.iter_reference_values(com_i_pdu, 'ComPduIdRef'):
+        for _, value in self.iter_reference_values(com_i_pdu_elem, 'ComPduIdRef'):
             com_pdu_id_ref = value
             break
 
@@ -169,8 +169,8 @@ class EcuExtractLoader:
 
         # Find all signals in this message.
         signals: list[Signal] = []
-        values = com_i_pdu.iterfind(ECUC_REFERENCE_VALUE_XPATH,
-                                    NAMESPACES)
+        values = com_i_pdu_elem.iterfind(ECUC_REFERENCE_VALUE_XPATH,
+                                         NAMESPACES)
 
         for value_elem in values:
             definition_ref = _find_text(value_elem, DEFINITION_REF_XPATH)
@@ -220,15 +220,15 @@ class EcuExtractLoader:
         parameter_dlc: str,
         parameter_can_id_type: str,
     ) -> tuple[int | None, int | None, bool | None, bool]:
-        can_if_tx_pdu_cfg = self.find_can_if_rx_tx_pdu_cfg(com_pdu_id_ref)
+        can_if_tx_pdu_cfg_elem = self.find_can_if_rx_tx_pdu_cfg(com_pdu_id_ref)
         frame_id = None
         length = None
         is_extended_frame = None
         is_fd = False
 
-        if can_if_tx_pdu_cfg is not None:
+        if can_if_tx_pdu_cfg_elem is not None:
             for parameter, value in self.iter_parameter_values(
-                    can_if_tx_pdu_cfg, parameter_can_id, parameter_dlc, parameter_can_id_type):
+                    can_if_tx_pdu_cfg_elem, parameter_can_id, parameter_dlc, parameter_can_id_type):
                 if parameter == parameter_can_id:
                     frame_id = parse_int(value, f"parameter '{parameter}'")
                 elif parameter == parameter_dlc:
@@ -244,11 +244,11 @@ class EcuExtractLoader:
         return frame_id, length, is_extended_frame, is_fd
 
     def load_signal(self, xpath: str) -> Signal | None:
-        ecuc_container_value = self.find_value(xpath)
-        if ecuc_container_value is None:
+        ecuc_container_value_elem = self.find_value(xpath)
+        if ecuc_container_value_elem is None:
             return None
 
-        name = _find_text(ecuc_container_value, SHORT_NAME_XPATH)
+        name = _find_text(ecuc_container_value_elem, SHORT_NAME_XPATH)
 
         # Default values.
         is_signed = False
@@ -269,7 +269,7 @@ class EcuExtractLoader:
         is_opaque = False
 
         for parameter, value in self.iter_parameter_values(
-                ecuc_container_value, 'ComBitPosition', 'ComBitSize',
+                ecuc_container_value_elem, 'ComBitPosition', 'ComBitSize',
                 'ComSignalEndianness', 'ComSignalType'):
             if parameter == 'ComBitPosition':
                 bit_position = parse_int(value, f"parameter '{parameter}'")
@@ -335,7 +335,7 @@ class EcuExtractLoader:
                       )
 
     def find_com_config(self, xpath: str) -> ElementTree.Element | None:
-        return self.root.find(make_xpath([
+        return self.root_elem.find(make_xpath([
             "AR-PACKAGES",
             "AR-PACKAGE/[ns:SHORT-NAME='{}']".format(xpath.split('/')[1]),
             "ELEMENTS",
@@ -344,10 +344,10 @@ class EcuExtractLoader:
             "ECUC-CONTAINER-VALUE/[ns:SHORT-NAME='ComConfig']",
             "SUB-CONTAINERS"
         ]),
-                              NAMESPACES)
+                                   NAMESPACES)
 
     def find_value(self, xpath: str) -> ElementTree.Element | None:
-        return self.root.find(make_xpath([
+        return self.root_elem.find(make_xpath([
             "AR-PACKAGES",
             "AR-PACKAGE/[ns:SHORT-NAME='{}']".format(xpath.split('/')[1]),
             "ELEMENTS",
@@ -357,12 +357,12 @@ class EcuExtractLoader:
             "SUB-CONTAINERS",
             "ECUC-CONTAINER-VALUE/[ns:SHORT-NAME='{}']".format(xpath.rsplit('/', maxsplit=1)[-1])
         ]),
-                              NAMESPACES)
+                                   NAMESPACES)
 
     def find_can_if_rx_tx_pdu_cfg(
         self, com_pdu_id_ref: str
     ) -> ElementTree.Element | None:
-        messages = self.root.iterfind(
+        messages = self.root_elem.iterfind(
             make_xpath([
                 "AR-PACKAGES",
                 "AR-PACKAGE/[ns:SHORT-NAME='{}']".format(
@@ -376,8 +376,8 @@ class EcuExtractLoader:
             ]),
             NAMESPACES)
 
-        for message in messages:
-            definition_ref = _find_text(message, DEFINITION_REF_XPATH)
+        for message_elem in messages:
+            definition_ref = _find_text(message_elem, DEFINITION_REF_XPATH)
 
             if definition_ref.endswith('CanIfTxPduCfg'):
                 expected_reference = 'CanIfTxPduRef'
@@ -386,40 +386,40 @@ class EcuExtractLoader:
             else:
                 continue
 
-            for _, value in self.iter_reference_values(message, expected_reference):
+            for _, value in self.iter_reference_values(message_elem, expected_reference):
                 if value == com_pdu_id_ref:
-                    return message
+                    return message_elem
 
         return None
 
     def iter_parameter_values(
-        self, param_conf_container: ElementTree.Element, *names: str
+        self, param_conf_container_elem: ElementTree.Element, *names: str
     ) -> Iterator[tuple[str, str]]:
-        parameters = param_conf_container.find(PARAMETER_VALUES_XPATH,
-                                               NAMESPACES)
+        parameters_elem = param_conf_container_elem.find(PARAMETER_VALUES_XPATH,
+                                                         NAMESPACES)
 
-        if parameters is None:
+        if parameters_elem is None:
             raise ParseError('PARAMETER-VALUES does not exist.')
 
-        for parameter in parameters:
-            definition_ref = _find_text(parameter, DEFINITION_REF_XPATH)
+        for parameter_elem in parameters_elem:
+            definition_ref = _find_text(parameter_elem, DEFINITION_REF_XPATH)
             name = definition_ref.split('/')[-1]
 
             if not names or name in names:
-                yield name, _find_text(parameter, VALUE_XPATH)
+                yield name, _find_text(parameter_elem, VALUE_XPATH)
 
     def iter_reference_values(
-        self, param_conf_container: ElementTree.Element, *names: str
+        self, param_conf_container_elem: ElementTree.Element, *names: str
     ) -> Iterator[tuple[str, str]]:
-        references = param_conf_container.find(REFERENCE_VALUES_XPATH,
-                                               NAMESPACES)
+        references_elem = param_conf_container_elem.find(REFERENCE_VALUES_XPATH,
+                                                         NAMESPACES)
 
-        if references is None:
+        if references_elem is None:
             raise ParseError('REFERENCE-VALUES does not exist.')
 
-        for reference in references:
-            definition_ref = _find_text(reference, DEFINITION_REF_XPATH)
+        for reference_elem in references_elem:
+            definition_ref = _find_text(reference_elem, DEFINITION_REF_XPATH)
             name = definition_ref.split('/')[-1]
 
             if not names or name in names:
-                yield name, _find_text(reference, VALUE_REF_XPATH)
+                yield name, _find_text(reference_elem, VALUE_REF_XPATH)

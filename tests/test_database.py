@@ -4011,6 +4011,29 @@ Var="Wheel\"R" signed 8,8
             self.assertFalse(message.is_extended_frame)
             self.assertFalse(message.is_fd)
 
+    def test_sym_j1939_entries(self):
+        db = cantools.database.load_string(
+            'FormatVersion=6.0 // Do not edit this line!\n'
+            'Title="J1939"\n'
+            'IDMask=FFFF00h\n\n'
+            '{SIGNALS}\n'
+            'Sig=Speed unsigned 16 /u:rpm /f:0.125 /slot:494\n\n'
+            '{SENDRECEIVE}\n\n'
+            '[Control]\n'
+            'ID=18EFE0FEh\n'
+            'Type=J1939PG\n'
+            'J1939Mask=Priority,PGN,DA\n'
+            'Len=8\n'
+            'Sig=Speed 0\n'
+            'Var=Counter unsigned 48,8 /max:250 /slot:129 // Comment\n',
+            'sym')
+
+        message = db.get_message_by_frame_id(0x18EFE0FE)
+        self.assertTrue(message.is_extended_frame)
+        self.assertEqual(message.decode(b'\x08\x00\x00\x00\x00\x00\x05\x00'),
+                         {'Speed': 1.0, 'Counter': 5})
+        self.assertEqual(message.get_signal_by_name('Counter').comment, 'Comment')
+
     def test_comments_hex_and_motorola_sym(self):
         db = cantools.database.load_file('tests/files/sym/comments_hex_and_motorola.sym')
         self.assertEqual(len(db.messages), 2)

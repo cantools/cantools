@@ -1867,14 +1867,12 @@ BO_ 100 Msg: 2 Node
         self.assertEqual(decoded, decoded3)
 
         # make sure that we won't let ourselves disturb by trailing
-        # garbage
-        encoded += b'\x00\x00\x00\x00'
-        decoded2 = db.decode_message(db_msg.frame_id,
-                                     encoded,
-                                     decode_containers=True)
-        self.assertEqual(len(decoded2), 2)
-        self.assertEqual(decoded2[0], decoded[0])
-        self.assertEqual(decoded2[1], (0, b''))
+        # garbage. A header ID of 0 means that the rest is padding.
+        for padding in (b'\x00' * 4, b'\x00' * 11, b'\x00\x00\x00\xff\xaa'):
+            decoded2 = db.decode_message(db_msg.frame_id,
+                                         encoded + padding,
+                                         decode_containers=True)
+            self.assertEqual(decoded2, decoded)
 
         # specify a contained message as raw data
         orig_msg.append( (0xddeeff, b'\xa0\xa1\xa2\xa3\xa4') )

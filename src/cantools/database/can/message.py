@@ -33,6 +33,7 @@ from ..utils import (
     decode_data,
     encode_data,
     format_or,
+    get_raw_multiplexer_ids,
     sort_signals_by_start_bit,
     start_bit,
     type_sort_signals,
@@ -189,9 +190,15 @@ class Message:
         # for thousands of ids.
         if signals_by_parent is None:
             signals_by_parent = {}
+            signal_by_name = {s.name: s for s in self._signals}
 
             for s in self._signals:
                 ids = None if s.multiplexer_ids is None else set(s.multiplexer_ids)
+                parent = signal_by_name.get(s.multiplexer_signal or '')
+
+                if ids is not None and parent is not None:
+                    ids = set(get_raw_multiplexer_ids(parent, ids))
+
                 signals_by_parent.setdefault(s.multiplexer_signal, []).append((s, ids))
 
         signals: list[Signal] = []
@@ -212,7 +219,8 @@ class Message:
 
                 for s, _ in signals_by_parent.get(signal.name, []):
                     if s.multiplexer_ids is not None:
-                        children_ids.update(s.multiplexer_ids)
+                        children_ids.update(get_raw_multiplexer_ids(
+                            signal, s.multiplexer_ids))
 
                 # Some CAN messages will have muxes containing only
                 # the multiplexer and no additional signals. At Tesla
@@ -221,7 +229,8 @@ class Message:
                 # multiplexer is included, even if it has no child
                 # signals.
                 if signal.conversion.choices:
-                    children_ids.update(signal.conversion.choices.keys())
+                    children_ids.update(get_raw_multiplexer_ids(
+                        signal, signal.conversion.choices.keys()))
 
                 for child_id in children_ids:
                     codec = self._create_codec(signal.name,

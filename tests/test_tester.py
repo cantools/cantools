@@ -819,6 +819,23 @@ VAL_ 100 Mux 4 "Empty" 5 "Other" ;
             self.assertEqual(message._can_message.data[0], expected, name)
             self.assertEqual(warning.called, is_warning_expected, name)
 
+    def test_signed_multiplexer(self):
+        # the multiplexer id 200 is the value -56
+        database = cantools.database.load_string('''VERSION ""
+NS_ :
+BS_:
+BU_: Node
+BO_ 100 Msg: 2 Node
+ SG_ Mux M : 0|8@1- (1,0) [0|0] "" Node
+ SG_ A m200 : 8|8@1+ (1,0) [0|255] "" Node
+''', database_format='dbc')
+
+        for scaling in (False, True):
+            message = cantools.tester.Message(
+                database.messages[0], CanBus(), [], Queue(), False, scaling, False)
+            self.assertEqual(message, {'Mux': -56, 'A': 0})
+            self.assertEqual(message._can_message.data, b'\xc8\x00')
+
     def test_nested_multiplexers(self):
         # the initial value of the multiplexer S11 is 2, but only 3 and 5 are used
         database = cantools.database.load_file('tests/files/dbc/multiplex_2.dbc')
